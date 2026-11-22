@@ -1,0 +1,51 @@
+# Mobile planner sources
+
+> Planning aid, not a certified lift plan.
+
+The intended source for the chart is the official **Grove GMK5250L-1 load chart,
+page 17**:
+<https://www.manitowoc.com/media/15016/download>.
+
+The manufacturer PDF was found locally in the project workspace and verified
+against the active M1 chart axes. The extracted document metadata identify the
+PDF as `2025-02-11_KB_MTW_PG_GMK5250L-1_V2.indd`, created on 2025-03-04
+08:59:40 +01:00 by Adobe InDesign 20.1 and produced by Adobe PDF Library 17.0.
+
+The M1 values below match page 17 exactly for the 28 non-null capacity cells used
+by the chart. Blank cells remain intentionally left as blank/not permitted in the
+official table. The implementation performs exact lookup only; it does not
+interpolate or extrapolate values that the manufacturer does not publish.
+
+| Number | Use | Source | Status |
+| --- | --- | --- | --- |
+| Grove GMK5250L-1 | Crane name | Grove GMK5250L-1 load chart, page 17 | VERIFIED |
+| 2025-02-11_KB_MTW_PG_GMK5250L-1_V2.indd | PDF title | Manufacturer PDF metadata, page 17 | VERIFIED |
+| 0.8 m | Pivot offset | Legacy Cycle 3 `craneModel.js` KIT; chart source intended for chart values | LEGACY / VERIFIED |
+| 13.3 m, 23.6 m, 38.0 m, 52.4 m, 70.0 m | Boom length rows | Grove GMK5250L-1 load chart, p. 17 | VERIFIED |
+| 5 m, 8 m, 10 m, 11 m, 12 m, 15 m, 20 m, 30 m | Radius columns | Grove GMK5250L-1 load chart, p. 17 | VERIFIED |
+| 121.0, 84.5, 64.5 t | 13.3 m row, radii 5/8/10 m | Grove GMK5250L-1 load chart, p. 17 | VERIFIED |
+| 111.0, 83.5, 68.0, 62.0, 57.0, 45.0, 27.0 t | 23.6 m row, radii 5/8/10/11/12/15/20 m | Grove GMK5250L-1 load chart, p. 17 | VERIFIED |
+| 59.0, 58.5, 53.0, 50.5, 47.5, 40.0, 30.5, 17.2 t | 38.0 m row, radii 5/8/10/11/12/15/20/30 m | Grove GMK5250L-1 load chart, p. 17 | VERIFIED |
+| 31.0, 31.0, 31.0, 28.5, 23.5, 15.0 t | 52.4 m row, radii 10/11/12/15/20/30 m | Grove GMK5250L-1 load chart, p. 17 | VERIFIED |
+| 14.5, 14.5, 14.5, 14.5, 12.1 t | 70.0 m row, radii 12/15/20/30 m | Grove GMK5250L-1 load chart, p. 17 | VERIFIED |
+| User inputs | Total weight W, length spread L, width spread B, eccentricity | Backlog item M3 specification (no invented crane dimensions) | USER INPUT / PARAMETER |
+| Rigid plate statics: R_i = W/4 ± W*e_x/(2L) ± W*e_y/(2B) | Pad reaction equilibrium model | Classical statics equilibrium: sum F_z = W, sum M_x = W*e_y, sum M_y = W*e_x | STANDARD STATICS |
+| Outrigger footprint coordinates (FL, FR, RL, RR) | 4-pad positions and bounding polygon (M3) | getOutriggerFootprint analytical transformation: cx ± L/2, cy ± B/2 | STANDARD GEOMETRY |
+| Pad plate thickness (0.1 m), beam cross-section (0.3 m x 0.4 m) | 3D visual geometry for outrigger pads & beams | Indicative structural proportions for CAD site visualization | INDICATIVE |
+| Ground bearing pressure p = R / A | Pad bearing pressure (M4) | Standard contact pressure: reaction R (tonnes) divided by pad area A (m²) | STANDARD STATICS |
+| Allowable bearing capacity q_allow | User-entered allowable soil bearing capacity (t/m²) for PASS/FAIL comparison | Backlog item M4 specification: user input, not an invented soil value | USER INPUT / PARAMETER |
+| Standard gravity g = 9.80665 kN/t | Conversion factor t/m² to kPa | BIPM / SI definition of standard gravity | VERIFIED |
+| Tipping: any pad reaction < 0 | Uplift / stability detection (M4) | Classical statics: negative reaction = loss of contact = incipient overturning | STANDARD STATICS |
+| Tower A: [25,20]..[65,42], 75 m; Tower B: [50,54]..[70,68], 45 m; Podium: [15,12]..[75,50], 9 m | Site building obstacles | public/sample-site/sample-site.json | SYNTHETIC / SAMPLE SITE |
+| Power line at x = -9.0 m, 22 kV, clearance limit 6.0 m | Overhead power line hazard | public/sample-site/sample-site.json, "clearance_note" | INDICATIVE |
+| Power line vertical wall extents (Y ±200 m, Z 0–200 m) | Geometric model for power line hazard | Conservative large bounding extent (wire height not in sample data) | INDICATIVE / ASSUMPTION |
+| Building clearance limit (default 2.0 m in tests) | Minimum safe distance to buildings | User-supplied parameter / test input (not from standard) | USER INPUT / PARAMETER |
+| Boom radius (e.g. 0.5 m in tests) | Boom cylinder geometry | User-supplied parameter (not in crane load chart) | USER INPUT / PARAMETER |
+| Swing sweep step 2 deg to 5 deg; 10 cm tolerance between steps | M7 sampling step and acceptance tolerance | BACKLOG.md, item M7 | PROJECT REQUIREMENT |
+| MAX_SWEEP_SAMPLES = 5000 | Largest number of slew angles in one sweep (guard against a tiny step) | Project limit, chosen so 360 deg at 0.1 deg is allowed; not from a standard | INDICATIVE / ASSUMPTION |
+| Between-samples allowance 2 sqrt(L^2 + r^2) sin(gap / 4) | Largest distance a boom point moves between a sampled slew angle and the angle halfway to the next sample; lower bound for the whole swing | Plane geometry: rotation about the vertical line through the boom foot (chord 2 d sin(delta / 2)); distance between solids is 1-Lipschitz in point movement | STANDARD GEOMETRY |
+| M7 acceptance pose: pivot (10, 10, 0) m, boom 12 m, radius 0.5 m, Tower A corner (25, 20) m | Hand-calculated 6.017 m minimum (D - sqrt(L^2 + r^2)) | Test inputs; Tower A from public/sample-site/sample-site.json | USER INPUT / SAMPLE SITE |
+
+Blank cells on page 17 remain `null` in the implementation and are not treated as
+fabricated values. The exact chart configuration is full outriggers, 7.8 m track
+width, 360 degrees, 80 t counterweight, EN 13000.

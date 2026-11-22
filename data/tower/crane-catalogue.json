@@ -1,0 +1,4080 @@
+{
+    "schemaVersion": 1,
+    "cranes": [
+        {
+            "id": "potain-mct-88",
+            "name": "Potain MCT 88",
+            "standard": "FEM 1.001-A3",
+            "sources": {
+                "datasheetOverview": {
+                    "document": "Potain MCT 88 Data Sheet, FEM 1.001-A3 (Manitowoc, Ref. 02D_FEM1001mt_MCT88_2006_40-21)",
+                    "page": 1,
+                    "section": "MCT 88 overview - maximum capacity and tip loads by jib length",
+                    "url": "https://www.manitowoc.com/potain-ecatalog-en14439-c25d25.html",
+                    "note": "Page 1 of the 8-page PDF 02D_FEM1001mt_MCT88_2006_40-21.pdf (copyright 2026 Manitowoc; ignored by Git). The url field is an external e-catalogue link whose address contains en14439-c25d25; its page content could not be read, so it is not evidence for the standard, and the PDF prints FEM 1.001-A3 and does not print EN 14439 C25-D25. Shows 5 t maximum capacity, 52 m maximum working jib, 53.1 m overall tip length, a 1.2 m x 1.2 m mast, and the p. 1 metric tip-load summary (20 m to 3.95 t through 52 m to 1.15 t). The p. 1 summary uses the 3 t table for the longer jib labels; the capacity chart and tip-load values in this entry come from the p. 4 5 t table recorded in datasheetLoadCharts. The 53.1 m dimension is not a working jib configuration."
+                },
+                "datasheetLoadCharts": {
+                    "document": "Potain MCT 88 Data Sheet, FEM 1.001-A3 (Manitowoc, Ref. 02D_FEM1001mt_MCT88_2006_40-21)",
+                    "page": 4,
+                    "section": "Load curves - 5 t hook table",
+                    "url": "https://cranenetwork.com/uploads/specs/5v6gyg3ds4sb0wjmpotain_mct_88_tower_crane_network.pdf",
+                    "note": "PDF page 4 top table (5 t hook). Local source PDF: plugins/tower-planner/docs/02D_FEM1001mt_MCT88_2006_40-21.pdf (8 pages, ignored by Git). Per-radius load curves for jib lengths 20, 25, 30, 35, 40, 45, 50 and 52 m: 8 rows and 86 points. The printed minimum radius is 2.7 m; the first listed radius on each row is the end of the 5 t plateau, not the minimum radius. The bottom table on the same page is the 3 t hook table and is not used for this entry. The Cycle 2 mirrored copy recorded the load-curve page as p. 3; the local 8-page PDF places it on p. 4, which is the page used here. The dashed variant annotation on the page is not modelled."
+                },
+                "datasheetDimensions": {
+                    "document": "Potain MCT 88 Data Sheet, FEM 1.001-A3 (Manitowoc, Ref. 02D_FEM1001mt_MCT88_2006_40-21)",
+                    "page": 6,
+                    "section": "Dimensions and weight",
+                    "note": "Page 6 of the 8-page PDF 02D_FEM1001mt_MCT88_2006_40-21.pdf. Slewing crane part table: counter-jib L = 11.9 m for both variants A and B; mass 4380 kg (variant A) / 4250 kg (variant B); cab 1100 kg. The p. 1 drawing labels the counter-jib radius as 13.7 m (A) / 11.3 m (B), which is a different dimension; the catalogue uses the p. 6 structural length."
+                },
+                "datasheetMastReactions": {
+                    "document": "Potain MCT 88 Data Sheet, FEM 1.001-A3 (Manitowoc, Ref. 02D_FEM1001mt_MCT88_2006_40-21)",
+                    "page": 2,
+                    "section": "Mast - reactions / P12D",
+                    "note": "Page 2 of the 8-page PDF 02D_FEM1001mt_MCT88_2006_40-21.pdf. The P12D mast table gives a height under hook of 43.1 m but states no base width; the ZC 2030 table gives a height under hook of 41.5 m and a 3.8 m base width; the ZD 2030 table gives a height under hook of 41.5 m and a 4.5 m base width. The catalogue stores 3.8 m (ZC 2030) with the 43.1 m height from P12D; that P12D-height / ZC 2030-base-width combination is unresolved and requires mentor confirmation. The height under hook is not a freestanding-height limit; no freestanding height is stated in the inspected datasheet."
+                }
+            },
+            "maxCapacityT": {
+                "value": 5,
+                "provenance": {
+                    "kind": "source",
+                    "sourceId": "datasheetOverview"
+                }
+            },
+            "maxJibLengthM": {
+                "value": 52,
+                "provenance": {
+                    "kind": "source",
+                    "sourceId": "datasheetOverview"
+                }
+            },
+            "defaultJibM": {
+                "value": 30,
+                "provenance": {
+                    "kind": "indicative",
+                    "basis": "Cycle 2 project model uses a nominal 30 m jib for validation. This is a project configuration default, not a manufacturer-recommended jib selection."
+                }
+            },
+            "tipLoadByJib": [
+                {
+                    "jibM": {
+                        "value": 20,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetOverview"
+                        }
+                    },
+                    "tipT": {
+                        "value": 3.95,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetLoadCharts"
+                        }
+                    }
+                },
+                {
+                    "jibM": {
+                        "value": 25,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetOverview"
+                        }
+                    },
+                    "tipT": {
+                        "value": 3.0,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetLoadCharts"
+                        }
+                    }
+                },
+                {
+                    "jibM": {
+                        "value": 30,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetOverview"
+                        }
+                    },
+                    "tipT": {
+                        "value": 2.5,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetLoadCharts"
+                        }
+                    }
+                },
+                {
+                    "jibM": {
+                        "value": 35,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetOverview"
+                        }
+                    },
+                    "tipT": {
+                        "value": 2.22,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetLoadCharts"
+                        }
+                    }
+                },
+                {
+                    "jibM": {
+                        "value": 40,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetOverview"
+                        }
+                    },
+                    "tipT": {
+                        "value": 1.9,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetLoadCharts"
+                        }
+                    }
+                },
+                {
+                    "jibM": {
+                        "value": 45,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetOverview"
+                        }
+                    },
+                    "tipT": {
+                        "value": 1.65,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetLoadCharts"
+                        }
+                    }
+                },
+                {
+                    "jibM": {
+                        "value": 50,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetOverview"
+                        }
+                    },
+                    "tipT": {
+                        "value": 1.4,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetLoadCharts"
+                        }
+                    }
+                },
+                {
+                    "jibM": {
+                        "value": 52,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetOverview"
+                        }
+                    },
+                    "tipT": {
+                        "value": 1.1,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetLoadCharts"
+                        }
+                    }
+                }
+            ],
+            "loadChart": [
+                {
+                    "jibM": {
+                        "value": 20,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetLoadCharts"
+                        }
+                    },
+                    "minRadiusM": {
+                        "value": 2.7,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetLoadCharts"
+                        }
+                    },
+                    "points": [
+                        {
+                            "radiusM": {
+                                "value": 16.3,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 17,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 4.8,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 20,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3.95,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        }
+                    ]
+                },
+                {
+                    "jibM": {
+                        "value": 25,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetLoadCharts"
+                        }
+                    },
+                    "minRadiusM": {
+                        "value": 2.7,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetLoadCharts"
+                        }
+                    },
+                    "points": [
+                        {
+                            "radiusM": {
+                                "value": 16.3,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 17,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 4.8,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 20,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3.9,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 22,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 25,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        }
+                    ]
+                },
+                {
+                    "jibM": {
+                        "value": 30,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetLoadCharts"
+                        }
+                    },
+                    "minRadiusM": {
+                        "value": 2.7,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetLoadCharts"
+                        }
+                    },
+                    "points": [
+                        {
+                            "radiusM": {
+                                "value": 16.3,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 17,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 4.8,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 20,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3.9,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 22,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 25,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 27,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.75,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 29,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 30,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        }
+                    ]
+                },
+                {
+                    "jibM": {
+                        "value": 35,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetLoadCharts"
+                        }
+                    },
+                    "minRadiusM": {
+                        "value": 2.7,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetLoadCharts"
+                        }
+                    },
+                    "points": [
+                        {
+                            "radiusM": {
+                                "value": 16.4,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 17,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 4.8,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 20,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3.9,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 22,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 25,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 27,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.75,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 29.1,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 31.6,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 32,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.45,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 35,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.22,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        }
+                    ]
+                },
+                {
+                    "jibM": {
+                        "value": 40,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetLoadCharts"
+                        }
+                    },
+                    "minRadiusM": {
+                        "value": 2.7,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetLoadCharts"
+                        }
+                    },
+                    "points": [
+                        {
+                            "radiusM": {
+                                "value": 16.4,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 17,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 4.8,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 20,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3.9,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 22,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 25,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 27,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.75,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 29.1,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 31.6,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 32,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.45,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 35,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.2,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 37,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.1,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 40,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 1.9,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        }
+                    ]
+                },
+                {
+                    "jibM": {
+                        "value": 45,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetLoadCharts"
+                        }
+                    },
+                    "minRadiusM": {
+                        "value": 2.7,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetLoadCharts"
+                        }
+                    },
+                    "points": [
+                        {
+                            "radiusM": {
+                                "value": 16.3,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 17,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 4.8,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 20,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3.9,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 22,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 25,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 27,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.75,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 29.1,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 31.6,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 32,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.45,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 35,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.2,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 37,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.1,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 40,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 1.9,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 42,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 1.8,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 45,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 1.65,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        }
+                    ]
+                },
+                {
+                    "jibM": {
+                        "value": 50,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetLoadCharts"
+                        }
+                    },
+                    "minRadiusM": {
+                        "value": 2.7,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetLoadCharts"
+                        }
+                    },
+                    "points": [
+                        {
+                            "radiusM": {
+                                "value": 15.9,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 17,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 4.6,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 20,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3.8,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 22,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3.4,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 25,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.9,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 27,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.65,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 28.3,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 30.7,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 32,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.4,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 35,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.15,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 37,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 40,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 1.85,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 42,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 1.75,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 45,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 1.6,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 47,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 1.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 50,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 1.4,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        }
+                    ]
+                },
+                {
+                    "jibM": {
+                        "value": 52,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetLoadCharts"
+                        }
+                    },
+                    "minRadiusM": {
+                        "value": 2.7,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetLoadCharts"
+                        }
+                    },
+                    "points": [
+                        {
+                            "radiusM": {
+                                "value": 13.7,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 15,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 4.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 17,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3.9,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 20,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3.2,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 22,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.85,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 24.3,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 26.4,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 27,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.45,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 30,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.15,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 32,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 35,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 1.8,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 37,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 1.7,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 40,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 1.55,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 42,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 1.45,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 45,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 1.3,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 47,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 1.25,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 50,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 1.15,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 52,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 1.1,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        }
+                    ]
+                }
+            ],
+            "dimensions": {
+                "mastWidthM": {
+                    "value": 1.2,
+                    "provenance": {
+                        "kind": "source",
+                        "sourceId": "datasheetOverview"
+                    }
+                },
+                "counterJibLengthM": {
+                    "value": 11.9,
+                    "provenance": {
+                        "kind": "source",
+                        "sourceId": "datasheetDimensions"
+                    }
+                },
+                "baseWidthM": {
+                    "value": 3.8,
+                    "provenance": {
+                        "kind": "source",
+                        "sourceId": "datasheetMastReactions"
+                    }
+                },
+                "counterJibRadiusM": {
+                    "value": 13.7,
+                    "provenance": {
+                        "kind": "source",
+                        "sourceId": "datasheetOverview"
+                    }
+                }
+            },
+            "heaviestErectionComponent": {
+                "name": "Counter-jib",
+                "massT": {
+                    "value": 4.38,
+                    "provenance": {
+                        "kind": "source",
+                        "sourceId": "datasheetDimensions"
+                    }
+                },
+                "note": "Heaviest single component listed in the p. 6 dimensions and weight table: 4380 kg for variant A; variant B is 4250 kg. The counter-jib structural length is 11.9 m for both variants. The table is a component-weight table, not an erection-sequence plan. Confirm the actual heaviest lift against the erection manual before use."
+            },
+            "craneType": "trolley-jib",
+            "modelId": "potain-mct-88",
+            "modelName": "Potain MCT 88",
+            "configuration": "52 m jib",
+            "heightUnderHookM": {
+                "value": 43.1,
+                "provenance": {
+                    "kind": "source",
+                    "sourceId": "datasheetMastReactions"
+                }
+            },
+            "freestandingHeightM": {
+                "kind": "notStated",
+                "reason": "The inspected MCT 88 datasheet does not label a freestanding-height limit. The p. 2 P12D table's 43.1 m is a height under hook, recorded separately in heightUnderHookM; no freestanding height is inferred from it."
+            }
+        },
+        {
+            "id": "potain-mct-85-f5",
+            "name": "Potain MCT 85 F5",
+            "standard": "FEM 1.001-A3",
+            "sources": {
+                "datasheetOverview": {
+                    "document": "Potain MCT 85 F5 Data Sheet, FEM 1.001-A3 (Manitowoc, Ref. 02D_FEM1001mt_MCT85F5_2026_05-0)",
+                    "page": 1,
+                    "section": "MCT 85 F5 overview - maximum capacity and tip loads by jib length",
+                    "note": "PDF page 1 (the document has no printed page numbers; page references are PDF page indices). Local source PDF: plugins/tower-planner/docs/02D_FEM1001mt_MCT85F5_2026_05-0.pdf, 8 pages, (c) 2026 Manitowoc. Shows 5 t maximum capacity, 52 m maximum working jib (53.1 m is the overall tip length, not a working configuration), and metric tip-load labels 20 m to 3.95 t through 52 m to 1.1 t. The 30 m tip label is 2.5 t."
+                },
+                "datasheetLoadCharts": {
+                    "document": "Potain MCT 85 F5 Data Sheet, FEM 1.001-A3 (Manitowoc, Ref. 02D_FEM1001mt_MCT85F5_2026_05-0)",
+                    "page": 3,
+                    "section": "Load curves",
+                    "note": "PDF page 3. Per-radius load curves for jib lengths 20, 25, 30, 35, 40, 45, 50 and 52 m. The printed minimum radius is 2.7 m; the first listed radius for each jib is the end of the 5 t plateau. The table is for the 5 t hook curve; the dashed 2.5 t-hook variant is 0.245 t lower beyond the changeover and is not modelled."
+                },
+                "datasheetDimensions": {
+                    "document": "Potain MCT 85 F5 Data Sheet, FEM 1.001-A3 (Manitowoc, Ref. 02D_FEM1001mt_MCT85F5_2026_05-0)",
+                    "page": 5,
+                    "section": "Dimensions and weight - slewing crane part",
+                    "note": "PDF page 5. Counter-jib variant A: 14.6 m, 4380 kg; variant B: 11.9 m, 4250 kg. The p. 1 drawing labels the counter-jib radius as 13.7 m (A) / 11.3 m (B); the table's L is the structural length. The catalogue uses variant A (longer, heavier) for the counter-jib length and heaviest component."
+                },
+                "datasheetMastReactions": {
+                    "document": "Potain MCT 85 F5 Data Sheet, FEM 1.001-A3 (Manitowoc, Ref. 02D_FEM1001mt_MCT85F5_2026_05-0)",
+                    "page": 2,
+                    "section": "Mast - reactions / P12D",
+                    "note": "PDF page 2. The P12D mast table gives a height under hook of 41.6 m for jib lengths 20-40 m and 40.1 m for 45-52 m; the catalogue's 30 m default jib uses 41.6 m. The ZF 12A drawing on the same page labels a 3.8 m base width. The height under hook is not a freestanding-height limit; no freestanding height is stated in the inspected datasheet."
+                }
+            },
+            "maxCapacityT": {
+                "value": 5,
+                "provenance": {
+                    "kind": "source",
+                    "sourceId": "datasheetOverview"
+                }
+            },
+            "maxJibLengthM": {
+                "value": 52,
+                "provenance": {
+                    "kind": "source",
+                    "sourceId": "datasheetOverview"
+                }
+            },
+            "defaultJibM": {
+                "value": 30,
+                "provenance": {
+                    "kind": "indicative",
+                    "basis": "Project default: 30 m is a published MCT 85 F5 jib configuration (p. 1 and p. 3) with a 2.5 t tip load, but the choice of a 30 m default is a project configuration, not a manufacturer recommendation."
+                }
+            },
+            "tipLoadByJib": [
+                {
+                    "jibM": {
+                        "value": 20,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetOverview"
+                        }
+                    },
+                    "tipT": {
+                        "value": 3.95,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetOverview"
+                        }
+                    }
+                },
+                {
+                    "jibM": {
+                        "value": 25,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetOverview"
+                        }
+                    },
+                    "tipT": {
+                        "value": 3.0,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetOverview"
+                        }
+                    }
+                },
+                {
+                    "jibM": {
+                        "value": 30,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetOverview"
+                        }
+                    },
+                    "tipT": {
+                        "value": 2.5,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetOverview"
+                        }
+                    }
+                },
+                {
+                    "jibM": {
+                        "value": 35,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetOverview"
+                        }
+                    },
+                    "tipT": {
+                        "value": 2.22,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetOverview"
+                        }
+                    }
+                },
+                {
+                    "jibM": {
+                        "value": 40,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetOverview"
+                        }
+                    },
+                    "tipT": {
+                        "value": 1.9,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetOverview"
+                        }
+                    }
+                },
+                {
+                    "jibM": {
+                        "value": 45,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetOverview"
+                        }
+                    },
+                    "tipT": {
+                        "value": 1.65,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetOverview"
+                        }
+                    }
+                },
+                {
+                    "jibM": {
+                        "value": 50,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetOverview"
+                        }
+                    },
+                    "tipT": {
+                        "value": 1.4,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetOverview"
+                        }
+                    }
+                },
+                {
+                    "jibM": {
+                        "value": 52,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetOverview"
+                        }
+                    },
+                    "tipT": {
+                        "value": 1.1,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetOverview"
+                        }
+                    }
+                }
+            ],
+            "loadChart": [
+                {
+                    "jibM": {
+                        "value": 20,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetLoadCharts"
+                        }
+                    },
+                    "minRadiusM": {
+                        "value": 2.7,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetLoadCharts"
+                        }
+                    },
+                    "points": [
+                        {
+                            "radiusM": {
+                                "value": 16.3,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 17,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 4.8,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 20,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3.95,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        }
+                    ]
+                },
+                {
+                    "jibM": {
+                        "value": 25,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetLoadCharts"
+                        }
+                    },
+                    "minRadiusM": {
+                        "value": 2.7,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetLoadCharts"
+                        }
+                    },
+                    "points": [
+                        {
+                            "radiusM": {
+                                "value": 16.3,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 17,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 4.8,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 20,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3.9,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 22,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 25,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3.02,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        }
+                    ]
+                },
+                {
+                    "jibM": {
+                        "value": 30,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetLoadCharts"
+                        }
+                    },
+                    "minRadiusM": {
+                        "value": 2.7,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetLoadCharts"
+                        }
+                    },
+                    "points": [
+                        {
+                            "radiusM": {
+                                "value": 16.3,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 17,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 4.8,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 20,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3.9,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 22,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 25,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3.0,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 27,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.75,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 29,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 30,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        }
+                    ]
+                },
+                {
+                    "jibM": {
+                        "value": 35,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetLoadCharts"
+                        }
+                    },
+                    "minRadiusM": {
+                        "value": 2.7,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetLoadCharts"
+                        }
+                    },
+                    "points": [
+                        {
+                            "radiusM": {
+                                "value": 16.4,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 17,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 4.8,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 20,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3.9,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 22,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 25,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3.0,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 27,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.75,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 29.1,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 31.6,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 32,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.45,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 35,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.22,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        }
+                    ]
+                },
+                {
+                    "jibM": {
+                        "value": 40,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetLoadCharts"
+                        }
+                    },
+                    "minRadiusM": {
+                        "value": 2.7,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetLoadCharts"
+                        }
+                    },
+                    "points": [
+                        {
+                            "radiusM": {
+                                "value": 16.4,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 17,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 4.8,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 20,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3.9,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 22,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 25,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3.0,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 27,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.75,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 29.1,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 31.6,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 32,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.45,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 35,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.2,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 37,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.1,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 40,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 1.9,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        }
+                    ]
+                },
+                {
+                    "jibM": {
+                        "value": 45,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetLoadCharts"
+                        }
+                    },
+                    "minRadiusM": {
+                        "value": 2.7,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetLoadCharts"
+                        }
+                    },
+                    "points": [
+                        {
+                            "radiusM": {
+                                "value": 16.3,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 17,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 4.8,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 20,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3.9,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 22,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 25,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3.0,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 27,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.75,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 29.1,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 31.6,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 32,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.45,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 35,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.2,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 37,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.1,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 40,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 1.9,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 42,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 1.8,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 45,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 1.65,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        }
+                    ]
+                },
+                {
+                    "jibM": {
+                        "value": 50,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetLoadCharts"
+                        }
+                    },
+                    "minRadiusM": {
+                        "value": 2.7,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetLoadCharts"
+                        }
+                    },
+                    "points": [
+                        {
+                            "radiusM": {
+                                "value": 15.9,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 17,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 4.6,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 20,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3.8,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 22,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3.4,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 25,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.9,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 27,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.65,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 28.3,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 30.7,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 32,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.4,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 35,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.15,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 37,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.0,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 40,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 1.85,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 42,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 1.75,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 45,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 1.6,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 47,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 1.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 50,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 1.4,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        }
+                    ]
+                },
+                {
+                    "jibM": {
+                        "value": 52,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetLoadCharts"
+                        }
+                    },
+                    "minRadiusM": {
+                        "value": 2.7,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetLoadCharts"
+                        }
+                    },
+                    "points": [
+                        {
+                            "radiusM": {
+                                "value": 13.7,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 15,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 4.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 17,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3.9,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 20,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3.2,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 22,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.85,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 24.3,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 26.4,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 27,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.45,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 30,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.15,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 32,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.0,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 35,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 1.8,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 37,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 1.7,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 40,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 1.55,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 42,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 1.45,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 45,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 1.3,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 47,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 1.25,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 50,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 1.15,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 52,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 1.1,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        }
+                    ]
+                }
+            ],
+            "dimensions": {
+                "mastWidthM": {
+                    "value": 1.2,
+                    "provenance": {
+                        "kind": "source",
+                        "sourceId": "datasheetOverview"
+                    }
+                },
+                "counterJibLengthM": {
+                    "value": 14.6,
+                    "provenance": {
+                        "kind": "source",
+                        "sourceId": "datasheetDimensions"
+                    }
+                },
+                "baseWidthM": {
+                    "value": 3.8,
+                    "provenance": {
+                        "kind": "source",
+                        "sourceId": "datasheetMastReactions"
+                    }
+                },
+                "counterJibRadiusM": {
+                    "value": 13.7,
+                    "provenance": {
+                        "kind": "source",
+                        "sourceId": "datasheetOverview"
+                    }
+                }
+            },
+            "heaviestErectionComponent": {
+                "name": "Counter-jib (variant A, with grab rail and platform)",
+                "massT": {
+                    "value": 4.38,
+                    "provenance": {
+                        "kind": "source",
+                        "sourceId": "datasheetDimensions"
+                    }
+                },
+                "note": "The p. 5 component-weight table lists 4380 kg for variant A and 4250 kg for variant B; variant A is the heavier and longer counter-jib. The table is a component-weight table, not an erection-sequence plan. The p. 1 drawing labels the counter-jib radius as 13.7 m (A) / 11.3 m (B), which is a different dimension from the table's structural length. Confirm the actual heaviest lift against the erection manual before use."
+            },
+            "craneType": "trolley-jib",
+            "modelId": "potain-mct-85-f5",
+            "modelName": "Potain MCT 85 F5",
+            "configuration": "52 m jib",
+            "heightUnderHookM": {
+                "value": 41.6,
+                "provenance": {
+                    "kind": "source",
+                    "sourceId": "datasheetMastReactions"
+                }
+            },
+            "freestandingHeightM": {
+                "kind": "notStated",
+                "reason": "The inspected MCT 85 F5 datasheet does not label a freestanding-height limit. The p. 2 P12D table's 41.6 m is a height under hook for the 30 m default jib, recorded separately in heightUnderHookM; no freestanding height is inferred from it."
+            }
+        },
+        {
+            "id": "jaso-j438pa-2r-td-213",
+            "name": "JASO J438PA.2R (213 ft TD)",
+            "craneType": "luffing-jib",
+            "modelId": "jaso-j438pa-2r",
+            "modelName": "JASO J438PA.2R",
+            "configuration": "213 ft TD",
+            "standard": "EN 14439 C25 (FEM 1005-C25)",
+            "sources": {
+                "datasheetOverview": {
+                    "document": "JASO J438PA.2R Data Sheet, EN 14439 C25 (JASO, 30/05/2025)",
+                    "page": 1,
+                    "section": "J438PA.2R overview - jib lengths, heights and out-of-service distances",
+                    "note": "PDF page 1. Local source PDF: plugins/tower-planner/docs/J438PA.2R_EN-14439-C25_LB-FT_HT21201101.pdf, 7 pages, dated 30/05/2025. Shows jib lengths 98-213 ft and the H column 'Maximum height under hook without fastening' (237 ft for the 213 ft jib). The catalogue selects the 213 ft configuration; the datasheet also publishes shorter jibs, so that selection is a project assumption. The drawing does not state a mast width, base width or counter-jib structural length."
+                },
+                "datasheetLoadCharts": {
+                    "document": "JASO J438PA.2R Data Sheet, EN 14439 C25 (JASO, 30/05/2025)",
+                    "page": 2,
+                    "section": "Loads J438PA.2R - TD 35300 lb and 2R 39700 lb charts",
+                    "note": "PDF page 2. Local source PDF: plugins/tower-planner/docs/J438PA.2R_EN-14439-C25_LB-FT_HT21201101.pdf. TD chart (35300 lb maximum) row for the 213 ft jib: 82 ft 35300 lb, 98 ft 35300 lb, 115 ft 33500 lb, 131 ft 26500 lb, 148 ft 21200 lb, 164 ft 16800 lb, 180 ft 13200 lb, 197 ft 10100 lb, 213 ft 7500 lb. 2R chart (39700 lb maximum) row for the 213 ft jib: 82 ft 39700 lb, 98 ft 39700 lb, 115 ft 32600 lb, 131 ft 25800 lb, 148 ft 20300 lb, 164 ft 15900 lb, 180 ft 12300 lb, 197 ft 9300 lb, 213 ft 6600 lb. The imperial labels are the source; catalogue values are converted to metres and tonnes."
+                },
+                "packingList": {
+                    "document": "JASO J438PA.2R Data Sheet, EN 14439 C25 (JASO, 30/05/2025)",
+                    "page": 6,
+                    "section": "Packing list",
+                    "note": "PDF page 6 (the packing list continues on p. 7). Local source PDF: plugins/tower-planner/docs/J438PA.2R_EN-14439-C25_LB-FT_HT21201101.pdf. The 'Counterjib + Mechanisms + Reeving block + Auxiliary jib' line has L 21.7 ft, A 7.8 ft, H 9.1 ft and P/W 45310 lb. It is a combined transport package, not an individual erection component; it is recorded in combinedTransportPackage and is not used as the heaviest erection lift."
+                }
+            },
+            "maxCapacityT": {
+                "value": 16.011810661,
+                "provenance": {
+                    "kind": "source",
+                    "sourceId": "datasheetLoadCharts"
+                }
+            },
+            "maxJibLengthM": {
+                "value": 64.92240000000001,
+                "provenance": {
+                    "kind": "source",
+                    "sourceId": "datasheetOverview"
+                }
+            },
+            "defaultJibM": {
+                "value": 64.92240000000001,
+                "provenance": {
+                    "kind": "indicative",
+                    "basis": "The 213 ft jib is a published JASO J438PA.2R configuration (p. 1 and p. 2), but selecting it as this catalogue entry's default is a project assumption; the datasheet also publishes 98-197 ft configurations."
+                }
+            },
+            "tipLoadByJib": [
+                {
+                    "jibM": {
+                        "value": 64.92240000000001,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetLoadCharts"
+                        }
+                    },
+                    "tipT": {
+                        "value": 3.4019427749999998,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetLoadCharts"
+                        }
+                    }
+                }
+            ],
+            "loadChart": [
+                {
+                    "jibM": {
+                        "value": 64.92240000000001,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetLoadCharts"
+                        }
+                    },
+                    "minRadiusM": {
+                        "value": 24.9936,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetLoadCharts"
+                        }
+                    },
+                    "points": [
+                        {
+                            "radiusM": {
+                                "value": 24.9936,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 16.011810661,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 29.8704,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 16.011810661,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 35.052,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 15.195344395,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 39.9288,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 12.020197805,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 45.110400000000006,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 9.616158244,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 49.9872,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 7.6203518159999994,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 54.864000000000004,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 5.987419284,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 60.0456,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 4.581282937,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 64.92240000000001,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3.4019427749999998,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        }
+                    ]
+                }
+            ],
+            "heightUnderHookM": {
+                "kind": "notStated",
+                "reason": "The inspected JASO datasheet publishes H = maximum height under hook without fastening (237 ft for the 213 ft jib), which is recorded in freestandingHeightM. It does not state a separate overall height under hook, so no value is entered here."
+            },
+            "freestandingHeightM": {
+                "value": 72.2376,
+                "provenance": {
+                    "kind": "source",
+                    "sourceId": "datasheetOverview"
+                }
+            },
+            "dimensions": {
+                "mastWidthM": {
+                    "kind": "notStated",
+                    "reason": "The inspected JASO J438PA.2R datasheet does not state the mast section width; the p. 1 drawing labels jib sections and heights but no mast width."
+                },
+                "baseWidthM": {
+                    "kind": "notStated",
+                    "reason": "The inspected JASO J438PA.2R datasheet does not state a foundation/base width. The p. 1 out-of-service distances are not base dimensions."
+                },
+                "counterJibLengthM": {
+                    "kind": "notStated",
+                    "reason": "The p. 6 packing list gives a 21.7 ft (6.614 m) combined counter-jib + mechanisms + reeving block + auxiliary jib package length, not a bare counter-jib structural length. No structural counter-jib length is stated, so none is recorded."
+                },
+                "counterJibRadiusM": {
+                    "kind": "notStated",
+                    "reason": "The inspected JASO J438PA.2R datasheet does not state the counter-jib radius from the slewing centre."
+                }
+            },
+            "heaviestErectionComponent": {
+                "kind": "notStated",
+                "reason": "The pp. 6-7 packing list gives transport package masses, not an erection-component schedule. The heaviest line is the 45310 lb (20.5523 t) combined counter-jib + mechanisms + reeving block + auxiliary jib package, which is recorded separately as a combined transport package. No individual component mass is published, so the heaviest erection lift cannot be derived from this document."
+            },
+            "combinedTransportPackage": {
+                "name": "Counter-jib + mechanisms + reeving block + auxiliary jib",
+                "massT": {
+                    "value": 20.5522702847,
+                    "provenance": {
+                        "kind": "source",
+                        "sourceId": "packingList"
+                    }
+                },
+                "note": "Packing-list line P/W 45310 lb on p. 6, converted to 20.5523 t. It is a combined transport package, not an individual erection component; do not use it as the heaviest erection lift."
+            }
+        },
+        {
+            "id": "jaso-j438pa-2r-2r-213",
+            "name": "JASO J438PA.2R (213 ft 2R)",
+            "craneType": "luffing-jib",
+            "modelId": "jaso-j438pa-2r",
+            "modelName": "JASO J438PA.2R",
+            "configuration": "213 ft 2R",
+            "standard": "EN 14439 C25 (FEM 1005-C25)",
+            "sources": {
+                "datasheetOverview": {
+                    "document": "JASO J438PA.2R Data Sheet, EN 14439 C25 (JASO, 30/05/2025)",
+                    "page": 1,
+                    "section": "J438PA.2R overview - jib lengths, heights and out-of-service distances",
+                    "note": "PDF page 1. Local source PDF: plugins/tower-planner/docs/J438PA.2R_EN-14439-C25_LB-FT_HT21201101.pdf, 7 pages, dated 30/05/2025. Shows jib lengths 98-213 ft and the H column 'Maximum height under hook without fastening' (237 ft for the 213 ft jib). The catalogue selects the 213 ft configuration; the datasheet also publishes shorter jibs, so that selection is a project assumption. The drawing does not state a mast width, base width or counter-jib structural length."
+                },
+                "datasheetLoadCharts": {
+                    "document": "JASO J438PA.2R Data Sheet, EN 14439 C25 (JASO, 30/05/2025)",
+                    "page": 2,
+                    "section": "Loads J438PA.2R - TD 35300 lb and 2R 39700 lb charts",
+                    "note": "PDF page 2. Local source PDF: plugins/tower-planner/docs/J438PA.2R_EN-14439-C25_LB-FT_HT21201101.pdf. TD chart (35300 lb maximum) row for the 213 ft jib: 82 ft 35300 lb, 98 ft 35300 lb, 115 ft 33500 lb, 131 ft 26500 lb, 148 ft 21200 lb, 164 ft 16800 lb, 180 ft 13200 lb, 197 ft 10100 lb, 213 ft 7500 lb. 2R chart (39700 lb maximum) row for the 213 ft jib: 82 ft 39700 lb, 98 ft 39700 lb, 115 ft 32600 lb, 131 ft 25800 lb, 148 ft 20300 lb, 164 ft 15900 lb, 180 ft 12300 lb, 197 ft 9300 lb, 213 ft 6600 lb. The imperial labels are the source; catalogue values are converted to metres and tonnes."
+                },
+                "packingList": {
+                    "document": "JASO J438PA.2R Data Sheet, EN 14439 C25 (JASO, 30/05/2025)",
+                    "page": 6,
+                    "section": "Packing list",
+                    "note": "PDF page 6 (the packing list continues on p. 7). Local source PDF: plugins/tower-planner/docs/J438PA.2R_EN-14439-C25_LB-FT_HT21201101.pdf. The 'Counterjib + Mechanisms + Reeving block + Auxiliary jib' line has L 21.7 ft, A 7.8 ft, H 9.1 ft and P/W 45310 lb. It is a combined transport package, not an individual erection component; it is recorded in combinedTransportPackage and is not used as the heaviest erection lift."
+                }
+            },
+            "maxCapacityT": {
+                "value": 18.007617089,
+                "provenance": {
+                    "kind": "source",
+                    "sourceId": "datasheetLoadCharts"
+                }
+            },
+            "maxJibLengthM": {
+                "value": 64.92240000000001,
+                "provenance": {
+                    "kind": "source",
+                    "sourceId": "datasheetOverview"
+                }
+            },
+            "defaultJibM": {
+                "value": 64.92240000000001,
+                "provenance": {
+                    "kind": "indicative",
+                    "basis": "The 213 ft jib is a published JASO J438PA.2R configuration (p. 1 and p. 2), but selecting it as this catalogue entry's default is a project assumption; the datasheet also publishes 98-197 ft configurations."
+                }
+            },
+            "tipLoadByJib": [
+                {
+                    "jibM": {
+                        "value": 64.92240000000001,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetLoadCharts"
+                        }
+                    },
+                    "tipT": {
+                        "value": 2.993709642,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetLoadCharts"
+                        }
+                    }
+                }
+            ],
+            "loadChart": [
+                {
+                    "jibM": {
+                        "value": 64.92240000000001,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetLoadCharts"
+                        }
+                    },
+                    "minRadiusM": {
+                        "value": 24.9936,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetLoadCharts"
+                        }
+                    },
+                    "points": [
+                        {
+                            "radiusM": {
+                                "value": 24.9936,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 18.007617089,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 29.8704,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 18.007617089,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 35.052,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 14.787111262,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 39.9288,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 11.702683146,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 45.110400000000006,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 9.207925111,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 49.9872,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 7.212118683,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 54.864000000000004,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 5.579186151,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 60.0456,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 4.218409041,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 64.92240000000001,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.993709642,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "datasheetLoadCharts"
+                                }
+                            }
+                        }
+                    ]
+                }
+            ],
+            "heightUnderHookM": {
+                "kind": "notStated",
+                "reason": "The inspected JASO datasheet publishes H = maximum height under hook without fastening (237 ft for the 213 ft jib), which is recorded in freestandingHeightM. It does not state a separate overall height under hook, so no value is entered here."
+            },
+            "freestandingHeightM": {
+                "value": 72.2376,
+                "provenance": {
+                    "kind": "source",
+                    "sourceId": "datasheetOverview"
+                }
+            },
+            "dimensions": {
+                "mastWidthM": {
+                    "kind": "notStated",
+                    "reason": "The inspected JASO J438PA.2R datasheet does not state the mast section width; the p. 1 drawing labels jib sections and heights but no mast width."
+                },
+                "baseWidthM": {
+                    "kind": "notStated",
+                    "reason": "The inspected JASO J438PA.2R datasheet does not state a foundation/base width. The p. 1 out-of-service distances are not base dimensions."
+                },
+                "counterJibLengthM": {
+                    "kind": "notStated",
+                    "reason": "The p. 6 packing list gives a 21.7 ft (6.614 m) combined counter-jib + mechanisms + reeving block + auxiliary jib package length, not a bare counter-jib structural length. No structural counter-jib length is stated, so none is recorded."
+                },
+                "counterJibRadiusM": {
+                    "kind": "notStated",
+                    "reason": "The inspected JASO J438PA.2R datasheet does not state the counter-jib radius from the slewing centre."
+                }
+            },
+            "heaviestErectionComponent": {
+                "kind": "notStated",
+                "reason": "The pp. 6-7 packing list gives transport package masses, not an erection-component schedule. The heaviest line is the 45310 lb (20.5523 t) combined counter-jib + mechanisms + reeving block + auxiliary jib package, which is recorded separately as a combined transport package. No individual component mass is published, so the heaviest erection lift cannot be derived from this document."
+            },
+            "combinedTransportPackage": {
+                "name": "Counter-jib + mechanisms + reeving block + auxiliary jib",
+                "massT": {
+                    "value": 20.5522702847,
+                    "provenance": {
+                        "kind": "source",
+                        "sourceId": "packingList"
+                    }
+                },
+                "note": "Packing-list line P/W 45310 lb on p. 6, converted to 20.5523 t. It is a combined transport package, not an individual erection component; do not use it as the heaviest erection lift."
+            }
+        }
+    ],
+    "defaultCraneId": "potain-mct-88"
+}
