@@ -51,21 +51,20 @@ Fri 11 Dec is the go/no-go point. If that check-in misses its bar, Harsh decides
 
 ## Milestones (Fridays unless noted)
 
-### Fri 27 Nov: start
+Dates moved on 24 Nov for end-semester exams (last paper 3 Dec). The demo date is unchanged.
+
+### Fri 4 Dec: start
 
 - This repo has `architecture.md`, giving the module boundaries and the B1-B5 owners.
 - `npm run license:check` passes, and fails on any GPL/AGPL/LGPL dependency.
 - A live build opens a 3D viewport that you can orbit (B1).
 
-### Fri 4 Dec: check-in 1 (site and base)
+### Fri 11 Dec: check-in 1 (site, base and calculation cores; go/no-go)
 
 - **S1:** `data/sample-site/sample-site.dxf` loads. The 90 x 72 m boundary closes as a loop, the NE corner is a true R10 arc, and the area is within 0.5% of the value worked out by hand.
 - **S2:** a 40 m edge reads back as 40.000 m.
 - **S3:** Tower A gives a volume of 66,000 m³ before the podium.
 - **B2, B5:** skeletons working.
-
-### Fri 11 Dec: check-in 1b (calculation cores)
-
 - **T1:** the catalogue validator passes, and the cited MCT 88 lookup is correct.
 - **T2:** a pick of 4 t at 30 m gives FAIL.
 - **T6:** the clearance kernel passes its edge cases.
