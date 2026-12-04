@@ -1,0 +1,405 @@
+Crane Planner V2 — Tower Catalogue Validation
+Calculations and Source Resolution
+
+Document status
+---------------
+Newly written V2 validation document prepared for the T1/T2/T3 work and the
+11 December 2026 check-in. It is based on the existing V2 sourced catalogue and
+data/tower/SOURCES.md. It is not a copy of any old validation document and does
+not claim to recover one.
+
+This document records documented expectations, hand-worked calculations and
+read-only data checks. It does not claim that a production validator or capacity
+engine has been implemented or has passed executable tests.
+
+Planning aid, not a certified lift plan.
+
+A. Purpose and scope
+--------------------
+This document provides evidence for:
+
+- T1: the cited MCT 88 catalogue lookups required by the acceptance criteria.
+- T2: hand-worked capacity and utilisation calculations, including the explicit
+  11 December requirement that 4 t at 30 m fails.
+- T3: the resolution of the MCT 88 30 m tip-load source discrepancy and the
+  adoption of the upper p. 4 5 t hook table for all eight published jibs.
+
+It separates:
+
+- published source attribution recorded in V2;
+- values checked against the V2 catalogue;
+- hand-worked calculations;
+- expected results that are not yet executable test results;
+- issues that still require manufacturer or mentor confirmation.
+
+The T1 catalogue validator and the T2 capacity/pick engine are not implemented
+as part of this document. No validator pass, engine pass or acceptance-test pass
+is claimed here.
+
+B. Source identification
+------------------------
+The MCT 88 document name recorded in data/tower/SOURCES.md is:
+
+  02D_FEM1001mt_MCT88_2006_40-21.pdf
+  Potain MCT 88 technical documentation, 2006 edition.
+
+The catalogue records the same document for the MCT 88 sources as:
+
+  Potain MCT 88 Data Sheet, FEM 1.001-A3
+  (Manitowoc, Ref. 02D_FEM1001mt_MCT88_2006_40-21).
+
+Attribution recorded in V2:
+
+- 2006 edition: the original source used for the MCT 88 catalogue values.
+- Standard: FEM 1.001-A3, printed on all eight pages of the inspected edition.
+- Load-chart page: PDF page 4, 1-based PDF page index.
+- Relevant table: the upper 5 t hook table on p. 4.
+- Not used for capacity: the lower 3 t hook table on the same page.
+- Catalogue source identifiers:
+  - datasheetOverview (p. 1)
+  - datasheetLoadCharts (p. 4, section "Load curves - 5 t hook table")
+  - datasheetDimensions (p. 6)
+  - datasheetMastReactions (p. 2)
+
+SOURCES.md also records that a separate 2009 EN 14439 C25-D25 edition was
+checked by Sir against p. 4 of the 2006 edition and that all 86 upper 5 t chart
+points matched. That is a recorded attribution. It is not an independent
+manufacturer-PDF verification performed for this document.
+
+Source-verification limitations:
+
+- The manufacturer PDFs were not inspected during the Phase 0 audit.
+- They were not inspected again for this Phase 1 document.
+- No claim is made here that the present author re-read the PDFs or verified
+  their checksums.
+- Values in this document were checked against the V2 catalogue JSON and against
+  the sourcing statements in SOURCES.md, not against the PDF pages themselves.
+- The external e-catalogue URL in the catalogue is not treated as evidence.
+- The recorded 2009-edition check is repeated only as a statement in SOURCES.md.
+
+C. MCT 88 source discrepancy
+----------------------------
+The original T3 comparison concerned the MCT 88 30 m tip value. The current V2
+sources resolve it as follows:
+
+- Upper 5 t hook table, p. 4: 30 m tip = 2.50 t.
+- Lower 3 t hook table, p. 4: 30 m tip = 2.70 t.
+- Historical imperial comparison: 2.54 t.
+- p. 1 summary label: 2.70 t.
+
+The adopted capacity model is the upper p. 4 5 t hook table for all eight
+published jib configurations: 20, 25, 30, 35, 40, 45, 50 and 52 m.
+
+Therefore:
+
+- The adopted MCT 88 30 m tip capacity is 2.50 t.
+- Neither 2.70 t nor 2.54 t is the adopted 30 m capacity.
+- The 2.70 t label and the 2.54 t imperial conversion are retained only as
+  historical source notes.
+- The adopted 52 m tip capacity is 1.10 t.
+- 53.1 m is the overall tip length, not a valid working jib configuration.
+- The lower 3 t table is documented for source completeness but is not used for
+  MCT 88 capacity or tip-load values.
+
+D. Catalogue coverage
+---------------------
+Read-only checks of data/tower/crane-catalogue.json found:
+
+- schemaVersion = 1.
+- Four catalogue entries.
+- The first entry is potain-mct-88.
+- defaultCraneId is potain-mct-88.
+- MCT 88 has eight published jib configurations and 86 chart points.
+- MCT 85 F5 has eight published jib configurations and 86 chart points.
+- The two JASO configurations each have one jib row and nine chart points.
+
+MCT 88 per-jib summary derived from the existing JSON:
+
+Jib (m)  Points  Min radius (m)  First published radius (m)  Final radius (m)  Tip capacity (t)
+-------  ------  --------------  --------------------------  ----------------  ----------------
+20       3       2.7             16.3                        20                3.95
+25       5       2.7             16.3                        25                3.00
+30       8       2.7             16.3                        30                2.50
+35       10      2.7             16.4                        35                2.22
+40       12      2.7             16.4                        40                1.90
+45       14      2.7             16.3                        45                1.65
+50       16      2.7             15.9                        50                1.40
+52       18      2.7             13.7                        52                1.10
+
+Total MCT 88 points: 86.
+
+The "first published radius" is the end of the constant 5 t plateau, not the
+minimum radius. The printed minimum radius is 2.7 m on every MCT 88 row.
+
+E. T1 cited lookup calculations
+-------------------------------
+All three cases use the MCT 88 upper 5 t hook table on PDF p. 4. The relevant
+catalogue source identifier is datasheetLoadCharts.
+
+Case 1: MCT 88, 30 m jib, 20 m radius
+-------------------------------------
+Input configuration:
+- Crane: potain-mct-88.
+- Installed jib: 30 m.
+- Hook radius: 20 m.
+
+Relevant chart points on the 30 m row:
+- 17 m -> 4.80 t.
+- 20 m -> 3.90 t.
+- 22 m -> 3.50 t.
+
+Lookup reasoning:
+- 20 m is an exact published radius on the 30 m row.
+- Return the capacity at that exact point: 3.90 t.
+
+Expected capacity: 3.90 t.
+Source: MCT 88 2006 edition, PDF p. 4, upper 5 t hook table.
+
+Case 2: MCT 88, 30 m jib, 28 m radius
+-------------------------------------
+Input configuration:
+- Crane: potain-mct-88.
+- Installed jib: 30 m.
+- Hook radius: 28 m.
+
+Relevant chart points on the 30 m row:
+- 27 m -> 2.75 t.
+- 29 m -> 2.50 t.
+- 30 m -> 2.50 t.
+
+Lookup reasoning:
+- 28 m is between the published 27 m and 29 m points.
+- The conservative rule uses the next larger published radius.
+- The next larger radius is 29 m, whose capacity is 2.50 t.
+- No interpolation is performed.
+
+Expected capacity: 2.50 t.
+Source: MCT 88 2006 edition, PDF p. 4, upper 5 t hook table.
+
+Case 3: MCT 88, 52 m jib, 39.20 m radius
+----------------------------------------
+Input configuration:
+- Crane: potain-mct-88.
+- Installed jib: 52 m.
+- Hook radius: 39.20 m.
+
+Relevant chart points on the 52 m row:
+- 37 m -> 1.70 t.
+- 40 m -> 1.55 t.
+- 42 m -> 1.45 t.
+
+Lookup reasoning:
+- 39.20 m is between the published 37 m and 40 m points.
+- The conservative rule uses the next larger published radius.
+- The next larger radius is 40 m, whose capacity is 1.55 t.
+- No interpolation is performed.
+
+Expected capacity: 1.55 t.
+Source: MCT 88 2006 edition, PDF p. 4, upper 5 t hook table.
+
+F. Capacity lookup rules
+------------------------
+The documented MCT 88 capacity method is a published-chart lookup, not an
+inverse-radius formula.
+
+- The installed jib must be exactly one of the eight published MCT 88 jib
+  configurations: 20, 25, 30, 35, 40, 45, 50 or 52 m.
+- An unpublished jib length is invalid, even if it lies between two published
+  configurations.
+- The hook radius must be positive and at least the printed minimum radius of
+  2.7 m.
+- The hook radius must not exceed the installed jib.
+- Zero, negative or non-finite radius values are expected to be INVALID.
+- A finite, positive radius below the published 2.7 m minimum or above the
+  installed jib is expected to be OUT_OF_RANGE.
+- A radius beyond the last published chart point must produce no capacity
+  result. No extrapolation is performed. On the MCT 88 rows the last published
+  chart point equals the jib length, so this case coincides with the
+  above-installed-jib OUT_OF_RANGE condition.
+- These are documented expected engine behaviours, not implemented or executed
+  test results.
+- From 2.7 m to the first published radius, the 5 t plateau applies.
+- At an exact published chart point, the published capacity is returned.
+- Between published chart points, the capacity at the next larger published
+  radius is returned.
+- There is no interpolation between chart points.
+- There is no extrapolation beyond the last published point.
+- There is no inverse-radius capacity approximation.
+- Luffing-jib configurations remain unsupported by the trolley-jib capacity
+  engine. Their catalogue rows are retained but must not be evaluated with the
+  trolley-jib chart method.
+
+G. T2 hand-worked pick calculations
+-----------------------------------
+All cases use the MCT 88 with a 30 m installed jib and no wind derating.
+
+Case 1: 2.5 t at 20 m
+---------------------
+- Installed jib: 30 m.
+- Hook radius: 20 m.
+- Capacity from the 30 m row: 3.90 t.
+- Utilisation: 2.5 / 3.90 * 100 = 64.102564...%.
+- Rounded for reporting: 64.103%.
+- Expected verdict: PASS.
+
+Case 2: 3.0 t at 25 m
+---------------------
+- Installed jib: 30 m.
+- Hook radius: 25 m.
+- Capacity from the 30 m row: 3.00 t.
+- Utilisation: 3.0 / 3.00 * 100 = 100%.
+- Expected verdict: PASS.
+- Exactly 100% is a PASS boundary case.
+
+Case 3: 4.0 t at 30 m
+---------------------
+- Installed jib: 30 m.
+- Hook radius: 30 m.
+- Capacity from the 30 m row: 2.50 t.
+- Utilisation: 4.0 / 2.50 * 100 = 160%.
+- Expected verdict: FAIL.
+
+This is the explicit 11 December 2026 T2 acceptance requirement:
+a pick of 4 t at 30 m on the MCT 88 30 m jib must fail.
+
+Expected aggregate outcome for the three picks:
+- allPass = false.
+- failedCount = 1.
+
+These are expected, hand-worked results. They are not executed engine test
+results.
+
+H. Wind assumption
+------------------
+The existing V2 wind rule is SIMULATED, not a verified manufacturer rule and not
+a verified EN 14439 rule.
+
+The numerical wind assumption is INDICATIVE under the V2 provenance
+requirements. The 20 km/h threshold and the 0.8 factor are project assumptions,
+not manufacturer-published values. Any future implementation and UI must
+communicate the indicative and simulated status of this rule; a derated capacity
+must not be presented as manufacturer-certified or code-compliant.
+
+- Below 20 km/h: capacity is unchanged.
+- At or above 20 km/h: capacity is multiplied by 0.8 exactly once.
+- Invalid wind inputs must not produce a valid capacity result.
+
+Hand-worked example:
+
+- Base capacity: 2.50 t.
+- Wind: 20 km/h or above.
+- Derated capacity: 2.50 * 0.8 = 2.00 t.
+- Load: 2.00 t.
+- Utilisation: 2.00 / 2.00 * 100 = 100%.
+- Expected verdict: PASS.
+
+This is a simulated project assumption. It is not claimed to be a certified
+wind-load calculation or a manufacturer-published rule.
+
+I. Model-specific distinctions
+------------------------------
+MCT 88:
+- 25 m jib chart endpoint = 3.00 t.
+- The 25 m tip-load row also records 3.00 t.
+
+MCT 85 F5:
+- 25 m jib chart endpoint = 3.02 t.
+- The 25 m tip-load summary records 3.00 t.
+- The difference is the documented source-rounding distinction between the
+  p. 1 tip summary and the p. 3 chart.
+
+Do not mix model-specific charts:
+- MCT 88 capacity comes from its p. 4 upper 5 t chart.
+- MCT 85 F5 capacity comes from its p. 3 chart.
+- The two charts are numerically identical except at the 25 m endpoint.
+
+JASO:
+- Both JASO J438PA.2R entries are luffing-jib configurations.
+- They are retained in the catalogue but remain unsupported by the trolley-jib
+  capacity engine.
+- Missing manufacturer values remain notStated with reasons; they are not filled
+  with plausible numbers.
+
+J. Unresolved source issues
+---------------------------
+The following issues remain unresolved and are recorded without changing the
+catalogue:
+
+1. MCT 88 P12D height / ZC 2030 base pairing.
+   The catalogue stores the 43.1 m height under hook from the P12D table with the
+   3.8 m base width from the ZC 2030 table. The P12D table states no base width.
+   This combination requires mentor confirmation.
+
+2. Edition/copyright metadata discrepancy.
+   SOURCES.md identifies the MCT 88 source as the 2006 edition. The catalogue's
+   p. 1 source note also contains the phrase "copyright 2026 Manitowoc". The
+   correct edition/copyright wording requires confirmation.
+
+3. Erection component operational confirmation.
+   SOURCES.md records the MCT 88 heaviest listed component as the 4.38 t
+   counter-jib (variant A) from the p. 6 component-weight table. That table is not
+   an erection-sequence plan; the actual heaviest lift and its radius must be
+   confirmed against the erection manual before use.
+
+4. JASO missing specifications.
+   Mast width, base width, counter-jib structural length, counter-jib radius and
+   the heaviest individual erection component are not stated in the JASO
+   document as recorded in SOURCES.md. They remain notStated.
+
+5. JASO heaviest component exception.
+   The JASO model is permitted to leave the heaviest erection component
+   notStated because the packing list supplies transport-package masses, not an
+   individual erection-component schedule. This exception should be confirmed
+   against the T1 acceptance wording.
+
+6. Manufacturer PDF redistribution rights.
+   No redistribution licence was verified for the MCT 88, MCT 85 F5 or JASO
+   PDFs. They must remain out of Git and out of distributable packages until the
+   manufacturer's terms are confirmed.
+
+Related but not resolved here:
+- The 213 ft TD/2R selection is an INDICATIVE project configuration, not a
+  manufacturer recommendation.
+- The 45,310 lb JASO package is a combined transport package, not the heaviest
+  erection lift.
+
+K. Acceptance status and limitations
+------------------------------------
+Data checks performed:
+- Catalogue entry count = 4.
+- MCT 88 is first and default.
+- MCT 88: 8 jib rows and 86 chart points.
+- MCT 85 F5: 8 jib rows and 86 chart points.
+- JASO: two configurations, nine chart points each.
+- All eight MCT 88 jib configurations are present.
+- The three T1 cited lookups return 3.90 t, 2.50 t and 1.55 t under the
+  documented lookup rule.
+- The T2 4 t at 30 m calculation returns 2.50 t and 160%.
+- The 25 m endpoint distinction is 3.00 t for MCT 88 and 3.02 t for MCT 85 F5.
+- These are read-only data checks, not production validator or engine tests.
+
+Hand-worked expected calculations:
+- T2 Case 1: 2.5 t at 20 m -> 3.90 t -> 64.103% -> PASS.
+- T2 Case 2: 3.0 t at 25 m -> 3.00 t -> 100% -> PASS.
+- T2 Case 3: 4.0 t at 30 m -> 2.50 t -> 160% -> FAIL.
+- Wind example: 2.50 t * 0.8 = 2.00 t; 2.00 t load -> 100% -> PASS.
+
+T3 documentation status:
+- The MCT 88 30 m discrepancy is documented.
+- The upper p. 4 5 t table is identified as the adopted model for all eight
+  jibs.
+- The 2.70 t and 2.54 t values are identified as historical/source notes, not
+  the adopted capacity.
+- 52 m = 1.10 t and 53.1 m is not a working jib are documented.
+- No catalogue values were changed by this document.
+- This document is prepared for review.
+
+Pending:
+- T1 catalogue validator not yet implemented.
+- T2 capacity and pick engine not yet implemented.
+- No executable T1 or T2 acceptance-test pass is claimed.
+- Mentor/source-owner review is still required for the unresolved items in
+  section J.
+- Manufacturer PDF verification and redistribution terms remain outstanding.
+
+Planning aid, not a certified lift plan.
