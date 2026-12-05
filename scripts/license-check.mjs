@@ -4,10 +4,10 @@ import { fileURLToPath } from "node:url";
 
 /**
  * Permissive licenses explicitly allowed by BRIEF.md:
- * MIT, BSD, Apache-2.0, ISC (plus zero-clause 0BSD).
+ * MIT, BSD, Apache-2.0, ISC.
  * Copyleft licenses (GPL, AGPL, LGPL, etc.) and OpenCascade are forbidden.
  */
-const ALLOWED_TOKENS = new Set(["MIT", "BSD", "BSD-2-Clause", "BSD-3-Clause", "Apache-2.0", "ISC", "0BSD"]);
+const ALLOWED_TOKENS = new Set(["MIT", "BSD", "BSD-2-Clause", "BSD-3-Clause", "Apache-2.0", "ISC"]);
 
 const FORBIDDEN_PATTERNS = [/\bA?GPL\b/i, /\bLGPL\b/i, /\bSSPL\b/i, /opencascade/i];
 
