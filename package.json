@@ -1,0 +1,27 @@
+{
+    "name": "crane-planner-v2",
+    "version": "0.1.0",
+    "private": true,
+    "description": "DGOC Crane Planner v2 - Tower and mobile crane lift planning in the browser (Planning aid, not a certified lift plan.)",
+    "license": "MIT",
+    "type": "module",
+    "scripts": {
+        "dev": "vite",
+        "build": "tsc --noEmit && vite build",
+        "preview": "vite preview",
+        "test": "vitest run",
+        "typecheck": "tsc --noEmit",
+        "license:check": "node scripts/license-check.mjs"
+    },
+    "dependencies": {
+        "dxf-parser": "^1.1.2",
+        "three": "^0.170.0"
+    },
+    "devDependencies": {
+        "@types/node": "^22.10.1",
+        "@types/three": "^0.170.0",
+        "typescript": "^5.7.2",
+        "vite": "^6.0.3",
+        "vitest": "^2.1.8"
+    }
+}
