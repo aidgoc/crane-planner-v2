@@ -22,7 +22,7 @@ export interface Vec3 {
 
 /**
  * Converts a position from application coordinates (X-East, Y-North, Z-Up)
- * to Three.js coordinates (X-East, Y-Up, Z-North).
+ * to Three.js coordinates (X-East, Y-Up, Z-South).
  *
  * @param pos - Position in application coordinates
  * @returns Position in Three.js coordinates

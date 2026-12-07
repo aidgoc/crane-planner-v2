@@ -85,7 +85,7 @@ export class Viewport {
     controls.zoomSpeed = 1.0;
     controls.minDistance = 1;
     controls.maxDistance = 5000;
-    controls.maxPolarAngle = Math.PI - 0.01;
+    controls.maxPolarAngle = Math.PI / 2 - 0.01;
     controls.minPolarAngle = 0.01;
     controls.target.set(0, 0, 0);
     controls.update();
@@ -136,9 +136,9 @@ export class Viewport {
     scene.add(axesHelper);
 
     const labelPositions = [
-      { pos: new THREE.Vector3(axesLength + 2, 0, 0), text: 'X (East)', color: 0xff4444 },
-      { pos: new THREE.Vector3(0, axesLength + 2, 0), text: 'Y (Up)', color: 0x44ff44 },
-      { pos: new THREE.Vector3(0, 0, axesLength + 2), text: 'Z (South)', color: 0x4444ff },
+      { pos: new THREE.Vector3(axesLength + 2, 0, 0), text: 'X East', color: 0xff4444 },
+      { pos: new THREE.Vector3(0, axesLength + 2, 0), text: 'Z Up', color: 0x44ff44 },
+      { pos: new THREE.Vector3(0, 0, -(axesLength + 2)), text: 'Y North', color: 0x4444ff },
     ];
 
     labelPositions.forEach(({ pos, text, color }) => {

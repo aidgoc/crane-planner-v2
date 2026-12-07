@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, beforeAll, afterAll, vi } from 'vitest';
+import * as THREE from 'three';
 import { Viewport } from '../Viewport';
 
 // Mock canvas 2D context for happy-dom (which doesn't implement it)
@@ -74,7 +75,7 @@ function MockOrbitControls(this: any) {
   this.zoomSpeed = 1.0;
   this.minDistance = 1;
   this.maxDistance = 5000;
-  this.maxPolarAngle = Math.PI - 0.01;
+  this.maxPolarAngle = Math.PI / 2 - 0.01;
   this.minPolarAngle = 0.01;
   this.target = { set: vi.fn(), x: 0, y: 0, z: 0 };
   this.update = vi.fn();
@@ -154,10 +155,24 @@ function MockHemisphereLight(this: any) {
   return this;
 }
 
+interface MockPosition {
+  x: number;
+  y: number;
+  z: number;
+  copy: (v: { x: number; y: number; z: number }) => void;
+}
+
 function MockSprite(this: any) {
-  this.position = { copy: vi.fn() };
+  const position: MockPosition = { x: 0, y: 0, z: 0, copy: vi.fn() };
+  position.copy = vi.fn((v: { x: number; y: number; z: number }) => {
+    position.x = v.x;
+    position.y = v.y;
+    position.z = v.z;
+  });
+  this.position = position;
   this.scale = { set: vi.fn() };
   this.material = { dispose: vi.fn(), map: null };
+  this.userData = { labelText: '' };
   return this;
 }
 
@@ -177,9 +192,28 @@ function MockColor(this: any) {
   return this;
 }
 
-function MockVector3(this: any) {
-  this.set = vi.fn();
-  this.copy = vi.fn();
+interface MockVector3Type {
+  x: number;
+  y: number;
+  z: number;
+  set: (x: number, y: number, z: number) => void;
+  copy: (v: { x: number; y: number; z: number }) => void;
+}
+
+function MockVector3(this: MockVector3Type, x = 0, y = 0, z = 0) {
+  this.x = x;
+  this.y = y;
+  this.z = z;
+  this.set = vi.fn(function (this: MockVector3Type, x: number, y: number, z: number) {
+    this.x = x;
+    this.y = y;
+    this.z = z;
+  });
+  this.copy = vi.fn(function (this: MockVector3Type, v: { x: number; y: number; z: number }) {
+    this.x = v.x;
+    this.y = v.y;
+    this.z = v.z;
+  });
   return this;
 }
 
@@ -370,6 +404,85 @@ describe('Viewport Behavior', () => {
 
       viewport.destroy();
       expect(removeSpy).toHaveBeenCalledWith('resize', expect.any(Function));
+    });
+  });
+
+  describe('Axis labels (application coordinate convention)', () => {
+    it('adds three axis labels', () => {
+      viewport = new Viewport({ container });
+
+      const scene = viewport.getScene();
+      const addCalls = (scene.add as ReturnType<typeof vi.fn>).mock.calls;
+      const sprites = addCalls
+        .flat()
+        .filter((obj: any) => obj && obj instanceof THREE.Sprite);
+      expect(sprites.length).toBe(3);
+    });
+
+    it('places first label (X East) at positive X axis (application X-East)', () => {
+      viewport = new Viewport({ container });
+
+      const scene = viewport.getScene();
+      const addCalls = (scene.add as ReturnType<typeof vi.fn>).mock.calls;
+      const sprites = addCalls
+        .flat()
+        .filter((obj: any) => obj && obj instanceof THREE.Sprite);
+      const xLabel = sprites[0];
+      expect(xLabel.position.x).toBeGreaterThan(50);
+      expect(Math.abs(xLabel.position.y)).toBeLessThan(1);
+      expect(Math.abs(xLabel.position.z)).toBeLessThan(1);
+    });
+
+    it('places second label (Z Up) at positive Y axis (application Z-Up = Three.js Y-Up)', () => {
+      viewport = new Viewport({ container });
+
+      const scene = viewport.getScene();
+      const addCalls = (scene.add as ReturnType<typeof vi.fn>).mock.calls;
+      const sprites = addCalls
+        .flat()
+        .filter((obj: any) => obj && obj instanceof THREE.Sprite);
+      const zLabel = sprites[1];
+      expect(Math.abs(zLabel.position.x)).toBeLessThan(1);
+      expect(zLabel.position.y).toBeGreaterThan(50);
+      expect(Math.abs(zLabel.position.z)).toBeLessThan(1);
+    });
+
+    it('places third label (Y North) at negative Z axis (application Y-North = Three.js -Z)', () => {
+      viewport = new Viewport({ container });
+
+      const scene = viewport.getScene();
+      const addCalls = (scene.add as ReturnType<typeof vi.fn>).mock.calls;
+      const sprites = addCalls
+        .flat()
+        .filter((obj: any) => obj && obj instanceof THREE.Sprite);
+      const yLabel = sprites[2];
+      expect(Math.abs(yLabel.position.x)).toBeLessThan(1);
+      expect(Math.abs(yLabel.position.y)).toBeLessThan(1);
+      expect(yLabel.position.z).toBeLessThan(-50);
+    });
+  });
+
+  describe('OrbitControls ground plane constraint', () => {
+    it('sets maxPolarAngle to prevent camera from going below ground plane (Y=0)', () => {
+      viewport = new Viewport({ container });
+
+      const controls = viewport.getControls();
+      expect(controls.maxPolarAngle).toBeLessThanOrEqual(Math.PI / 2);
+      expect(controls.maxPolarAngle).toBeGreaterThan(Math.PI / 2 - 0.1);
+    });
+
+    it('initial camera position is valid with the polar angle constraint', () => {
+      viewport = new Viewport({ container });
+
+      const camera = viewport.getCamera();
+      const controls = viewport.getControls();
+
+      const dx = camera.position.x - controls.target.x;
+      const dy = camera.position.y - controls.target.y;
+      const dz = camera.position.z - controls.target.z;
+      const polarAngle = Math.acos(dy / Math.sqrt(dx * dx + dy * dy + dz * dz));
+
+      expect(polarAngle).toBeLessThan(controls.maxPolarAngle);
     });
   });
 });
