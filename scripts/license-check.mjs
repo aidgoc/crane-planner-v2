@@ -6,16 +6,6 @@ import { fileURLToPath } from "node:url";
  * Permissive licenses explicitly allowed by BRIEF.md:
  * MIT, BSD, Apache-2.0, ISC.
  * Copyleft licenses (GPL, AGPL, LGPL, etc.) and OpenCascade are forbidden.
- *
- * NOTE: The following transitive dependencies currently use licenses NOT in the
- * approved list. They are required by jsdom (test environment):
- * - @csstools/color-helpers@6.1.3 (MIT-0) - transitive via jsdom
- * - @csstools/css-syntax-patches-for-csstree@1.1.17 (MIT-0) - transitive via jsdom
- * - lru-cache@11.5.4 (BlueOak-1.0.0) - transitive via jsdom
- * - mdn-data@2.27.1 (CC0-1.0) - transitive via jsdom
- *
- * These require explicit owner approval per BRIEF.md. Do not add to ALLOWED_TOKENS
- * without approval. The license check will fail until resolved.
  */
 const ALLOWED_TOKENS = new Set(["MIT", "BSD", "BSD-2-Clause", "BSD-3-Clause", "Apache-2.0", "ISC"]);
 
