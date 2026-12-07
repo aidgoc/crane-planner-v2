@@ -10,18 +10,22 @@
         "build": "tsc --noEmit && vite build",
         "preview": "vite preview",
         "test": "vitest run",
+        "test:watch": "vitest",
+        "test:coverage": "vitest run --coverage",
         "typecheck": "tsc --noEmit",
         "license:check": "node scripts/license-check.mjs"
     },
     "dependencies": {
         "dxf-parser": "^1.1.2",
-        "three": "^0.170.0"
+        "three": "^0.187.0"
     },
     "devDependencies": {
         "@types/node": "^22.10.1",
-        "@types/three": "^0.170.0",
+        "@types/three": "^0.187.0",
+        "@vitest/coverage-v8": "^5.1.2",
+        "happy-dom": "^20.14.6",
         "typescript": "^5.7.2",
         "vite": "^6.0.3",
-        "vitest": "^2.1.8"
+        "vitest": "^5.1.2"
     }
 }

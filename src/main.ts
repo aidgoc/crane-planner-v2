@@ -1,18 +1,32 @@
+import { Viewport } from './viewport/Viewport';
+
 export const PLANNING_DISCLAIMER = "Planning aid, not a certified lift plan.";
 
-function renderScaffoldShell(): void {
-    const root = document.getElementById("app");
-    if (!root) return;
-
-    root.innerHTML = `
-      <main style="font-family: system-ui, sans-serif; max-width: 720px; margin: 24px auto; padding: 16px;">
-        <div style="background: #fff3cd; border: 1px solid #ffe69c; padding: 10px 14px; font-weight: 700; margin-bottom: 16px;">
-          ${PLANNING_DISCLAIMER}
-        </div>
-        <h1>DGOC Crane Planner v2</h1>
-        <p>Base project scaffold ready (TypeScript, Vite, Vitest, Three.js, dxf-parser).</p>
-      </main>
-    `;
+const container = document.getElementById('viewport-container');
+if (!container) {
+  throw new Error('Viewport container not found');
 }
 
-renderScaffoldShell();
+const viewport = new Viewport({
+  container,
+  onError: (error) => {
+    console.error('Viewport error:', error);
+  },
+});
+
+console.log('Crane Planner v2 - B1 Viewport initialized');
+console.log('Viewport controls:');
+console.log('  - Orbit: Left mouse drag');
+console.log('  - Pan: Right mouse drag / Shift + Left drag');
+console.log('  - Zoom: Mouse wheel / Pinch');
+
+window.addEventListener('beforeunload', () => {
+  viewport.destroy();
+});
+
+declare global {
+  interface Window {
+    __VIEWPORT__: Viewport;
+  }
+}
+window.__VIEWPORT__ = viewport;

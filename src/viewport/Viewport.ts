@@ -1,0 +1,349 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { appToThree } from '../utils/coordinates';
+
+export interface ViewportOptions {
+  container: HTMLElement;
+  onError?: (error: Error) => void;
+}
+
+export class Viewport {
+  private container: HTMLElement;
+  private renderer: THREE.WebGLRenderer;
+  private scene: THREE.Scene;
+  private camera: THREE.PerspectiveCamera;
+  private controls: OrbitControls;
+  private animationFrameId: number | null = null;
+  private isDestroyed = false;
+  private lastWidth = 0;
+  private lastHeight = 0;
+  private onError?: (error: Error) => void;
+
+  constructor(options: ViewportOptions) {
+    this.container = options.container;
+    this.onError = options.onError;
+
+    this.renderer = this.createRenderer();
+    this.scene = this.createScene();
+    this.camera = this.createCamera();
+    this.controls = this.createControls();
+
+    this.setupResizeHandler();
+    this.startRenderLoop();
+
+    this.container.appendChild(this.renderer.domElement);
+
+    this.renderer.domElement.addEventListener('webglcontextlost', (event) => {
+      this.onError?.(new Error('WebGL context lost'));
+      event.preventDefault();
+    });
+  }
+
+  private createRenderer(): THREE.WebGLRenderer {
+    const renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      alpha: true,
+      powerPreference: 'high-performance',
+    });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(this.container.clientWidth, this.container.clientHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.0;
+    return renderer;
+  }
+
+  private createScene(): THREE.Scene {
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x1a1a2e);
+
+    this.addLighting(scene);
+    this.addGroundGrid(scene);
+    this.addAxes(scene);
+    this.addReferenceObject(scene);
+
+    return scene;
+  }
+
+  private createCamera(): THREE.PerspectiveCamera {
+    const aspect = this.container.clientWidth / this.container.clientHeight;
+    const camera = new THREE.PerspectiveCamera(60, aspect, 0.1, 10000);
+    camera.position.set(50, 50, 50);
+    camera.lookAt(0, 0, 0);
+    return camera;
+  }
+
+  private createControls(): OrbitControls {
+    const controls = new OrbitControls(this.camera, this.renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.05;
+    controls.enablePan = true;
+    controls.panSpeed = 1.0;
+    controls.enableZoom = true;
+    controls.zoomSpeed = 1.0;
+    controls.minDistance = 1;
+    controls.maxDistance = 5000;
+    controls.maxPolarAngle = Math.PI - 0.01;
+    controls.minPolarAngle = 0.01;
+    controls.target.set(0, 0, 0);
+    controls.update();
+    return controls;
+  }
+
+  private addLighting(scene: THREE.Scene): void {
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.5);
+    scene.add(ambientLight);
+
+    const dirLight1 = new THREE.DirectionalLight(0xffffff, 0.8);
+    dirLight1.position.set(100, 100, 50);
+    dirLight1.castShadow = true;
+    dirLight1.shadow.mapSize.width = 2048;
+    dirLight1.shadow.mapSize.height = 2048;
+    dirLight1.shadow.camera.near = 1;
+    dirLight1.shadow.camera.far = 500;
+    dirLight1.shadow.camera.left = -100;
+    dirLight1.shadow.camera.right = 100;
+    dirLight1.shadow.camera.top = 100;
+    dirLight1.shadow.camera.bottom = -100;
+    dirLight1.shadow.bias = -0.0005;
+    scene.add(dirLight1);
+
+    const dirLight2 = new THREE.DirectionalLight(0xffffff, 0.3);
+    dirLight2.position.set(-50, 50, -100);
+    scene.add(dirLight2);
+
+    const hemiLight = new THREE.HemisphereLight(0x88ccff, 0x443322, 0.4);
+    scene.add(hemiLight);
+  }
+
+  private addGroundGrid(scene: THREE.Scene): void {
+    const gridSize = 200;
+    const gridDivisions = 40;
+    const gridHelper = new THREE.GridHelper(gridSize, gridDivisions, 0x444466, 0x2a2a4a);
+    gridHelper.position.y = 0;
+    scene.add(gridHelper);
+
+    const majorGrid = new THREE.GridHelper(gridSize, gridDivisions / 4, 0x555588, 0x333355);
+    majorGrid.position.y = 0.01;
+    scene.add(majorGrid);
+  }
+
+  private addAxes(scene: THREE.Scene): void {
+    const axesLength = 50;
+    const axesHelper = new THREE.AxesHelper(axesLength);
+    scene.add(axesHelper);
+
+    const labelPositions = [
+      { pos: new THREE.Vector3(axesLength + 2, 0, 0), text: 'X (East)', color: 0xff4444 },
+      { pos: new THREE.Vector3(0, axesLength + 2, 0), text: 'Y (Up)', color: 0x44ff44 },
+      { pos: new THREE.Vector3(0, 0, axesLength + 2), text: 'Z (South)', color: 0x4444ff },
+    ];
+
+    labelPositions.forEach(({ pos, text, color }) => {
+      const sprite = this.createTextSprite(text, color);
+      sprite.position.copy(pos);
+      scene.add(sprite);
+    });
+  }
+
+  private createTextSprite(text: string, color: number): THREE.Sprite {
+    const canvas = document.createElement('canvas');
+    const context = canvas.getContext('2d')!;
+    canvas.width = 256;
+    canvas.height = 64;
+    context.font = 'bold 32px Arial';
+    context.fillStyle = '#' + color.toString(16).padStart(6, '0');
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    context.fillText(text, 128, 32);
+
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.needsUpdate = true;
+
+    const material = new THREE.SpriteMaterial({ map: texture, depthTest: false, transparent: true });
+    const sprite = new THREE.Sprite(material);
+    sprite.scale.set(20, 5, 1);
+    return sprite;
+  }
+
+  private addReferenceObject(scene: THREE.Scene): void {
+    const geometry = new THREE.BoxGeometry(10, 10, 10);
+    const material = new THREE.MeshStandardMaterial({
+      color: 0x00aaff,
+      metalness: 0.3,
+      roughness: 0.6,
+    });
+    const cube = new THREE.Mesh(geometry, material);
+    cube.position.set(0, 5, 0);
+    cube.castShadow = true;
+    cube.receiveShadow = true;
+    cube.userData = { isReferenceObject: true, name: 'B1 Test Cube' };
+    scene.add(cube);
+
+    const edgeGeometry = new THREE.EdgesGeometry(geometry);
+    const edgeMaterial = new THREE.LineBasicMaterial({ color: 0x0066cc, linewidth: 2 });
+    const edges = new THREE.LineSegments(edgeGeometry, edgeMaterial);
+    edges.position.copy(cube.position);
+    scene.add(edges);
+  }
+
+  private setupResizeHandler(): void {
+    const handleResize = (): void => {
+      if (this.isDestroyed) return;
+
+      const width = this.container.clientWidth;
+      const height = this.container.clientHeight;
+
+      if (width === this.lastWidth && height === this.lastHeight) return;
+
+      this.lastWidth = width;
+      this.lastHeight = height;
+
+      this.camera.aspect = width / height;
+      this.camera.updateProjectionMatrix();
+
+      this.renderer.setSize(width, height);
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    };
+
+    window.addEventListener('resize', handleResize);
+    this.resizeHandler = handleResize;
+  }
+
+  private resizeHandler: (() => void) | null = null;
+
+  private startRenderLoop(): void {
+    const animate = (): void => {
+      if (this.isDestroyed) return;
+
+      this.animationFrameId = requestAnimationFrame(animate);
+
+      this.controls.update();
+
+      this.renderer.render(this.scene, this.camera);
+    };
+
+    animate();
+  }
+
+  /**
+   * Adds an object to the viewport scene.
+   * @param object - Three.js Object3D in Three.js coordinates (X-East, Y-Up, Z-South).
+   *   Application coordinates (X-East, Y-North, Z-Up) must be converted using
+   *   the coordinate conversion utility (appToThree) before being assigned to the object.
+   */
+  public addObject(object: THREE.Object3D): void {
+    this.scene.add(object);
+  }
+
+  /**
+   * Removes an object from the viewport scene and disposes its geometries and materials.
+   * @param object - The exact Three.js Object3D instance previously added via addObject().
+   *   The object must be in Three.js coordinates (X-East, Y-Up, Z-South).
+   */
+  public removeObject(object: THREE.Object3D): void {
+    this.scene.remove(object);
+    this.disposeObject(object);
+  }
+
+  public getScene(): THREE.Scene {
+    return this.scene;
+  }
+
+  public getCamera(): THREE.PerspectiveCamera {
+    return this.camera;
+  }
+
+  public getControls(): OrbitControls {
+    return this.controls;
+  }
+
+  public getRenderer(): THREE.WebGLRenderer {
+    return this.renderer;
+  }
+
+  public setCameraPosition(x: number, y: number, z: number): void {
+    const threePos = appToThree({ x, y, z });
+    this.camera.position.set(threePos.x, threePos.y, threePos.z);
+  }
+
+  public setTarget(x: number, y: number, z: number): void {
+    const threePos = appToThree({ x, y, z });
+    this.controls.target.set(threePos.x, threePos.y, threePos.z);
+    this.controls.update();
+  }
+
+  private disposeObject(object: THREE.Object3D): void {
+    object.traverse((child) => {
+      if (child instanceof THREE.Mesh) {
+        child.geometry.dispose();
+        if (Array.isArray(child.material)) {
+          child.material.forEach((m) => m.dispose());
+        } else {
+          child.material.dispose();
+        }
+      } else if (child instanceof THREE.LineSegments) {
+        child.geometry.dispose();
+        if (Array.isArray(child.material)) {
+          child.material.forEach((m) => m.dispose());
+        } else {
+          child.material.dispose();
+        }
+      } else if (child instanceof THREE.Sprite) {
+        child.material.dispose();
+        if ((child.material as THREE.SpriteMaterial).map) {
+          (child.material as THREE.SpriteMaterial).map!.dispose();
+        }
+      }
+    });
+  }
+
+  public destroy(): void {
+    if (this.isDestroyed) return;
+    this.isDestroyed = true;
+
+    if (this.animationFrameId !== null) {
+      cancelAnimationFrame(this.animationFrameId);
+      this.animationFrameId = null;
+    }
+
+    if (this.resizeHandler) {
+      window.removeEventListener('resize', this.resizeHandler);
+      this.resizeHandler = null;
+    }
+
+    this.controls.dispose();
+
+    this.scene.traverse((child) => {
+      if (child instanceof THREE.Mesh) {
+        child.geometry.dispose();
+        if (Array.isArray(child.material)) {
+          child.material.forEach((m) => m.dispose());
+        } else {
+          child.material.dispose();
+        }
+      } else if (child instanceof THREE.LineSegments) {
+        child.geometry.dispose();
+        if (Array.isArray(child.material)) {
+          child.material.forEach((m) => m.dispose());
+        } else {
+          child.material.dispose();
+        }
+      } else if (child instanceof THREE.Sprite) {
+        child.material.dispose();
+        if ((child.material as THREE.SpriteMaterial).map) {
+          (child.material as THREE.SpriteMaterial).map!.dispose();
+        }
+      }
+    });
+
+    this.renderer.dispose();
+    this.renderer.forceContextLoss();
+
+    if (this.renderer.domElement.parentElement) {
+      this.renderer.domElement.parentElement.removeChild(this.renderer.domElement);
+    }
+  }
+}
