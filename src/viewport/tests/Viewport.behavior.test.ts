@@ -81,6 +81,26 @@ function MockOrbitControls(this: any) {
   this.update = vi.fn();
   this.dispose = vi.fn();
   this.enabled = true;
+  this._listeners = new Map<string, Function[]>();
+  this.addEventListener = vi.fn((event: string, listener: Function) => {
+    if (!this._listeners.has(event)) {
+      this._listeners.set(event, []);
+    }
+    this._listeners.get(event)!.push(listener);
+  });
+  this.removeEventListener = vi.fn((event: string, listener: Function) => {
+    const listeners = this._listeners.get(event);
+    if (listeners) {
+      const idx = listeners.indexOf(listener);
+      if (idx >= 0) listeners.splice(idx, 1);
+    }
+  });
+  this.dispatchEvent = vi.fn((event: { type: string }) => {
+    const listeners = this._listeners.get(event.type);
+    if (listeners) {
+      listeners.forEach((listener: Function) => listener(event));
+    }
+  });
   return this;
 }
 
@@ -483,6 +503,83 @@ describe('Viewport Behavior', () => {
       const polarAngle = Math.acos(dy / Math.sqrt(dx * dx + dy * dy + dz * dz));
 
       expect(polarAngle).toBeLessThan(controls.maxPolarAngle);
+    });
+
+    it('registers a change event listener to enforce camera Y >= 0.1', () => {
+      viewport = new Viewport({ container });
+
+      const controls = viewport.getControls();
+      expect(controls.addEventListener).toHaveBeenCalledWith('change', expect.any(Function));
+    });
+  });
+
+  describe('Camera ground plane constraint during panning', () => {
+    const MIN_Y = 0.1;
+
+    it('clamps camera Y to MIN_Y when target is panned below ground (plane near top of viewport)', () => {
+      viewport = new Viewport({ container });
+
+      const camera = viewport.getCamera();
+      const controls = viewport.getControls();
+
+      camera.position.set(10, 5, 10);
+      controls.target.set(0, -10, 0);
+
+      const changeListener = (controls.addEventListener as ReturnType<typeof vi.fn>).mock.calls
+        .find((call: any) => call[0] === 'change')?.[1];
+      expect(changeListener).toBeDefined();
+
+      changeListener!({ type: 'change' });
+
+      expect(camera.position.y).toBeGreaterThanOrEqual(MIN_Y);
+    });
+
+    it('clamps camera Y to MIN_Y when target is panned far below ground', () => {
+      viewport = new Viewport({ container });
+
+      const camera = viewport.getCamera();
+      const controls = viewport.getControls();
+
+      camera.position.set(20, -5, 20);
+      controls.target.set(0, -50, 0);
+
+      const changeListener = (controls.addEventListener as ReturnType<typeof vi.fn>).mock.calls
+        .find((call: any) => call[0] === 'change')?.[1];
+      expect(changeListener).toBeDefined();
+
+      changeListener!({ type: 'change' });
+
+      expect(camera.position.y).toBeGreaterThanOrEqual(MIN_Y);
+    });
+
+    it('does not modify camera Y when already above ground plane (plane near bottom/middle)', () => {
+      viewport = new Viewport({ container });
+
+      const camera = viewport.getCamera();
+      const controls = viewport.getControls();
+
+      camera.position.set(10, 20, 10);
+      controls.target.set(0, 5, 0);
+
+      const changeListener = (controls.addEventListener as ReturnType<typeof vi.fn>).mock.calls
+        .find((call: any) => call[0] === 'change')?.[1];
+      expect(changeListener).toBeDefined();
+
+      const originalY = camera.position.y;
+      changeListener!({ type: 'change' });
+
+      expect(camera.position.y).toBe(originalY);
+    });
+
+    it('preserves orbit and zoom functionality after constraint is applied', () => {
+      viewport = new Viewport({ container });
+
+      const controls = viewport.getControls();
+      expect(controls.enablePan).toBe(true);
+      expect(controls.enableZoom).toBe(true);
+      expect(controls.enableDamping).toBe(true);
+      expect(controls.maxDistance).toBe(5000);
+      expect(controls.minDistance).toBe(1);
     });
   });
 });

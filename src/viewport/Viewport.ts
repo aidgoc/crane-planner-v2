@@ -89,6 +89,14 @@ export class Viewport {
     controls.minPolarAngle = 0.01;
     controls.target.set(0, 0, 0);
     controls.update();
+
+    const MIN_CAMERA_Y = 0.1;
+    controls.addEventListener('change', () => {
+      if (this.camera.position.y < MIN_CAMERA_Y) {
+        this.camera.position.y = MIN_CAMERA_Y;
+      }
+    });
+
     return controls;
   }
 
