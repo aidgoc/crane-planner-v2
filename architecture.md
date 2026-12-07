@@ -92,6 +92,85 @@ This disclaimer must appear on every screen and in every report.
 
 **Integration contracts** (shared interfaces, data types, coordinate conventions) must be agreed between owners before implementation. No module owns another's data; communication is through explicit interfaces.
 
+### Tower and 2D Plan Detail (Anjali)
+
+This subsection adds the Tower and 2D-plan detail for T1-T3, T10 and B4. It does not change another owner's responsibilities or approve a shared interface.
+
+**T1 — Catalogue and provenance**
+- Owns the schema-v1 tower catalogue contract, catalogue validation and source provenance.
+- Runtime catalogue: `data/tower/crane-catalogue.json`.
+- Structured source registries are contained within the catalogue entries. `data/tower/SOURCES.md` is human-readable source documentation, not the runtime registry.
+- Preserve the sourced, `INDICATIVE` and `notStated` representations.
+- Validate required fields, schema version, identifiers, source references, provenance, chart structure, monotonicity and documented model-specific requirements.
+- Invalid catalogue data must not produce a valid capacity or a passing pick result.
+- Preserve documented `notStated` exceptions, including the JASO heaviest-component exception.
+- T1 does not calculate capacity.
+
+**T2 — Capacity and pick engine**
+- Independent domain calculation module; consumes validated catalogue data.
+- Select an exact published jib configuration.
+- Use conservative chart lookup: when the requested radius is between published points, use the next larger published radius.
+- No interpolation, extrapolation or inverse-radius approximation.
+- Apply minimum-radius and capacity-plateau rules only where supported by the selected model's documented data.
+- Keep the MCT 88 and MCT 85 F5 charts separate.
+- Retain the JASO luffing-jib catalogue entries, but mark them unsupported by the current trolley-jib capacity engine.
+- Use a `SIMULATED`/`INDICATIVE` wind assumption; it is not a manufacturer-certified wind-load rule.
+- Proposed result vocabulary: `INVALID`, `OUT_OF_RANGE`, `UNSUPPORTED`, `PASS` and `FAIL`. Unsupported and invalid results must never be presented as passing.
+- Utilisation is load / available capacity. Exactly 100% passes; above 100% fails, subject to valid inputs and the supported capacity check.
+- T2 does not render or assemble reports.
+
+**T3 — Source resolution and validation evidence**
+- Owns source-discrepancy resolution and hand-worked validation evidence. It is not a runtime calculation stage.
+- The adopted MCT 88 capacity model is the upper 5 t hook table on datasheet PDF page 4. The 30 m tip capacity is 2.50 t. The 2.70 t and historical 2.54 t values are not inputs to the adopted model.
+- Refer to `data/tower/SOURCES.md` and the separately prepared T3 validation evidence (`data/tower/validation-calculation.txt`, not yet on `main`) for detailed calculations.
+- Preserve unresolved source issues, including the MCT 88 P12D/ZC 2030 pairing, edition metadata, erection-component confirmation, JASO gaps and exception, and PDF redistribution rights.
+- Do not claim independent manufacturer PDF verification.
+
+**T10 — Tower report**
+- Assembles plan, results, sources, assumptions and the exact disclaimer: "Planning aid, not a certified lift plan."
+- Consumes existing calculation results. It does not recalculate capacity or clearance.
+- The proposed B4 plan output interface remains subject to owner agreement.
+- Unsupported, invalid and unperformed checks must not be presented as passing.
+
+**B4 — 2D top plan view and measurement**
+- Owns top-down visualization and distance measurement in metres.
+- Uses the shared B2 site model as the geometry source.
+- Does not duplicate DXF parsing or clearance calculations.
+- Provides a proposed plan output for T10.
+- Proposed T6-T9 overlays remain subject to owner agreement.
+- Tower-only versus shared tower/mobile scope remains unresolved.
+
+**Proposed tower data flow**
+
+```text
+Catalogue JSON -> T1 validation -> T2 capacity/pick -> T10 report
+B2 site model -> B4 plan/measurement -> proposed T10 plan output
+B3 document state supplies selection/placement.
+B5 hosts the relevant modules.
+T6-T9 may supply clearance/placement results for B4 overlays and T10 reporting.
+T3 provides source-resolution documentation, not a runtime calculation stage.
+```
+
+This flow is PROPOSED. It does not approve any cross-owner interface, snapshot format or dependency direction.
+
+**Acceptance evidence**
+
+These are expected acceptance results, not executed test results.
+
+T1 cited MCT 88 lookups:
+- 30 m jib, 20 m radius -> 3.90 t.
+- 30 m jib, 28 m radius -> next larger 29 m -> 2.50 t.
+- 52 m jib, 39.20 m radius -> next larger 40 m -> 1.55 t.
+
+T2 explicit 11 December hand-worked case:
+- MCT 88, 30 m installed jib, 30 m hook radius.
+- 4.00 t requested load, 2.50 t available capacity without derating.
+- 160% utilisation; expected FAIL.
+
+Source attribution: MCT 88 2006 datasheet, PDF p. 4, upper 5 t hook table, as documented in `data/tower/SOURCES.md`.
+
+Proposed tests cover catalogue and provenance validation, exact and conservative step lookup, radius and wind boundaries, unsupported crane configurations, utilisation and pick verdict boundaries, report contents and disclaimer, and B4 distance measurement in metres.
+
 ---
 
 ## E. Engineering Constraints
@@ -133,6 +212,10 @@ Priority if time runs short: P1 (never cut) → P2 → P3 (cut first).
 | **Catalogue limits representation** | Velocity/acceleration limits not in catalogue. Whether to use `INDICATIVE` defaults or extend schema. | Anjali (T1), Puja (T5) |
 | **Mobile crane ↔ viewport integration** | Whether mobile crane (M1-M2) uses same viewport/renderer or separate; shared geometry base. | Rushikesh (M1-M2, B5), Puja (B1) |
 | **T4 crane geometry scope** | Confirm whether T4 requires full procedural geometry for the Jaso luffing configuration, in addition to the two hammerhead cranes. | Puja (T4), Anjali (catalogue scope) |
+| **Hook-radius calculation ownership** | Confirm which module owns hook-radius calculation and the shared coordinate-to-radius convention used by tower capacity, geometry and clearance. | Anjali (T2), Puja (T4), Ajit (B2) |
+| **B4 plan scope and interfaces** | Decide whether B4 is tower-only or shared tower/mobile; agree the B2 geometry source, T6-T9 overlays and T10 plan-output interfaces. | Anjali (B4), Ajit (B2), Namya (T6-T9), Rushikesh (M1-M2) |
+| **T10/M9 report conventions** | Agree shared report content and presentation for sources, assumptions, results, print/export and disclaimer. | Anjali (T10), Ajit (M9), Rushikesh (B5), Sujal (B3) |
+| **B3/B5 integration** | Agree document selection/placement state and module composition interfaces between B3, B5 and the consuming modules. | Sujal (B3), Rushikesh (B5), Anjali (B4, T10), Ajit (B2, M8) |
 
 **Resolved (Ajit confirmed for B1/B2):**
 - **Coordinate convention:** Application world coordinates are X-East, Y-North, Z-Up. B2 provides coordinates in this convention. B1 owns the internal conversion to Three.js Y-Up.
