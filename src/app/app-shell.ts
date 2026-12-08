@@ -21,9 +21,9 @@ export function createAppShellMarkup(): string {
                     <span class="project-name">Untitled project</span>
                 </div>
                 <div class="header-right">
-                    <span class="connection-indicator"><span></span> Workspace ready</span>
+                    <span class="connection-indicator"><span></span> Workspace status unavailable</span>
                     <span class="header-divider" aria-hidden="true"></span>
-                    <span class="user-avatar" aria-label="User">D</span>
+                    <span class="user-avatar" aria-label="Profile placeholder">?</span>
                 </div>
             </header>
 
@@ -71,30 +71,13 @@ export function createAppShellMarkup(): string {
                                 <svg viewBox="0 0 20 20"><path d="m10 2 7 4v8l-7 4-7-4V6zm0 0v8m7-4-7 4-7-4m7 4v8" /></svg>
                             </span>
                             <h1 id="viewport-heading">3D Viewport</h1>
-                            <span class="view-state">PLACEHOLDER</span>
                         </div>
-                        <span class="viewport-tools-label">VIEW TOOLS <span>Not available yet</span></span>
+                        <span class="viewport-tools-label">VIEW TOOLS <span>Orbit · pan · zoom</span></span>
                     </div>
-                    <div class="viewport-canvas" aria-label="3D viewport integration placeholder">
-                        <div class="viewport-placeholder">
-                            <div class="placeholder-illustration" aria-hidden="true">
-                                <svg viewBox="0 0 96 80">
-                                    <path class="illustration-grid" d="m8 57 40-23 40 23-40 23z" />
-                                    <path class="illustration-grid" d="m22 49 40 23m-27-31 40 23M35 41v28m27-35v28M8 57v8l40 23 40-23v-8" />
-                                    <path class="illustration-cube" d="m48 9 17 10v19L48 48 31 38V19z" />
-                                    <path class="illustration-cube" d="M48 9v20m17-10L48 29 31 19m17 10v19" />
-                                    <path class="illustration-accent" d="M48 2v7m-3-4 3-3 3 3" />
-                                </svg>
-                            </div>
-                            <p class="placeholder-kicker">VIEWPORT INTEGRATION POINT</p>
-                            <h2>3D view will appear here</h2>
-                            <p class="placeholder-description">The viewport is reserved for the B1 integration.<br />No scene or rendering is active in this shell.</p>
-                        </div>
-                        <div class="viewport-corner-label"><span></span> Awaiting B1 viewport</div>
-                    </div>
+                    <div class="viewport-canvas" id="viewport-container"></div>
                     <div class="viewport-footer">
-                        <span class="view-footer-item"><span class="footer-marker"></span> No active view</span>
-                        <span class="viewport-footer-note">Viewport tools will be available when integrated</span>
+                        <span class="view-footer-item"><span class="footer-marker"></span> B1 viewport active</span>
+                        <span class="viewport-footer-note">B1 viewport controls active</span>
                     </div>
                 </section>
 

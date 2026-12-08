@@ -22,9 +22,13 @@ describe("B5 application shell", () => {
         expect(markup).toContain("metres (m)");
     });
 
-    test("keeps the viewport an explicit integration placeholder", () => {
-        expect(markup).toContain('aria-label="3D viewport integration placeholder"');
-        expect(markup).toContain("Awaiting B1 viewport");
-        expect(markup).toContain("No scene or rendering is active in this shell.");
+    test("renders the B1 viewport mount point in the central viewport", () => {
+        const root = document.createElement("div");
+        root.innerHTML = markup;
+        document.body.appendChild(root);
+
+        expect(root.querySelector("div.viewport-canvas#viewport-container")).not.toBeNull();
+
+        root.remove();
     });
 });

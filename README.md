@@ -9,6 +9,6 @@ Planning aid, not a certified lift plan.
 
 ## Application shell
 
-The B5 shell provides the workspace layout, project explorer, properties panel and a reserved 3D viewport integration point. It does not implement viewport rendering, scene data, project persistence or measurement; those remain with B1-B4. The status bar shows the shared X-East, Y-North, Z-Up coordinate convention, metres, and the planning disclaimer.
+The B5 shell provides the workspace layout, project explorer and properties panel, and mounts the live B1 3D viewport. Scene/site data, project persistence and measurement remain with their respective integrations. The status bar shows the shared X-East, Y-North, Z-Up coordinate convention, metres, and the planning disclaimer.
 
 Run `npm run dev` to open the shell locally. Validate changes with `npm run typecheck`, `npm test`, `npm run build` and `npm run license:check`.
