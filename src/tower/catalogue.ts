@@ -44,6 +44,7 @@ export type CatalogueValidationResult =
       };
 
 const MCT_88_ID = "potain-mct-88";
+const MCT_85_F5_ID = "potain-mct-85-f5";
 const JASO_MODEL_ID = "jaso-j438pa-2r";
 const JASO_CONFIGURATIONS: readonly string[] = [
     "213 ft TD",
@@ -84,6 +85,19 @@ interface ParsedList<T> {
     readonly complete: boolean;
 }
 
+interface TipChartEndpointException {
+    readonly craneId: string;
+    readonly modelId: string;
+    readonly jibM: number;
+    readonly tipT: number;
+    readonly chartEndpointT: number;
+    readonly tipSourceId: string;
+    readonly chartSourceId: string;
+    readonly document: string;
+    readonly tipPage: number;
+    readonly chartPage: number;
+}
+
 interface EntryIdentity {
     readonly index: number;
     readonly id: string;
@@ -103,6 +117,103 @@ const EMPTY_SOURCES: ParsedSourceRegistry = {
     metadata: new Map<string, SourceMetadata>(),
     registry: undefined,
 };
+
+/**
+ * The only permitted tip/chart endpoint disagreement in schema v1.
+ *
+ * MCT 85 F5 p. 1 labels the 25 m tip as 3.00 t, while the p. 3 chart prints
+ * 3.02 t. SOURCES.md section 4.2 and validation-calculation.txt section I
+ * document this source-rounding discrepancy; both manufacturer values are
+ * retained rather than reconciled. The exception is keyed to the model, jib,
+ * exact values and source document/page metadata so no other crane or row can
+ * inherit it.
+ */
+const MCT_85_F5_25_M_TIP_CHART_EXCEPTION: TipChartEndpointException = {
+    craneId: MCT_85_F5_ID,
+    modelId: MCT_85_F5_ID,
+    jibM: 25,
+    tipT: 3,
+    chartEndpointT: 3.02,
+    tipSourceId: "datasheetOverview",
+    chartSourceId: "datasheetLoadCharts",
+    document:
+        "Potain MCT 85 F5 Data Sheet, FEM 1.001-A3 (Manitowoc, Ref. 02D_FEM1001mt_MCT85F5_2026_05-0)",
+    tipPage: 1,
+    chartPage: 3,
+};
+
+interface JibTipPoint {
+    readonly point: LoadChartPoint;
+    readonly pointIndex: number;
+}
+
+function isDocumentedTipChartEndpointException(
+    craneId: string | undefined,
+    modelId: string | undefined,
+    tipEntry: TipLoadEntry,
+    chartPoint: LoadChartPoint,
+    sources: ParsedSourceRegistry,
+): boolean {
+    const exception = MCT_85_F5_25_M_TIP_CHART_EXCEPTION;
+
+    if (
+        craneId !== exception.craneId ||
+        modelId !== exception.modelId ||
+        tipEntry.jibM.value !== exception.jibM ||
+        tipEntry.tipT.value !== exception.tipT ||
+        chartPoint.radiusM.value !== exception.jibM ||
+        chartPoint.capacityT.value !== exception.chartEndpointT
+    ) {
+        return false;
+    }
+
+    if (
+        tipEntry.jibM.provenance.sourceId !== exception.tipSourceId ||
+        tipEntry.tipT.provenance.sourceId !== exception.tipSourceId ||
+        chartPoint.radiusM.provenance.sourceId !== exception.chartSourceId ||
+        chartPoint.capacityT.provenance.sourceId !== exception.chartSourceId
+    ) {
+        return false;
+    }
+
+    const tipMetadata = sources.metadata.get(exception.tipSourceId);
+    const chartMetadata = sources.metadata.get(exception.chartSourceId);
+
+    return (
+        tipMetadata !== undefined &&
+        tipMetadata.document === exception.document &&
+        tipMetadata.page === exception.tipPage &&
+        chartMetadata !== undefined &&
+        chartMetadata.document === exception.document &&
+        chartMetadata.page === exception.chartPage
+    );
+}
+
+function findJibTipPoint(row: LoadChartRow): JibTipPoint | undefined {
+    for (let pointIndex = 0; pointIndex < row.points.length; pointIndex += 1) {
+        const point = row.points[pointIndex];
+
+        if (point !== undefined && point.radiusM.value === row.jibM.value) {
+            return { point, pointIndex };
+        }
+    }
+
+    return undefined;
+}
+
+function longestChartJibM(
+    loadChart: ParsedList<LoadChartRow>,
+): number | undefined {
+    let longest: number | undefined;
+
+    for (const row of loadChart.entries) {
+        if (longest === undefined || row.jibM.value > longest) {
+            longest = row.jibM.value;
+        }
+    }
+
+    return longest;
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -1299,7 +1410,11 @@ function validateEntry(
         ) {
             const tipEntry = tipTable.entries[tipIndex];
 
-            if (tipEntry !== undefined && !chartJibs.has(tipEntry.jibM.value)) {
+            if (tipEntry === undefined) {
+                continue;
+            }
+
+            if (!chartJibs.has(tipEntry.jibM.value)) {
                 ctx.add(
                     fieldPath(
                         indexPath(
@@ -1310,7 +1425,64 @@ function validateEntry(
                     ),
                     "has no corresponding load-chart row.",
                 );
+                continue;
             }
+
+            const rowIndex = loadChart.entries.findIndex(
+                (row) => row.jibM.value === tipEntry.jibM.value,
+            );
+            const row = loadChart.entries[rowIndex];
+
+            if (row === undefined) {
+                continue;
+            }
+
+            const jibTip = findJibTipPoint(row);
+
+            if (jibTip === undefined) {
+                // The contract allows a chart row to stop before its physical
+                // jib tip. Compare only a published point at the actual tip;
+                // never interpolate or extrapolate.
+                continue;
+            }
+
+            if (
+                tipEntry.tipT.value === jibTip.point.capacityT.value ||
+                isDocumentedTipChartEndpointException(
+                    id,
+                    modelId,
+                    tipEntry,
+                    jibTip.point,
+                    sources,
+                )
+            ) {
+                continue;
+            }
+
+            ctx.add(
+                fieldPath(
+                    indexPath(
+                        fieldPath(path, "tipLoadByJib"),
+                        tipIndex,
+                    ),
+                    "tipT",
+                ),
+                `must equal the published chart endpoint capacity of ${jibTip.point.capacityT.value} t at the ${row.jibM.value} m jib tip (loadChart[${rowIndex}].points[${jibTip.pointIndex}]); found ${tipEntry.tipT.value} t.`,
+            );
+        }
+    }
+
+    if (loadChart?.complete === true && maxJibLengthM !== undefined) {
+        const longestJibM = longestChartJibM(loadChart);
+
+        if (
+            longestJibM !== undefined &&
+            maxJibLengthM.value !== longestJibM
+        ) {
+            ctx.add(
+                fieldPath(path, "maxJibLengthM"),
+                `must equal the longest published load-chart jib length of ${longestJibM} m; found ${maxJibLengthM.value} m.`,
+            );
         }
     }
 

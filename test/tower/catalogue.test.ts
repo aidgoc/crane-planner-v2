@@ -245,6 +245,17 @@ function findCrane(
     return crane;
 }
 
+function requireDefined<T>(
+    value: T | undefined,
+    context: string,
+): T {
+    if (value === undefined) {
+        throw new Error(`Expected ${context} to exist`);
+    }
+
+    return value;
+}
+
 describe("loadTowerCatalogue", () => {
     test("returns a successful validated catalogue", () => {
         const catalogue = expectValid(loadTowerCatalogue());
@@ -257,20 +268,34 @@ describe("loadTowerCatalogue", () => {
     test("returns a freshly constructed catalogue for every call", () => {
         const first = expectValid(loadTowerCatalogue());
         const second = expectValid(loadTowerCatalogue());
+        const firstCrane = requireDefined(first.cranes[0], "first crane");
+        const secondCrane = requireDefined(second.cranes[0], "second crane");
+        const firstRow = requireDefined(
+            firstCrane.loadChart[0],
+            "first crane load chart row 0",
+        );
+        const secondRow = requireDefined(
+            secondCrane.loadChart[0],
+            "second crane load chart row 0",
+        );
+        const firstPoint = requireDefined(
+            firstRow.points[0],
+            "first crane load chart row 0 point 0",
+        );
+        const secondPoint = requireDefined(
+            secondRow.points[0],
+            "second crane load chart row 0 point 0",
+        );
 
         expect(first).not.toBe(second);
         expect(first.cranes).not.toBe(second.cranes);
-        expect(first.cranes[0]).not.toBe(second.cranes[0]);
-        expect(first.cranes[0].sources).not.toBe(second.cranes[0].sources);
-        expect(first.cranes[0].maxCapacityT.provenance).not.toBe(
-            second.cranes[0].maxCapacityT.provenance,
+        expect(firstCrane).not.toBe(secondCrane);
+        expect(firstCrane.sources).not.toBe(secondCrane.sources);
+        expect(firstCrane.maxCapacityT.provenance).not.toBe(
+            secondCrane.maxCapacityT.provenance,
         );
-        expect(first.cranes[0].loadChart[0]).not.toBe(
-            second.cranes[0].loadChart[0],
-        );
-        expect(first.cranes[0].loadChart[0].points[0]).not.toBe(
-            second.cranes[0].loadChart[0].points[0],
-        );
+        expect(firstRow).not.toBe(secondRow);
+        expect(firstPoint).not.toBe(secondPoint);
     });
 
     test("matches direct validation of the imported JSON without aliasing it", () => {
@@ -289,12 +314,27 @@ describe("loadTowerCatalogue", () => {
         const before = JSON.stringify(realCatalogueData);
         const first = expectValid(loadTowerCatalogue());
         const second = expectValid(loadTowerCatalogue());
-        const firstPoint = first.cranes[0].loadChart[0].points[0];
+        const firstCrane = requireDefined(first.cranes[0], "first crane");
+        const secondCrane = requireDefined(second.cranes[0], "second crane");
+        const firstRow = requireDefined(
+            firstCrane.loadChart[0],
+            "first crane load chart row 0",
+        );
+        const secondRow = requireDefined(
+            secondCrane.loadChart[0],
+            "second crane load chart row 0",
+        );
+        const firstPoint = requireDefined(
+            firstRow.points[0],
+            "first crane load chart row 0 point 0",
+        );
+        const secondPoint = requireDefined(
+            secondRow.points[0],
+            "second crane load chart row 0 point 0",
+        );
 
         expect(Reflect.set(firstPoint.radiusM, "value", 999)).toBe(true);
-        expect(second.cranes[0].loadChart[0].points[0].radiusM.value).toBe(
-            16.3,
-        );
+        expect(secondPoint.radiusM.value).toBe(16.3);
         expect(JSON.stringify(realCatalogueData)).toBe(before);
     });
 });
@@ -312,9 +352,13 @@ describe("real catalogue acceptance", () => {
             "jaso-j438pa-2r-td-213",
             "jaso-j438pa-2r-2r-213",
         ]);
-        expect(catalogue.cranes[0].id).toBe("potain-mct-88");
-        expect(catalogue.cranes[0].name).toBe("Potain MCT 88");
-        expect(catalogue.cranes[1].name).toBe("Potain MCT 85 F5");
+
+        const firstCrane = requireDefined(catalogue.cranes[0], "cranes[0]");
+        const secondCrane = requireDefined(catalogue.cranes[1], "cranes[1]");
+
+        expect(firstCrane.id).toBe("potain-mct-88");
+        expect(firstCrane.name).toBe("Potain MCT 88");
+        expect(secondCrane.name).toBe("Potain MCT 85 F5");
     });
 
     test("retains both documented JASO configurations of one luffing model", () => {
@@ -375,15 +419,30 @@ describe("real catalogue acceptance", () => {
         for (const crane of [td, twoR]) {
             expect(crane.tipLoadByJib).toHaveLength(1);
             expect(crane.loadChart).toHaveLength(1);
-            expect(crane.loadChart[0].points).toHaveLength(9);
-            expect(crane.loadChart[0].jibM.value).toBe(64.92240000000001);
-            expect(crane.loadChart[0].minRadiusM.value).toBe(24.9936);
+
+            const row = requireDefined(
+                crane.loadChart[0],
+                `${crane.id} load chart row 0`,
+            );
+
+            expect(row.points).toHaveLength(9);
+            expect(row.jibM.value).toBe(64.92240000000001);
+            expect(row.minRadiusM.value).toBe(24.9936);
         }
+
+        const tdTip = requireDefined(
+            td.tipLoadByJib[0],
+            "TD tip-load entry 0",
+        );
+        const twoRTip = requireDefined(
+            twoR.tipLoadByJib[0],
+            "2R tip-load entry 0",
+        );
 
         expect(td.maxCapacityT.value).toBe(16.011810661);
         expect(twoR.maxCapacityT.value).toBe(18.007617089);
-        expect(td.tipLoadByJib[0].tipT.value).toBe(3.4019427749999998);
-        expect(twoR.tipLoadByJib[0].tipT.value).toBe(2.993709642);
+        expect(tdTip.tipT.value).toBe(3.4019427749999998);
+        expect(twoRTip.tipT.value).toBe(2.993709642);
     });
 
     // Source: JASO J438PA.2R data sheet pp. 6-7 packing list, 45,310 lb;
@@ -830,14 +889,18 @@ describe("source registries", () => {
         );
 
         const validated = expectValid(validateCatalogue(catalogue));
+        const crane = requireDefined(
+            validated.cranes[0],
+            "validated.cranes[0]",
+        );
+        const projectSource = requireDefined(
+            crane.sources.projectCapacity,
+            "validated.cranes[0].sources.projectCapacity",
+        );
 
-        expect(
-            validated.cranes[0].maxCapacityT.provenance.sourceId,
-        ).toBe("projectCapacity");
-        expect(
-            validated.cranes[0].sources.projectCapacity.document,
-        ).toBe("Project capacity confirmation");
-        expect(validated.cranes[0].sources.projectCapacity.page).toBe(7);
+        expect(crane.maxCapacityT.provenance.sourceId).toBe("projectCapacity");
+        expect(projectSource.document).toBe("Project capacity confirmation");
+        expect(projectSource.page).toBe(7);
     });
 
     test("rejects a missing source document", () => {
@@ -1001,7 +1064,10 @@ describe("source registries", () => {
             );
 
             const validated = expectValid(validateCatalogue(catalogue));
-            const sources = validated.cranes[0].sources;
+            const sources = requireDefined(
+                validated.cranes[0],
+                "validated.cranes[0]",
+            ).sources;
 
             expect(Object.hasOwn(sources, sourceId)).toBe(true);
             expect(sources[sourceId]?.document).toBe(
@@ -1031,7 +1097,10 @@ describe("source registries", () => {
         );
 
         const validated = expectValid(validateCatalogue(catalogue));
-        const sources = validated.cranes[0].sources;
+        const sources = requireDefined(
+            validated.cranes[0],
+            "validated.cranes[0]",
+        ).sources;
 
         expect(Object.getPrototypeOf(sources)).toBe(Object.prototype);
         expect(Object.hasOwn(sources, "__proto__")).toBe(true);
@@ -1293,10 +1362,12 @@ describe("provenance and NotStated representations", () => {
         );
 
         const validated = expectValid(validateCatalogue(catalogue));
+        const crane = requireDefined(
+            validated.cranes[0],
+            "validated.cranes[0]",
+        );
 
-        expect(
-            validated.cranes[0].heaviestErectionComponent,
-        ).toMatchObject({
+        expect(crane.heaviestErectionComponent).toMatchObject({
             massT: {
                 value: 4.38,
                 provenance: {
@@ -1316,10 +1387,12 @@ describe("provenance and NotStated representations", () => {
         );
 
         const validated = expectValid(validateCatalogue(catalogue));
+        const crane = requireDefined(
+            validated.cranes[2],
+            "validated.cranes[2]",
+        );
 
-        expect(
-            validated.cranes[2].combinedTransportPackage?.massT,
-        ).toMatchObject({
+        expect(crane.combinedTransportPackage?.massT).toMatchObject({
             value: 20.5522702847,
             provenance: {
                 kind: "indicative",
@@ -1793,8 +1866,13 @@ describe("tip-load tables", () => {
         const catalogue = cloneCatalogue();
         setValue(
             catalogue,
-            cranePath(0, "tipLoadByJib", 1, "tipT", "value"),
-            3.95,
+            cranePath(0, "tipLoadByJib", 0, "tipT", "value"),
+            3,
+        );
+        setValue(
+            catalogue,
+            cranePath(0, "loadChart", 0, "points", 2, "capacityT", "value"),
+            3,
         );
 
         expectValid(validateCatalogue(catalogue));
@@ -1804,8 +1882,23 @@ describe("tip-load tables", () => {
         const catalogue = cloneCatalogue();
         setValue(
             catalogue,
+            cranePath(0, "tipLoadByJib", 0, "tipT", "value"),
+            3,
+        );
+        setValue(
+            catalogue,
+            cranePath(0, "loadChart", 0, "points", 2, "capacityT", "value"),
+            3,
+        );
+        setValue(
+            catalogue,
             cranePath(0, "tipLoadByJib", 1, "tipT", "value"),
-            3.95 + 1e-9,
+            3 + 1e-9,
+        );
+        setValue(
+            catalogue,
+            cranePath(0, "loadChart", 1, "points", 4, "capacityT", "value"),
+            3 + 1e-9,
         );
 
         expectValid(validateCatalogue(catalogue));
@@ -2213,6 +2306,439 @@ describe("load charts", () => {
                     "must match a published load-chart configuration.",
             },
         ]);
+    });
+});
+
+describe("tip-load and chart endpoint consistency", () => {
+    test("accepts the unmodified real catalogue's published tip endpoints", () => {
+        const catalogue = expectValid(validateCatalogue(cloneCatalogue()));
+        const crane = findCrane(catalogue, "potain-mct-88");
+        const tipEntry = requireDefined(
+            crane.tipLoadByJib.find((entry) => entry.jibM.value === 30),
+            "MCT 88 30 m tip-load entry",
+        );
+        const row = requireDefined(
+            crane.loadChart.find((chartRow) => chartRow.jibM.value === 30),
+            "MCT 88 30 m chart row",
+        );
+        const endpoint = requireDefined(
+            row.points.find((point) => point.radiusM.value === 30),
+            "MCT 88 30 m chart endpoint",
+        );
+
+        expect(tipEntry.tipT.value).toBe(2.5);
+        expect(endpoint.capacityT.value).toBe(2.5);
+    });
+
+    test("rejects an MCT 88 30 m tip load that disagrees with the chart endpoint", () => {
+        const catalogue = cloneCatalogue();
+        setValue(
+            catalogue,
+            cranePath(0, "tipLoadByJib", 2, "tipT", "value"),
+            2.6,
+        );
+
+        expectInvalidWith(validateCatalogue(catalogue), [
+            {
+                path: "cranes[0].tipLoadByJib[2].tipT",
+                message:
+                    "must equal the published chart endpoint capacity of 2.5 t at the 30 m jib tip (loadChart[2].points[7]); found 2.6 t.",
+            },
+        ]);
+    });
+
+    test("accepts a matching tip load and chart endpoint", () => {
+        const catalogue = cloneCatalogue();
+        setValue(
+            catalogue,
+            cranePath(0, "tipLoadByJib", 2, "tipT", "value"),
+            2.4,
+        );
+        setValue(
+            catalogue,
+            cranePath(0, "loadChart", 2, "points", 7, "capacityT", "value"),
+            2.4,
+        );
+
+        expectValid(validateCatalogue(catalogue));
+    });
+
+    test("accepts the documented MCT 85 F5 25 m tip/chart discrepancy", () => {
+        const catalogue = expectValid(validateCatalogue(cloneCatalogue()));
+        const crane = findCrane(catalogue, "potain-mct-85-f5");
+        const tipEntry = requireDefined(
+            crane.tipLoadByJib.find((entry) => entry.jibM.value === 25),
+            "MCT 85 F5 25 m tip-load entry",
+        );
+        const row = requireDefined(
+            crane.loadChart.find((chartRow) => chartRow.jibM.value === 25),
+            "MCT 85 F5 25 m chart row",
+        );
+        const endpoint = requireDefined(
+            row.points.find((point) => point.radiusM.value === 25),
+            "MCT 85 F5 25 m chart endpoint",
+        );
+
+        expect(tipEntry.tipT.value).toBe(3);
+        expect(endpoint.capacityT.value).toBe(3.02);
+    });
+
+    test("rejects an unexplained MCT 85 F5 25 m tip value", () => {
+        const catalogue = cloneCatalogue();
+        setValue(
+            catalogue,
+            cranePath(1, "tipLoadByJib", 1, "tipT", "value"),
+            3.01,
+        );
+
+        expectInvalidWith(validateCatalogue(catalogue), [
+            {
+                path: "cranes[1].tipLoadByJib[1].tipT",
+                message:
+                    "must equal the published chart endpoint capacity of 3.02 t at the 25 m jib tip (loadChart[1].points[4]); found 3.01 t.",
+            },
+        ]);
+    });
+
+    test("rejects an unexplained MCT 85 F5 25 m chart endpoint", () => {
+        const catalogue = cloneCatalogue();
+        setValue(
+            catalogue,
+            cranePath(1, "loadChart", 1, "points", 4, "capacityT", "value"),
+            3.03,
+        );
+
+        expectInvalidWith(validateCatalogue(catalogue), [
+            {
+                path: "cranes[1].tipLoadByJib[1].tipT",
+                message:
+                    "must equal the published chart endpoint capacity of 3.03 t at the 25 m jib tip (loadChart[1].points[4]); found 3 t.",
+            },
+        ]);
+    });
+
+    test("does not apply the MCT 85 F5 exception to another crane", () => {
+        const catalogue = cloneCatalogue();
+        setValue(
+            catalogue,
+            cranePath(0, "loadChart", 1, "points", 4, "capacityT", "value"),
+            3.02,
+        );
+
+        expectInvalidWith(validateCatalogue(catalogue), [
+            {
+                path: "cranes[0].tipLoadByJib[1].tipT",
+                message:
+                    "must equal the published chart endpoint capacity of 3.02 t at the 25 m jib tip (loadChart[1].points[4]); found 3 t.",
+            },
+        ]);
+    });
+
+    test("does not apply the MCT 85 F5 exception to another jib", () => {
+        const catalogue = cloneCatalogue();
+        setValue(
+            catalogue,
+            cranePath(1, "tipLoadByJib", 0, "tipT", "value"),
+            3,
+        );
+        setValue(
+            catalogue,
+            cranePath(1, "loadChart", 0, "points", 2, "capacityT", "value"),
+            3.02,
+        );
+
+        expectInvalidWith(validateCatalogue(catalogue), [
+            {
+                path: "cranes[1].tipLoadByJib[0].tipT",
+                message:
+                    "must equal the published chart endpoint capacity of 3.02 t at the 20 m jib tip (loadChart[0].points[2]); found 3 t.",
+            },
+        ]);
+    });
+
+    test.each([
+        {
+            name: "source id",
+            mutate: (catalogue: JsonObject) => {
+                setValue(
+                    catalogue,
+                    cranePath(
+                        1,
+                        "loadChart",
+                        1,
+                        "points",
+                        4,
+                        "capacityT",
+                        "provenance",
+                        "sourceId",
+                    ),
+                    "datasheetOverview",
+                );
+            },
+        },
+        {
+            name: "document",
+            mutate: (catalogue: JsonObject) => {
+                setValue(
+                    catalogue,
+                    cranePath(
+                        1,
+                        "sources",
+                        "datasheetLoadCharts",
+                        "document",
+                    ),
+                    "Incorrect MCT 85 F5 document",
+                );
+            },
+        },
+        {
+            name: "page",
+            mutate: (catalogue: JsonObject) => {
+                setValue(
+                    catalogue,
+                    cranePath(1, "sources", "datasheetLoadCharts", "page"),
+                    2,
+                );
+            },
+        },
+    ])(
+        "rejects the documented exception with incorrect $name attribution",
+        ({ mutate }) => {
+            const catalogue = cloneCatalogue();
+            mutate(catalogue);
+
+            expectInvalidWith(validateCatalogue(catalogue), [
+                {
+                    path: "cranes[1].tipLoadByJib[1].tipT",
+                    message:
+                        "must equal the published chart endpoint capacity of 3.02 t at the 25 m jib tip (loadChart[1].points[4]); found 3 t.",
+                },
+            ]);
+        },
+    );
+
+    test.each([
+        {
+            name: "missing tip value",
+            mutate: (catalogue: JsonObject) => {
+                deleteValue(
+                    catalogue,
+                    cranePath(0, "tipLoadByJib", 2, "tipT", "value"),
+                );
+            },
+            path: "cranes[0].tipLoadByJib[2].tipT.value",
+            message: "is required.",
+        },
+        {
+            name: "malformed chart endpoint capacity",
+            mutate: (catalogue: JsonObject) => {
+                setValue(
+                    catalogue,
+                    cranePath(
+                        0,
+                        "loadChart",
+                        2,
+                        "points",
+                        7,
+                        "capacityT",
+                        "value",
+                    ),
+                    "2.5",
+                );
+            },
+            path: "cranes[0].loadChart[2].points[7].capacityT.value",
+            message: "must be a finite number.",
+        },
+    ])(
+        "returns a structured error for a $name without a consistency cascade",
+        ({ mutate, path, message }) => {
+            const catalogue = cloneCatalogue();
+            mutate(catalogue);
+
+            const result = validateCatalogue(catalogue);
+            expectInvalidWith(result, [{ path, message }]);
+            const errors = expectInvalid(result);
+
+            expect(
+                errors.some((error) =>
+                    error.message.includes(
+                        "must equal the published chart endpoint capacity",
+                    ),
+                ),
+            ).toBe(false);
+        },
+    );
+
+    test("accepts a chart row that stops before its published jib tip", () => {
+        const catalogue = cloneCatalogue();
+        const points = arrayAt(
+            catalogue,
+            cranePath(0, "loadChart", 2, "points"),
+        );
+        points.pop();
+        setValue(
+            catalogue,
+            cranePath(0, "loadChart", 2, "points", 6, "capacityT", "value"),
+            2.4,
+        );
+
+        const validated = expectValid(validateCatalogue(catalogue));
+        const crane = findCrane(validated, "potain-mct-88");
+        const row = requireDefined(
+            crane.loadChart.find((chartRow) => chartRow.jibM.value === 30),
+            "MCT 88 30 m chart row",
+        );
+
+        expect(row.points.at(-1)?.radiusM.value).toBe(29);
+        expect(row.points.at(-1)?.capacityT.value).toBe(2.4);
+    });
+});
+
+describe("maximum jib consistency", () => {
+    test("accepts the maximum jib length of every real catalogue entry", () => {
+        const catalogue = expectValid(validateCatalogue(cloneCatalogue()));
+        const expectedMaxJibM: readonly (readonly [string, number])[] = [
+            ["potain-mct-88", 52],
+            ["potain-mct-85-f5", 52],
+            ["jaso-j438pa-2r-td-213", 64.92240000000001],
+            ["jaso-j438pa-2r-2r-213", 64.92240000000001],
+        ];
+
+        for (const [id, expected] of expectedMaxJibM) {
+            const crane = findCrane(catalogue, id);
+            const longest = crane.loadChart.reduce(
+                (maximum, row) => Math.max(maximum, row.jibM.value),
+                0,
+            );
+
+            expect(crane.maxJibLengthM.value).toBe(expected);
+            expect(crane.maxJibLengthM.value).toBe(longest);
+        }
+    });
+
+    test("rejects an inflated MCT 88 maximum jib length", () => {
+        const catalogue = cloneCatalogue();
+        setValue(catalogue, cranePath(0, "maxJibLengthM", "value"), 53);
+
+        expectInvalidWith(validateCatalogue(catalogue), [
+            {
+                path: "cranes[0].maxJibLengthM",
+                message:
+                    "must equal the longest published load-chart jib length of 52 m; found 53 m.",
+            },
+        ]);
+    });
+
+    test("rejects the overall tip length as an MCT 88 maximum jib", () => {
+        const catalogue = cloneCatalogue();
+        setValue(catalogue, cranePath(0, "maxJibLengthM", "value"), 53.1);
+
+        expectInvalidWith(validateCatalogue(catalogue), [
+            {
+                path: "cranes[0].maxJibLengthM",
+                message:
+                    "must equal the longest published load-chart jib length of 52 m; found 53.1 m.",
+            },
+        ]);
+    });
+
+    test("rejects a maximum jib below an existing chart row", () => {
+        const catalogue = cloneCatalogue();
+        setValue(catalogue, cranePath(0, "maxJibLengthM", "value"), 51);
+
+        expectInvalidWith(validateCatalogue(catalogue), [
+            {
+                path: "cranes[0].loadChart[7].jibM",
+                message:
+                    "must not exceed the crane's maximum jib length.",
+            },
+            {
+                path: "cranes[0].maxJibLengthM",
+                message:
+                    "must equal the longest published load-chart jib length of 52 m; found 51 m.",
+            },
+        ]);
+    });
+
+    test("retains the exact stored JASO converted maximum jib lengths", () => {
+        const catalogue = expectValid(validateCatalogue(cloneCatalogue()));
+
+        for (const id of [
+            "jaso-j438pa-2r-td-213",
+            "jaso-j438pa-2r-2r-213",
+        ]) {
+            const crane = findCrane(catalogue, id);
+            const row = requireDefined(
+                crane.loadChart[0],
+                `${id} chart row 0`,
+            );
+
+            expect(crane.maxJibLengthM.value).toBe(64.92240000000001);
+            expect(crane.maxJibLengthM.value).not.toBe(64.9224);
+            expect(crane.maxJibLengthM.value).toBe(row.jibM.value);
+        }
+    });
+
+    test.each([
+        {
+            name: "a missing maximum jib",
+            mutate: (catalogue: JsonObject) => {
+                deleteValue(catalogue, cranePath(0, "maxJibLengthM"));
+            },
+            path: "cranes[0].maxJibLengthM",
+            message: "is required.",
+        },
+        {
+            name: "a non-numeric maximum jib value",
+            mutate: (catalogue: JsonObject) => {
+                setValue(
+                    catalogue,
+                    cranePath(0, "maxJibLengthM", "value"),
+                    "52",
+                );
+            },
+            path: "cranes[0].maxJibLengthM.value",
+            message: "must be a finite number.",
+        },
+    ])(
+        "returns a structured error for $name without crashing",
+        ({ mutate, path, message }) => {
+            const catalogue = cloneCatalogue();
+            mutate(catalogue);
+
+            const result = validateCatalogue(catalogue);
+            expectInvalidWith(result, [{ path, message }]);
+            const errors = expectInvalid(result);
+
+            expect(
+                errors.some(
+                    (error) =>
+                        error.path === "cranes[0].maxJibLengthM" &&
+                        error.message.includes(
+                            "must equal the longest published load-chart jib length",
+                        ),
+                ),
+            ).toBe(false);
+        },
+    );
+
+    test("compares chart row jib lengths rather than last published radii", () => {
+        const catalogue = cloneCatalogue();
+        const points = arrayAt(
+            catalogue,
+            cranePath(0, "loadChart", 7, "points"),
+        );
+        points.pop();
+
+        const validated = expectValid(validateCatalogue(catalogue));
+        const crane = findCrane(validated, "potain-mct-88");
+        const row = requireDefined(
+            crane.loadChart.find((chartRow) => chartRow.jibM.value === 52),
+            "MCT 88 52 m chart row",
+        );
+
+        expect(row.jibM.value).toBe(52);
+        expect(row.points.at(-1)?.radiusM.value).toBe(50);
     });
 });
 
@@ -2835,8 +3361,16 @@ describe("robustness and immutability", () => {
         const catalogue = cloneCatalogue();
         const validated = expectValid(validateCatalogue(catalogue));
         const originalDefault = validated.defaultCraneId;
-        const originalFirstId = validated.cranes[0].id;
-        const originalFirstTip = validated.cranes[0].tipLoadByJib[0].tipT.value;
+        const originalFirstCrane = requireDefined(
+            validated.cranes[0],
+            "validated.cranes[0]",
+        );
+        const originalFirstTip = requireDefined(
+            originalFirstCrane.tipLoadByJib[0],
+            "validated.cranes[0].tipLoadByJib[0]",
+        );
+        const originalFirstId = originalFirstCrane.id;
+        const originalFirstTipValue = originalFirstTip.tipT.value;
 
         setValue(catalogue, ["defaultCraneId"], "mutated-default");
         setValue(catalogue, cranePath(0, "id"), "mutated-crane");
@@ -2847,22 +3381,39 @@ describe("robustness and immutability", () => {
         );
         arrayAt(catalogue, ["cranes"]).push(null);
 
+        const firstCrane = requireDefined(
+            validated.cranes[0],
+            "validated.cranes[0]",
+        );
+        const firstTip = requireDefined(
+            firstCrane.tipLoadByJib[0],
+            "validated.cranes[0].tipLoadByJib[0]",
+        );
+
         expect(validated.cranes).toHaveLength(4);
         expect(validated.defaultCraneId).toBe(originalDefault);
-        expect(validated.cranes[0].id).toBe(originalFirstId);
-        expect(validated.cranes[0].tipLoadByJib[0].tipT.value).toBe(
-            originalFirstTip,
-        );
+        expect(firstCrane.id).toBe(originalFirstId);
+        expect(firstTip.tipT.value).toBe(originalFirstTipValue);
     });
 
     test("returned chart rows and points are independent of the input", () => {
         const catalogue = cloneCatalogue();
         const validated = expectValid(validateCatalogue(catalogue));
-        const originalRowJib = validated.cranes[0].loadChart[0].jibM.value;
-        const originalPointRadius =
-            validated.cranes[0].loadChart[0].points[0].radiusM.value;
-        const originalPointCapacity =
-            validated.cranes[0].loadChart[0].points[0].capacityT.value;
+        const originalCrane = requireDefined(
+            validated.cranes[0],
+            "validated.cranes[0]",
+        );
+        const originalRow = requireDefined(
+            originalCrane.loadChart[0],
+            "validated.cranes[0].loadChart[0]",
+        );
+        const originalPoint = requireDefined(
+            originalRow.points[0],
+            "validated.cranes[0].loadChart[0].points[0]",
+        );
+        const originalRowJib = originalRow.jibM.value;
+        const originalPointRadius = originalPoint.radiusM.value;
+        const originalPointCapacity = originalPoint.capacityT.value;
 
         setValue(
             catalogue,
@@ -2881,24 +3432,38 @@ describe("robustness and immutability", () => {
         );
         arrayAt(catalogue, cranePath(0, "loadChart", 0, "points")).length = 0;
 
-        expect(validated.cranes[0].loadChart[0].jibM.value).toBe(
-            originalRowJib,
+        const firstCrane = requireDefined(
+            validated.cranes[0],
+            "validated.cranes[0]",
         );
-        expect(
-            validated.cranes[0].loadChart[0].points[0].radiusM.value,
-        ).toBe(originalPointRadius);
-        expect(
-            validated.cranes[0].loadChart[0].points[0].capacityT.value,
-        ).toBe(originalPointCapacity);
+        const firstRow = requireDefined(
+            firstCrane.loadChart[0],
+            "validated.cranes[0].loadChart[0]",
+        );
+        const firstPoint = requireDefined(
+            firstRow.points[0],
+            "validated.cranes[0].loadChart[0].points[0]",
+        );
+
+        expect(firstRow.jibM.value).toBe(originalRowJib);
+        expect(firstPoint.radiusM.value).toBe(originalPointRadius);
+        expect(firstPoint.capacityT.value).toBe(originalPointCapacity);
     });
 
     test("returned source metadata and provenance are independent of the input", () => {
         const catalogue = cloneCatalogue();
         const validated = expectValid(validateCatalogue(catalogue));
-        const originalDocument =
-            validated.cranes[0].sources.datasheetOverview.document;
+        const originalCrane = requireDefined(
+            validated.cranes[0],
+            "validated.cranes[0]",
+        );
+        const originalSource = requireDefined(
+            originalCrane.sources.datasheetOverview,
+            "validated.cranes[0].sources.datasheetOverview",
+        );
+        const originalDocument = originalSource.document;
         const originalSourceId =
-            validated.cranes[0].maxCapacityT.provenance.sourceId;
+            originalCrane.maxCapacityT.provenance.sourceId;
 
         setValue(
             catalogue,
@@ -2911,10 +3476,17 @@ describe("robustness and immutability", () => {
             "mutatedSource",
         );
 
-        expect(validated.cranes[0].sources.datasheetOverview.document).toBe(
-            originalDocument,
+        const firstCrane = requireDefined(
+            validated.cranes[0],
+            "validated.cranes[0]",
         );
-        expect(validated.cranes[0].maxCapacityT.provenance.sourceId).toBe(
+        const firstSource = requireDefined(
+            firstCrane.sources.datasheetOverview,
+            "validated.cranes[0].sources.datasheetOverview",
+        );
+
+        expect(firstSource.document).toBe(originalDocument);
+        expect(firstCrane.maxCapacityT.provenance.sourceId).toBe(
             originalSourceId,
         );
     });
@@ -2922,12 +3494,17 @@ describe("robustness and immutability", () => {
     test("mutating a valid fixture after validation does not change the result", () => {
         const catalogue = cloneCatalogue();
         const validated = expectValid(validateCatalogue(catalogue));
-        const originalName = validated.cranes[0].name;
+        const originalName = requireDefined(
+            validated.cranes[0],
+            "validated.cranes[0]",
+        ).name;
 
         setValue(catalogue, cranePath(0, "name"), "Changed after validation");
         catalogue.schemaVersion = 99;
 
-        expect(validated.cranes[0].name).toBe(originalName);
+        expect(
+            requireDefined(validated.cranes[0], "validated.cranes[0]").name,
+        ).toBe(originalName);
         expect(validated.schemaVersion).toBe(1);
     });
 });
