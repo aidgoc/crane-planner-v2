@@ -21,7 +21,7 @@ export function createAppShellMarkup(): string {
                     <span class="project-name">Untitled project</span>
                 </div>
                 <div class="header-right">
-                    <span class="connection-indicator"><span></span> Workspace status unavailable</span>
+                    <span class="connection-indicator" aria-label="Connection status: not connected"><span></span> Not connected</span>
                     <span class="header-divider" aria-hidden="true"></span>
                     <span class="user-avatar" aria-label="Profile placeholder">?</span>
                 </div>
@@ -103,7 +103,7 @@ export function createAppShellMarkup(): string {
 
             <footer class="status-bar" aria-label="Workspace status">
                 <div class="status-left">
-                    <span class="status-ready"><span></span> Ready</span>
+                    <span class="status-local"><span></span> Local workspace</span>
                     <span class="status-separator" aria-hidden="true"></span>
                     <span class="status-disclaimer">${PLANNING_DISCLAIMER}</span>
                 </div>

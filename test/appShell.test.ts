@@ -25,10 +25,23 @@ describe("B5 application shell", () => {
     test("renders the B1 viewport mount point in the central viewport", () => {
         const root = document.createElement("div");
         root.innerHTML = markup;
-        document.body.appendChild(root);
 
-        expect(root.querySelector("div.viewport-canvas#viewport-container")).not.toBeNull();
+        const mountPoints = root.querySelectorAll("#viewport-container");
+        expect(mountPoints).toHaveLength(1);
 
-        root.remove();
+        const mountPoint = mountPoints[0];
+        if (!mountPoint) {
+            throw new Error("Viewport mount point was not rendered");
+        }
+        expect(mountPoint.tagName).toBe("DIV");
+        expect(mountPoint.classList.contains("viewport-canvas")).toBe(true);
+        expect(mountPoint.closest(".viewport")).not.toBeNull();
+        expect(mountPoint.textContent).toBe("");
+    });
+
+    test("does not imply an active connection or signed-in profile", () => {
+        expect(markup).toContain("Not connected");
+        expect(markup).toContain('aria-label="Profile placeholder"');
+        expect(markup).toContain("Local workspace");
     });
 });

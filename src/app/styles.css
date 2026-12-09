@@ -162,14 +162,6 @@ a:focus-visible {
     background: #9aa8b8;
 }
 
-.status-ready span {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: #72bb91;
-    box-shadow: 0 0 0 3px #72bb911c;
-}
-
 .header-divider {
     width: 1px;
     height: 23px;
@@ -594,16 +586,18 @@ a:focus-visible {
     gap: 13px;
 }
 
-.status-ready {
+.status-local {
     flex: 0 0 auto;
     gap: 7px;
-    color: #627568;
+    color: #647286;
     font-weight: 600;
 }
 
-.status-ready span {
+.status-local span {
     width: 6px;
     height: 6px;
+    border-radius: 50%;
+    background: #9aa8b8;
 }
 
 .status-separator {
