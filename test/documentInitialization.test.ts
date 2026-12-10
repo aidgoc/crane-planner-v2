@@ -1,18 +1,28 @@
 import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
-const viewportMock = vi.hoisted(() => ({ shouldFail: false }));
+const viewportMock = vi.hoisted(() => ({
+    shouldFail: false,
+    onError: null as ((error: Error) => void) | null,
+    lastDestroy: vi.fn(),
+}));
 
 vi.mock("../src/viewport/Viewport", () => ({
     Viewport: class {
-        constructor({ container }: { container: HTMLElement }) {
+        private readonly destroyMock = vi.fn();
+
+        constructor({ container, onError }: { container: HTMLElement; onError?: (error: Error) => void }) {
+            viewportMock.lastDestroy = this.destroyMock;
+            viewportMock.onError = onError ?? null;
             if (viewportMock.shouldFail) {
                 throw new Error("Viewport initialization failed");
             }
             container.dataset.viewportInitialized = "true";
         }
 
-        destroy() {}
+        destroy() {
+            this.destroyMock();
+        }
     },
 }));
 
@@ -33,6 +43,8 @@ describe("document-to-shell initialization", () => {
     beforeEach(() => {
         vi.resetModules();
         viewportMock.shouldFail = false;
+        viewportMock.onError = null;
+        viewportMock.lastDestroy.mockClear();
         Reflect.deleteProperty(window, "__VIEWPORT__");
         loadInitialDocument();
     });
@@ -67,14 +79,43 @@ describe("document-to-shell initialization", () => {
         expect(document.body.textContent?.split("Planning aid, not a certified lift plan.")).toHaveLength(2);
     });
 
+    test("updates the footer status when the viewport reports a runtime error", async () => {
+        await import("../src/main");
+
+        viewportMock.onError?.(new Error("WebGL context lost"));
+
+        expect(document.getElementById("viewport-status")?.textContent).toBe(
+            "B1 viewport error: WebGL context lost",
+        );
+        expect(document.getElementById("viewport-controls-status")?.textContent).toBe(
+            "Viewport unavailable",
+        );
+        expect(document.getElementById("viewport-status")?.textContent).not.toContain(
+            "B1 viewport active",
+        );
+    });
+
     test("does not claim the viewport is active when initialization fails", async () => {
         viewportMock.shouldFail = true;
 
-        await expect(import("../src/main")).rejects.toThrow("Viewport initialization failed");
+        await import("../src/main");
 
         expect(document.getElementById("viewport-status")?.textContent).toBe(
-            "B1 viewport initializing",
+            "B1 viewport failed to initialize: Viewport initialization failed",
+        );
+        expect(document.getElementById("viewport-controls-status")?.textContent).toBe(
+            "Viewport unavailable",
         );
         expect(document.body.textContent).not.toContain("B1 viewport active");
+        expect(document.querySelector(".app-header")).not.toBeNull();
+        expect(document.querySelector(".status-bar")).not.toBeNull();
+    });
+
+    test("destroys the viewport when the document unloads", async () => {
+        await import("../src/main");
+
+        window.dispatchEvent(new Event("beforeunload"));
+
+        expect(viewportMock.lastDestroy).toHaveBeenCalledOnce();
     });
 });

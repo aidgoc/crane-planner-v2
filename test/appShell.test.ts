@@ -12,6 +12,22 @@ describe("B5 application shell", () => {
         expect(markup).toContain('aria-label="Workspace status"');
     });
 
+    test("limits the main landmark to primary workspace content", () => {
+        const root = document.createElement("div");
+        root.innerHTML = markup;
+
+        const shell = root.querySelector(".app-shell");
+        const main = root.querySelector("main");
+        expect(root.querySelectorAll("main")).toHaveLength(1);
+        expect(main?.classList.contains("workspace")).toBe(true);
+        expect(main?.getAttribute("aria-label")).toBe("Primary workspace");
+        expect(shell?.children.item(0)?.tagName).toBe("HEADER");
+        expect(shell?.children.item(1)?.tagName).toBe("NAV");
+        expect(shell?.children.item(2)).toBe(main);
+        expect(shell?.children.item(3)?.tagName).toBe("FOOTER");
+        expect(main?.querySelectorAll(":scope > aside, :scope > section")).toHaveLength(3);
+    });
+
     test("shows the exact disclaimer and shared coordinate and unit conventions", () => {
         expect(PLANNING_DISCLAIMER).toBe("Planning aid, not a certified lift plan.");
         expect(markup).toContain(PLANNING_DISCLAIMER);

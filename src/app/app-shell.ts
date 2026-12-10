@@ -2,7 +2,7 @@ export const PLANNING_DISCLAIMER = "Planning aid, not a certified lift plan.";
 
 export function createAppShellMarkup(): string {
     return `
-        <main class="app-shell" aria-label="Crane Planner workspace">
+        <div class="app-shell">
             <header class="app-header">
                 <a class="brand" href="#" aria-label="DGOC Crane Planner home">
                     <span class="brand-mark" aria-hidden="true">
@@ -37,7 +37,7 @@ export function createAppShellMarkup(): string {
                 <div class="ribbon-context"><span class="context-dot"></span> General</div>
             </nav>
 
-            <div class="workspace">
+            <main class="workspace" aria-label="Primary workspace">
                 <aside class="panel project-explorer" aria-labelledby="explorer-heading">
                     <div class="panel-heading">
                         <div>
@@ -99,7 +99,7 @@ export function createAppShellMarkup(): string {
                         <p>Select an item in the project or viewport to inspect its properties.</p>
                     </div>
                 </aside>
-            </div>
+            </main>
 
             <footer class="status-bar" aria-label="Workspace status">
                 <div class="status-left">
@@ -113,6 +113,6 @@ export function createAppShellMarkup(): string {
                     <span class="units-label">Units: <strong>metres (m)</strong></span>
                 </div>
             </footer>
-        </main>
+        </div>
     `;
 }

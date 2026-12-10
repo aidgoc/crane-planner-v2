@@ -376,6 +376,17 @@ describe('Viewport Behavior', () => {
   });
 
   describe('Destroy lifecycle', () => {
+    it('reports WebGL context loss through the error callback', () => {
+      const onError = vi.fn();
+      viewport = new Viewport({ container, onError });
+
+      const event = new Event('webglcontextlost', { cancelable: true });
+      viewport.getRenderer().domElement.dispatchEvent(event);
+
+      expect(onError).toHaveBeenCalledWith(new Error('WebGL context lost'));
+      expect(event.defaultPrevented).toBe(true);
+    });
+
     it('removes canvas from container', () => {
       viewport = new Viewport({ container });
       const canvas = viewport.getRenderer().domElement;

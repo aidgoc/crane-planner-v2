@@ -21,30 +21,47 @@ if (!viewportStatus || !viewportControlsStatus) {
     throw new Error("Viewport status elements not found");
 }
 
-const viewport = new Viewport({
-    container,
-    onError: (error) => {
-        console.error("Viewport error:", error);
-    },
-});
+const viewportState: { error: Error | null } = { error: null };
 
-viewportStatus.textContent = "B1 viewport active";
-viewportControlsStatus.textContent = "B1 viewport controls active";
+try {
+    const viewport = new Viewport({
+        container,
+        onError: (error) => {
+            viewportState.error = error;
+            viewportStatus.textContent = `B1 viewport error: ${error.message || "Unknown error"}`;
+            viewportControlsStatus.textContent = "Viewport unavailable";
+            console.error("Viewport error:", error);
+        },
+    });
 
-console.log("Crane Planner v2 - B1 Viewport initialized");
-console.log("Viewport controls:");
-console.log("  - Orbit: Left mouse drag");
-console.log("  - Pan: Right mouse drag / Shift + Left drag");
-console.log("  - Zoom: Mouse wheel / Pinch");
+    if (viewportState.error) {
+        viewportStatus.textContent = `B1 viewport error: ${viewportState.error.message || "Unknown error"}`;
+        viewportControlsStatus.textContent = "Viewport unavailable";
+    } else {
+        viewportStatus.textContent = "B1 viewport active";
+        viewportControlsStatus.textContent = "B1 viewport controls active";
 
-window.addEventListener("beforeunload", () => {
-    viewport.destroy();
-});
+        console.log("Crane Planner v2 - B1 Viewport initialized");
+        console.log("Viewport controls:");
+        console.log("  - Orbit: Left mouse drag");
+        console.log("  - Pan: Right mouse drag / Shift + Left drag");
+        console.log("  - Zoom: Mouse wheel / Pinch");
+    }
+
+    window.addEventListener("beforeunload", () => {
+        viewport.destroy();
+    });
+
+    window.__VIEWPORT__ = viewport;
+} catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    viewportStatus.textContent = `B1 viewport failed to initialize: ${message || "Unknown error"}`;
+    viewportControlsStatus.textContent = "Viewport unavailable";
+    console.error("Viewport initialization failed:", error);
+}
 
 declare global {
     interface Window {
         __VIEWPORT__: Viewport;
     }
 }
-
-window.__VIEWPORT__ = viewport;
