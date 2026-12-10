@@ -15,28 +15,43 @@ export class Viewport {
   private controls: OrbitControls;
   private animationFrameId: number | null = null;
   private isDestroyed = false;
+  private isAvailable = true;
   private lastWidth = 0;
   private lastHeight = 0;
   private onError?: (error: Error) => void;
+  private readonly webGLContextLostHandler = (event: Event): void => {
+    if (this.isDestroyed) return;
+
+    event.preventDefault();
+    this.isAvailable = false;
+    this.stopRenderLoop();
+    this.onError?.(new Error('WebGL context lost'));
+  };
+  private readonly webGLContextRestoredHandler = (): void => {
+    if (this.isDestroyed || this.isAvailable) return;
+
+    this.onError?.(new Error('WebGL context restored, but viewport recovery is not supported'));
+  };
 
   constructor(options: ViewportOptions) {
     this.container = options.container;
     this.onError = options.onError;
 
-    this.renderer = this.createRenderer();
-    this.scene = this.createScene();
-    this.camera = this.createCamera();
-    this.controls = this.createControls();
+    try {
+      this.renderer = this.createRenderer();
+      this.scene = this.createScene();
+      this.camera = this.createCamera();
+      this.controls = this.createControls();
 
-    this.setupResizeHandler();
-    this.startRenderLoop();
-
-    this.container.appendChild(this.renderer.domElement);
-
-    this.renderer.domElement.addEventListener('webglcontextlost', (event) => {
-      this.onError?.(new Error('WebGL context lost'));
-      event.preventDefault();
-    });
+      this.setupResizeHandler();
+      this.renderer.domElement.addEventListener('webglcontextlost', this.webGLContextLostHandler);
+      this.renderer.domElement.addEventListener('webglcontextrestored', this.webGLContextRestoredHandler);
+      this.container.appendChild(this.renderer.domElement);
+      this.startRenderLoop();
+    } catch (error) {
+      this.cleanup();
+      throw error;
+    }
   }
 
   private createRenderer(): THREE.WebGLRenderer {
@@ -45,26 +60,37 @@ export class Viewport {
       alpha: true,
       powerPreference: 'high-performance',
     });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    renderer.setSize(this.container.clientWidth, this.container.clientHeight);
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFShadowMap;
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.0;
-    return renderer;
+    try {
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.setSize(this.container.clientWidth, this.container.clientHeight);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFShadowMap;
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.0;
+      return renderer;
+    } catch (error) {
+      this.attemptCleanup(() => renderer.dispose());
+      this.attemptCleanup(() => renderer.forceContextLoss());
+      throw error;
+    }
   }
 
   private createScene(): THREE.Scene {
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x1a1a2e);
+    try {
+      scene.background = new THREE.Color(0x1a1a2e);
 
-    this.addLighting(scene);
-    this.addGroundGrid(scene);
-    this.addAxes(scene);
-    this.addReferenceObject(scene);
+      this.addLighting(scene);
+      this.addGroundGrid(scene);
+      this.addAxes(scene);
+      this.addReferenceObject(scene);
 
-    return scene;
+      return scene;
+    } catch (error) {
+      this.disposeScene(scene);
+      throw error;
+    }
   }
 
   private createCamera(): THREE.PerspectiveCamera {
@@ -77,27 +103,32 @@ export class Viewport {
 
   private createControls(): OrbitControls {
     const controls = new OrbitControls(this.camera, this.renderer.domElement);
-    controls.enableDamping = true;
-    controls.dampingFactor = 0.05;
-    controls.enablePan = true;
-    controls.panSpeed = 1.0;
-    controls.enableZoom = true;
-    controls.zoomSpeed = 1.0;
-    controls.minDistance = 1;
-    controls.maxDistance = 5000;
-    controls.maxPolarAngle = Math.PI / 2 - 0.01;
-    controls.minPolarAngle = 0.01;
-    controls.target.set(0, 0, 0);
-    controls.update();
+    try {
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.05;
+      controls.enablePan = true;
+      controls.panSpeed = 1.0;
+      controls.enableZoom = true;
+      controls.zoomSpeed = 1.0;
+      controls.minDistance = 1;
+      controls.maxDistance = 5000;
+      controls.maxPolarAngle = Math.PI / 2 - 0.01;
+      controls.minPolarAngle = 0.01;
+      controls.target.set(0, 0, 0);
+      controls.update();
 
-    const MIN_CAMERA_Y = 0.1;
-    controls.addEventListener('change', () => {
-      if (this.camera.position.y < MIN_CAMERA_Y) {
-        this.camera.position.y = MIN_CAMERA_Y;
-      }
-    });
+      const MIN_CAMERA_Y = 0.1;
+      controls.addEventListener('change', () => {
+        if (!this.isDestroyed && this.camera.position.y < MIN_CAMERA_Y) {
+          this.camera.position.y = MIN_CAMERA_Y;
+        }
+      });
 
-    return controls;
+      return controls;
+    } catch (error) {
+      this.attemptCleanup(() => controls.dispose());
+      throw error;
+    }
   }
 
   private addLighting(scene: THREE.Scene): void {
@@ -224,7 +255,10 @@ export class Viewport {
 
   private startRenderLoop(): void {
     const animate = (): void => {
-      if (this.isDestroyed) return;
+      if (this.isDestroyed || !this.isAvailable) {
+        this.animationFrameId = null;
+        return;
+      }
 
       this.animationFrameId = requestAnimationFrame(animate);
 
@@ -234,6 +268,14 @@ export class Viewport {
     };
 
     animate();
+  }
+
+  private stopRenderLoop(): void {
+    if (this.animationFrameId === null) return;
+
+    const animationFrameId = this.animationFrameId;
+    this.animationFrameId = null;
+    this.attemptCleanup(() => cancelAnimationFrame(animationFrameId));
   }
 
   /**
@@ -310,48 +352,61 @@ export class Viewport {
 
   public destroy(): void {
     if (this.isDestroyed) return;
-    this.isDestroyed = true;
+    this.cleanup();
+  }
 
-    if (this.animationFrameId !== null) {
-      cancelAnimationFrame(this.animationFrameId);
-      this.animationFrameId = null;
+  private cleanup(): void {
+    this.isDestroyed = true;
+    this.isAvailable = false;
+
+    if (this.renderer) {
+      this.attemptCleanup(() =>
+        this.renderer.domElement.removeEventListener('webglcontextlost', this.webGLContextLostHandler),
+      );
+      this.attemptCleanup(() =>
+        this.renderer.domElement.removeEventListener('webglcontextrestored', this.webGLContextRestoredHandler),
+      );
     }
+
+    this.stopRenderLoop();
 
     if (this.resizeHandler) {
-      window.removeEventListener('resize', this.resizeHandler);
+      const resizeHandler = this.resizeHandler;
       this.resizeHandler = null;
+      this.attemptCleanup(() => window.removeEventListener('resize', resizeHandler));
     }
 
-    this.controls.dispose();
+    if (this.controls) {
+      this.attemptCleanup(() => this.controls.dispose());
+    }
 
-    this.scene.traverse((child) => {
-      if (child instanceof THREE.Mesh) {
-        child.geometry.dispose();
-        if (Array.isArray(child.material)) {
-          child.material.forEach((m) => m.dispose());
-        } else {
-          child.material.dispose();
-        }
-      } else if (child instanceof THREE.LineSegments) {
-        child.geometry.dispose();
-        if (Array.isArray(child.material)) {
-          child.material.forEach((m) => m.dispose());
-        } else {
-          child.material.dispose();
-        }
-      } else if (child instanceof THREE.Sprite) {
-        child.material.dispose();
-        if ((child.material as THREE.SpriteMaterial).map) {
-          (child.material as THREE.SpriteMaterial).map!.dispose();
-        }
+    if (this.scene) {
+      this.disposeScene(this.scene);
+    }
+
+    if (this.renderer) {
+      this.attemptCleanup(() => this.renderer.dispose());
+      this.attemptCleanup(() => this.renderer.forceContextLoss());
+
+      if (this.renderer.domElement.parentElement) {
+        this.attemptCleanup(() =>
+          this.renderer.domElement.parentElement?.removeChild(this.renderer.domElement),
+        );
       }
+    }
+  }
+
+  private disposeScene(scene: THREE.Scene): void {
+    this.attemptCleanup(() => {
+      scene.traverse((child) => this.attemptCleanup(() => this.disposeObject(child)));
     });
+  }
 
-    this.renderer.dispose();
-    this.renderer.forceContextLoss();
-
-    if (this.renderer.domElement.parentElement) {
-      this.renderer.domElement.parentElement.removeChild(this.renderer.domElement);
+  private attemptCleanup(action: () => void): void {
+    try {
+      action();
+    } catch (error) {
+      console.error('Viewport cleanup failed:', error);
     }
   }
 }

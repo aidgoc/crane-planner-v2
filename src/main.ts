@@ -62,6 +62,6 @@ try {
 
 declare global {
     interface Window {
-        __VIEWPORT__: Viewport;
+        __VIEWPORT__?: Viewport;
     }
 }

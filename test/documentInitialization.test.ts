@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 const viewportMock = vi.hoisted(() => ({
     shouldFail: false,
@@ -30,6 +30,8 @@ const initialDocument = new DOMParser().parseFromString(
     readFileSync("index.html", "utf8"),
     "text/html",
 );
+const beforeUnloadListeners: EventListener[] = [];
+const addWindowEventListener = window.addEventListener;
 
 function loadInitialDocument(): void {
     document.head.innerHTML = initialDocument.head.innerHTML;
@@ -41,12 +43,26 @@ function loadInitialDocument(): void {
 
 describe("document-to-shell initialization", () => {
     beforeEach(() => {
+        vi.spyOn(window, "addEventListener").mockImplementation((type, listener, options) => {
+            if (type === "beforeunload" && typeof listener === "function") {
+                beforeUnloadListeners.push(listener as EventListener);
+            }
+            addWindowEventListener.call(window, type, listener, options);
+        });
         vi.resetModules();
         viewportMock.shouldFail = false;
         viewportMock.onError = null;
         viewportMock.lastDestroy.mockClear();
         Reflect.deleteProperty(window, "__VIEWPORT__");
         loadInitialDocument();
+    });
+
+    afterEach(() => {
+        for (const listener of beforeUnloadListeners) {
+            window.removeEventListener("beforeunload", listener);
+        }
+        beforeUnloadListeners.length = 0;
+        vi.restoreAllMocks();
     });
 
     test("starts with an empty app mount and initializes one shell-owned viewport", async () => {

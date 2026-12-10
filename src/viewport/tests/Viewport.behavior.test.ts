@@ -1,6 +1,13 @@
-import { describe, it, expect, beforeEach, afterEach, beforeAll, afterAll, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as THREE from 'three';
 import { Viewport } from '../Viewport';
+
+const mockLifecycle = vi.hoisted(() => ({
+  renderers: [] as any[],
+  controls: [] as any[],
+  failRender: false,
+  renderError: new Error('Mock renderer failure'),
+}));
 
 // Mock canvas 2D context for happy-dom (which doesn't implement it)
 // Use a minimal mock with type assertion to satisfy TypeScript
@@ -13,7 +20,7 @@ const mockCanvasContext = {
 } as unknown as CanvasRenderingContext2D;
 
 const originalCreateElement = document.createElement.bind(document);
-beforeAll(() => {
+function mockDocumentCreateElement(): void {
     vi.spyOn(document, 'createElement').mockImplementation((tag: string) => {
         if (tag === 'canvas') {
             const canvas = originalCreateElement('canvas') as HTMLCanvasElement;
@@ -26,23 +33,24 @@ beforeAll(() => {
         }
         return originalCreateElement(tag);
     });
-});
-
-afterAll(() => {
-    vi.restoreAllMocks();
-});
+}
 
 function MockWebGLRenderer(this: any) {
   this.setPixelRatio = vi.fn();
   this.setSize = vi.fn();
-  this.render = vi.fn();
+  this.render = vi.fn(() => {
+    if (mockLifecycle.failRender) throw mockLifecycle.renderError;
+  });
   this.dispose = vi.fn();
-  this.forceContextLoss = vi.fn();
+  this.forceContextLoss = vi.fn(() => {
+    this.domElement.dispatchEvent(new Event('webglcontextlost', { cancelable: true }));
+  });
   this.domElement = document.createElement('canvas');
   this.shadowMap = { enabled: false, type: null };
   this.outputColorSpace = null;
   this.toneMapping = null;
   this.toneMappingExposure = 1;
+  mockLifecycle.renderers.push(this);
   return this;
 }
 
@@ -101,6 +109,7 @@ function MockOrbitControls(this: any) {
       listeners.forEach((listener: Function) => listener(event));
     }
   });
+  mockLifecycle.controls.push(this);
   return this;
 }
 
@@ -276,6 +285,10 @@ describe('Viewport Behavior', () => {
     container.style.width = '800px';
     container.style.height = '600px';
     document.body.appendChild(container);
+    mockDocumentCreateElement();
+    mockLifecycle.renderers.length = 0;
+    mockLifecycle.controls.length = 0;
+    mockLifecycle.failRender = false;
     vi.clearAllMocks();
   });
 
@@ -286,6 +299,7 @@ describe('Viewport Behavior', () => {
     if (container.parentElement) {
       container.parentElement.removeChild(container);
     }
+    vi.restoreAllMocks();
   });
 
   describe('Grid', () => {
@@ -385,6 +399,77 @@ describe('Viewport Behavior', () => {
 
       expect(onError).toHaveBeenCalledWith(new Error('WebGL context lost'));
       expect(event.defaultPrevented).toBe(true);
+    });
+
+    it('removes WebGL listeners before intentional context loss', () => {
+      const onError = vi.fn();
+      viewport = new Viewport({ container, onError });
+      const canvas = viewport.getRenderer().domElement;
+      const removeListener = vi.spyOn(canvas, 'removeEventListener');
+
+      viewport.destroy();
+
+      expect(removeListener).toHaveBeenCalledWith('webglcontextlost', expect.any(Function));
+      expect(removeListener).toHaveBeenCalledWith('webglcontextrestored', expect.any(Function));
+      expect(onError).not.toHaveBeenCalled();
+      const listenerRemovalOrder = removeListener.mock.invocationCallOrder[0];
+      const contextLossOrder = vi.mocked(viewport.getRenderer().forceContextLoss).mock.invocationCallOrder[0];
+      expect(listenerRemovalOrder).toBeDefined();
+      expect(contextLossOrder).toBeDefined();
+      if (listenerRemovalOrder !== undefined && contextLossOrder !== undefined) {
+        expect(listenerRemovalOrder).toBeLessThan(contextLossOrder);
+      }
+
+      canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true }));
+      canvas.dispatchEvent(new Event('webglcontextrestored'));
+      expect(onError).not.toHaveBeenCalled();
+    });
+
+    it('keeps the viewport unavailable after context restoration', () => {
+      const frames: FrameRequestCallback[] = [];
+      vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((callback) => {
+        frames.push(callback);
+        return frames.length;
+      });
+      vi.spyOn(globalThis, 'cancelAnimationFrame').mockImplementation(() => undefined);
+      const onError = vi.fn();
+      viewport = new Viewport({ container, onError });
+      const renderer = viewport.getRenderer();
+      const canvas = renderer.domElement;
+      vi.mocked(renderer.render).mockClear();
+
+      canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true }));
+      canvas.dispatchEvent(new Event('webglcontextrestored'));
+      const firstFrame = frames[0];
+      expect(firstFrame).toBeDefined();
+      firstFrame?.(0);
+
+      expect(onError).toHaveBeenNthCalledWith(1, new Error('WebGL context lost'));
+      expect(onError).toHaveBeenNthCalledWith(
+        2,
+        new Error('WebGL context restored, but viewport recovery is not supported'),
+      );
+      expect(renderer.render).not.toHaveBeenCalled();
+    });
+
+    it('cleans up partial resources and rethrows the initialization error', () => {
+      const cancelAnimationFrameSpy = vi.spyOn(globalThis, 'cancelAnimationFrame');
+      const removeWindowListener = vi.spyOn(window, 'removeEventListener');
+      const removeCanvasListener = vi.spyOn(HTMLCanvasElement.prototype, 'removeEventListener');
+      mockLifecycle.failRender = true;
+
+      expect(() => new Viewport({ container })).toThrow(mockLifecycle.renderError);
+
+      const renderer = mockLifecycle.renderers[0];
+      const controls = mockLifecycle.controls[0];
+      expect(renderer.dispose).toHaveBeenCalledOnce();
+      expect(renderer.forceContextLoss).toHaveBeenCalledOnce();
+      expect(controls.dispose).toHaveBeenCalledOnce();
+      expect(cancelAnimationFrameSpy).toHaveBeenCalledOnce();
+      expect(removeWindowListener).toHaveBeenCalledWith('resize', expect.any(Function));
+      expect(removeCanvasListener).toHaveBeenCalledWith('webglcontextlost', expect.any(Function));
+      expect(removeCanvasListener).toHaveBeenCalledWith('webglcontextrestored', expect.any(Function));
+      expect(container.querySelector('canvas')).toBeNull();
     });
 
     it('removes canvas from container', () => {
