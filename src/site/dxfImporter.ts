@@ -6,6 +6,8 @@ import DxfParser, {
     type ILwpolylineEntity,
     type ITextEntity,
 } from "dxf-parser";
+
+type LwVertex = ILwpolylineEntity["vertices"][number];
 import type {
     BoundaryArc2DM,
     BoundaryLine2DM,
@@ -20,24 +22,39 @@ import type {
 } from "../scene/sceneModel";
 import {
     distance2DM,
+    type DxfLengthUnit,
     PLANNING_DISCLAIMER,
     type Point2DM,
     resolveDxfUnits,
-    toMetres,
+    resolveUnitOverride,
     WORLD_LENGTH_UNIT,
 } from "../scene/units";
 import {
     chainBoundaryLoop,
     computePolygonAreaM2,
+    decomposeLwpolylineToBoundarySegments,
+    minPointToPolygonPerimeterDistanceM,
     pointInPolygon2D,
-    polygonCentroid2D,
 } from "./geometry";
 
 export interface ParseDxfSiteOptions {
     readonly name?: string;
     readonly buildingHeightsM?: Readonly<Record<string, number>>;
+    readonly unitOverride?: Exclude<DxfLengthUnit, "unitless"> | number;
     readonly citation?: string;
 }
+
+/** Tolerance (0.1 mm) for checking horizontal ROAD or vertical POWER_LINE DXF segments. */
+const AXIS_ALIGNMENT_TOLERANCE_M = 1e-4;
+
+/** Maximum distance (metres) from a footprint perimeter to match an external TEXT label. */
+const MAX_LABEL_MATCH_DISTANCE_M = 25;
+
+/** Search margin (metres) outside a NO_GO circle radius for matching its nearby TEXT label. */
+const NO_GO_LABEL_SEARCH_MARGIN_M = 10;
+
+/** Horizontal alignment tolerance (metres) when associating poles with a vertical power line. */
+const POWER_LINE_POLE_MATCH_TOLERANCE_M = 2;
 
 const FEATURE_LAYERS = new Set(["BUILDING_PROPOSED", "TEMP_WORKS", "NEIGHBOUR", "SUPPLY_ZONE"]);
 
@@ -93,10 +110,48 @@ function normalizeId(label: string, fallbackIndex: number): string {
     return slug || `feature_${fallbackIndex}`;
 }
 
-function extractHeightFromLabelM(label: string): number | null {
-    const match = label.match(/(\d+(?:\.\d+)?)\s*m\b/i);
-    if (!match?.[1]) return null;
-    const parsed = Number.parseFloat(match[1]);
+function allocateUniqueId(
+    baseId: string,
+    existing: Readonly<Record<string, unknown>>,
+    kind: string,
+    label: string,
+    warnings: string[],
+): string {
+    if (!Object.hasOwn(existing, baseId)) {
+        return baseId;
+    }
+    let suffix = 2;
+    while (Object.hasOwn(existing, `${baseId}_${suffix}`)) {
+        suffix++;
+    }
+    const uniqueId = `${baseId}_${suffix}`;
+    warnings.push(`Duplicate ${kind} id "${baseId}" (label "${label}") stored as "${uniqueId}".`);
+    return uniqueId;
+}
+
+/**
+ * Extracts building height only from explicit height annotations (e.g. "H = 24 m" or a
+ * standalone trailing height such as "TOWER A  G+24  75.0 m" / "SCHOOL  12.0 m  (NO OVERSAIL)"),
+ * avoiding plan dimensions like "22 m x 10 m" or "15 m WIDE".
+ */
+export function extractHeightFromLabelM(label: string): number | null {
+    const explicitMatch = label.match(/\b(?:height|ht|h)\s*[:=]?\s*(\d+(?:\.\d+)?)\s*m\b/i);
+    if (explicitMatch?.[1]) {
+        const parsed = Number.parseFloat(explicitMatch[1]);
+        return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+    }
+
+    const trailingMatch = label.match(/(?:^|\s)(\d+(?:\.\d+)?)\s*m(?:\s*\([^)]*\))*\s*$/i);
+    if (!trailingMatch?.[1] || trailingMatch.index === undefined) {
+        return null;
+    }
+
+    const prefix = label.slice(0, trailingMatch.index);
+    if (/(?:\b(?:x|by)|[×*])\s*$/i.test(prefix)) {
+        return null;
+    }
+
+    const parsed = Number.parseFloat(trailingMatch[1]);
     return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
 }
 
@@ -111,15 +166,6 @@ function inferOversailRule(label: string): OversailRule {
     return label.toUpperCase().includes("NO OVERSAIL") ? "no_oversail" : "oversail_by_permission";
 }
 
-function pointToPolygonBoundingDistM(pt: Point2DM, polygon: readonly Point2DM[]): number {
-    let minDist = distance2DM(pt, polygonCentroid2D(polygon));
-    for (const v of polygon) {
-        const d = distance2DM(pt, v);
-        if (d < minDist) minDist = d;
-    }
-    return minDist;
-}
-
 function validateOverrides(overrides: Readonly<Record<string, number>> | undefined): void {
     if (!overrides) return;
     for (const [id, height] of Object.entries(overrides)) {
@@ -131,6 +177,17 @@ function validateOverrides(overrides: Readonly<Record<string, number>> | undefin
     }
 }
 
+function scaleCoord(value: number, scaleToMetres: number): number {
+    if (!Number.isFinite(value)) {
+        throw new RangeError(`Coordinate value must be finite, got ${value}.`);
+    }
+    return value * scaleToMetres;
+}
+
+/**
+ * Clean-room S1 DXF importer backed by the MIT `dxf-parser` package.
+ * All spatial outputs are converted to canonical metres in the B2 Scene Model.
+ */
 export function importSiteFromDxf(dxfText: string, options: ParseDxfSiteOptions = {}): SiteScene {
     if (typeof dxfText !== "string" || dxfText.trim().length === 0) {
         throw new Error("DXF content is empty.");
@@ -143,14 +200,43 @@ export function importSiteFromDxf(dxfText: string, options: ParseDxfSiteOptions 
         throw new Error("Invalid DXF file: no entities found.");
     }
 
+    const warnings: string[] = [];
     const rawInsunits = parsed.header?.$INSUNITS;
-    const insunitsCode = typeof rawInsunits === "number" ? rawInsunits : 0;
-    resolveDxfUnits(insunitsCode);
+    const hasHeaderInsunits = typeof rawInsunits === "number" && Number.isInteger(rawInsunits);
+    const insunitsCode: number | null = hasHeaderInsunits ? rawInsunits : null;
 
+    const unitInfo =
+        options.unitOverride !== undefined
+            ? resolveUnitOverride(options.unitOverride)
+            : resolveDxfUnits(insunitsCode ?? undefined);
+
+    if (options.unitOverride !== undefined) {
+        if (insunitsCode === null) {
+            warnings.push(
+                `DXF $INSUNITS header missing; converted coordinates using explicit unitOverride (${unitInfo.name}).`,
+            );
+        } else if (insunitsCode !== unitInfo.code) {
+            warnings.push(
+                `DXF $INSUNITS (${insunitsCode}) overridden by explicit unitOverride (${unitInfo.name}).`,
+            );
+        }
+    } else if (insunitsCode === 0) {
+        warnings.push(
+            "DXF $INSUNITS is 0 (unitless); interpreting drawing coordinates as metres (m) with 1:1 scale.",
+        );
+    }
+
+    const scale = unitInfo.toMetres;
     const boundaryLines: BoundaryLine2DM[] = [];
     const boundaryArcs: BoundaryArc2DM[] = [];
     const roadYValues: number[] = [];
-    const powerLineXs: number[] = [];
+
+    interface RawPowerLineSegment {
+        readonly xM: number;
+        readonly yMinM: number;
+        readonly yMaxM: number;
+    }
+    const powerLineSegments: RawPowerLineSegment[] = [];
     const powerLinePoles: Point2DM[] = [];
 
     interface MutableNoGoZone {
@@ -182,37 +268,52 @@ export function importSiteFromDxf(dxfText: string, options: ParseDxfSiteOptions 
     for (const entity of parsed.entities) {
         const layer = entity.layer ?? "";
 
-        if (layer === "SITE_BOUNDARY" && isLineEntity(entity)) {
-            const p0 = entity.vertices[0];
-            const p1 = entity.vertices[1];
-            if (p0 && p1) {
-                boundaryLines.push({
-                    type: "line",
-                    start: { x: toMetres(p0.x, insunitsCode), y: toMetres(p0.y, insunitsCode) },
-                    end: { x: toMetres(p1.x, insunitsCode), y: toMetres(p1.y, insunitsCode) },
-                });
+        if (layer === "SITE_BOUNDARY") {
+            if (isLineEntity(entity)) {
+                const p0 = entity.vertices[0];
+                const p1 = entity.vertices[1];
+                if (p0 && p1) {
+                    boundaryLines.push({
+                        type: "line",
+                        start: { x: scaleCoord(p0.x, scale), y: scaleCoord(p0.y, scale) },
+                        end: { x: scaleCoord(p1.x, scale), y: scaleCoord(p1.y, scale) },
+                    });
+                }
+                continue;
             }
-            continue;
-        }
-
-        if (layer === "SITE_BOUNDARY" && isArcEntity(entity)) {
-            boundaryArcs.push({
-                type: "arc",
-                center: {
-                    x: toMetres(entity.center.x, insunitsCode),
-                    y: toMetres(entity.center.y, insunitsCode),
-                },
-                radiusM: toMetres(entity.radius, insunitsCode),
-                startAngleRad: entity.startAngle,
-                endAngleRad: entity.endAngle,
-            });
-            continue;
+            if (isArcEntity(entity)) {
+                boundaryArcs.push({
+                    type: "arc",
+                    center: {
+                        x: scaleCoord(entity.center.x, scale),
+                        y: scaleCoord(entity.center.y, scale),
+                    },
+                    radiusM: scaleCoord(entity.radius, scale),
+                    startAngleRad: entity.startAngle,
+                    endAngleRad: entity.endAngle,
+                });
+                continue;
+            }
+            if (isLwpolylineEntity(entity)) {
+                const vertsM = entity.vertices.map((v: LwVertex) => ({
+                    x: scaleCoord(v.x, scale),
+                    y: scaleCoord(v.y, scale),
+                }));
+                const bulges = entity.vertices.map((v: LwVertex) => v.bulge ?? 0);
+                const decomposed = decomposeLwpolylineToBoundarySegments(vertsM, bulges, Boolean(entity.shape));
+                boundaryLines.push(...decomposed.lines);
+                boundaryArcs.push(...decomposed.arcs);
+                continue;
+            }
+            throw new Error(
+                `Unsupported entity type "${entity.type}" on layer SITE_BOUNDARY. Supported boundary entities are LINE, ARC, and LWPOLYLINE.`,
+            );
         }
 
         if (FEATURE_LAYERS.has(layer) && isLwpolylineEntity(entity) && entity.shape && entity.vertices.length >= 3) {
-            const polygonM = entity.vertices.map((v) => ({
-                x: toMetres(v.x, insunitsCode),
-                y: toMetres(v.y, insunitsCode),
+            const polygonM = entity.vertices.map((v: LwVertex) => ({
+                x: scaleCoord(v.x, scale),
+                y: scaleCoord(v.y, scale),
             }));
             rawPolygons.push({
                 layer,
@@ -227,10 +328,10 @@ export function importSiteFromDxf(dxfText: string, options: ParseDxfSiteOptions 
                 id: `no_go_${rawNoGoZones.length + 1}`,
                 label: "No-go exclusion zone",
                 centerM: {
-                    x: toMetres(entity.center.x, insunitsCode),
-                    y: toMetres(entity.center.y, insunitsCode),
+                    x: scaleCoord(entity.center.x, scale),
+                    y: scaleCoord(entity.center.y, scale),
                 },
-                radiusM: toMetres(entity.radius, insunitsCode),
+                radiusM: scaleCoord(entity.radius, scale),
             });
             continue;
         }
@@ -239,9 +340,9 @@ export function importSiteFromDxf(dxfText: string, options: ParseDxfSiteOptions 
             const p0 = entity.vertices[0];
             const p1 = entity.vertices[1];
             if (p0 && p1) {
-                const y0 = toMetres(p0.y, insunitsCode);
-                const y1 = toMetres(p1.y, insunitsCode);
-                if (Math.abs(y0 - y1) < 1e-4) {
+                const y0 = scaleCoord(p0.y, scale);
+                const y1 = scaleCoord(p1.y, scale);
+                if (Math.abs(y0 - y1) < AXIS_ALIGNMENT_TOLERANCE_M) {
                     roadYValues.push(y0);
                 }
             }
@@ -253,16 +354,26 @@ export function importSiteFromDxf(dxfText: string, options: ParseDxfSiteOptions 
                 const p0 = entity.vertices[0];
                 const p1 = entity.vertices[1];
                 if (p0 && p1) {
-                    const x0 = toMetres(p0.x, insunitsCode);
-                    const x1 = toMetres(p1.x, insunitsCode);
-                    if (Math.abs(x0 - x1) < 1e-4) {
-                        powerLineXs.push(x0);
+                    const x0 = scaleCoord(p0.x, scale);
+                    const x1 = scaleCoord(p1.x, scale);
+                    const y0 = scaleCoord(p0.y, scale);
+                    const y1 = scaleCoord(p1.y, scale);
+                    if (Math.abs(x0 - x1) < AXIS_ALIGNMENT_TOLERANCE_M) {
+                        powerLineSegments.push({
+                            xM: x0,
+                            yMinM: Math.min(y0, y1),
+                            yMaxM: Math.max(y0, y1),
+                        });
+                    } else {
+                        warnings.push(
+                            `Non-vertical POWER_LINE segment from (${x0.toFixed(2)}, ${y0.toFixed(2)}) to (${x1.toFixed(2)}, ${y1.toFixed(2)}) ignored.`,
+                        );
                     }
                 }
             } else if (isCircleEntity(entity)) {
                 powerLinePoles.push({
-                    x: toMetres(entity.center.x, insunitsCode),
-                    y: toMetres(entity.center.y, insunitsCode),
+                    x: scaleCoord(entity.center.x, scale),
+                    y: scaleCoord(entity.center.y, scale),
                 });
             }
             continue;
@@ -274,8 +385,8 @@ export function importSiteFromDxf(dxfText: string, options: ParseDxfSiteOptions 
                 layer,
                 text,
                 positionM: {
-                    x: toMetres(entity.startPoint.x, insunitsCode),
-                    y: toMetres(entity.startPoint.y, insunitsCode),
+                    x: scaleCoord(entity.startPoint.x, scale),
+                    y: scaleCoord(entity.startPoint.y, scale),
                 },
                 used: false,
             };
@@ -323,13 +434,13 @@ export function importSiteFromDxf(dxfText: string, options: ParseDxfSiteOptions 
         let bestDist = Number.POSITIVE_INFINITY;
         for (const t of featureTexts) {
             if (t.used) continue;
-            const d = pointToPolygonBoundingDistM(t.positionM, poly.polygonM);
+            const d = minPointToPolygonPerimeterDistanceM(t.positionM, poly.polygonM);
             if (d < bestDist) {
                 bestDist = d;
                 bestText = t;
             }
         }
-        if (bestText && bestDist <= 25) {
+        if (bestText && bestDist <= MAX_LABEL_MATCH_DISTANCE_M) {
             bestText.used = true;
             matchedLabels[polyIdx] = bestText.text;
         }
@@ -340,13 +451,15 @@ export function importSiteFromDxf(dxfText: string, options: ParseDxfSiteOptions 
 
     rawPolygons.forEach((poly, idx) => {
         const label = matchedLabels[idx] ?? `${poly.layer}_${idx + 1}`;
-        const id = normalizeId(label, idx + 1);
+        const baseId = normalizeId(label, idx + 1);
 
         if (poly.layer === "SUPPLY_ZONE") {
+            const id = allocateUniqueId(baseId, supplyZones, "supply zone", label, warnings);
             supplyZones[id] = { id, layer: poly.layer, label, polygonM: poly.polygonM };
             return;
         }
 
+        const id = allocateUniqueId(baseId, buildings, "building", label, warnings);
         const override = options.buildingHeightsM?.[id];
         const labelHeight = extractHeightFromLabelM(label);
         const heightM = override ?? labelHeight ?? null;
@@ -368,14 +481,19 @@ export function importSiteFromDxf(dxfText: string, options: ParseDxfSiteOptions 
             heightM,
             heightSource,
             provenance: heightM === null ? "UNKNOWN" : "INDICATIVE",
-            citation,
+            citation:
+                heightM === null
+                    ? "Height unknown — not stated in DXF label or buildingHeightsM override"
+                    : citation,
             ...(kind === "neighbour" ? { oversailRule: inferOversailRule(label) } : {}),
         };
     });
 
     const noGoZones: NoGoZoneModel[] = rawNoGoZones.map((zone) => {
         const labelMatch = allTexts.find(
-            (t) => /^NO-GO:/i.test(t.text) && distance2DM(t.positionM, zone.centerM) <= zone.radiusM + 10,
+            (t) =>
+                /^NO-GO:/i.test(t.text) &&
+                distance2DM(t.positionM, zone.centerM) <= zone.radiusM + NO_GO_LABEL_SEARCH_MARGIN_M,
         );
         const resolvedLabel = labelMatch ? labelMatch.text : zone.label;
         const resolvedId = resolvedLabel.toUpperCase().includes("HERITAGE WELL") ? "well" : zone.id;
@@ -401,20 +519,30 @@ export function importSiteFromDxf(dxfText: string, options: ParseDxfSiteOptions 
               }
             : null;
 
-    const powerLineX = powerLineXs[0];
-    const powerLineText = allTexts.find((t) => /\bOVERHEAD LINE\b/i.test(t.text))?.text;
-    const powerLine: PowerLineHazardModel | null =
-        powerLineX !== undefined
-            ? {
-                  layer: "POWER_LINE",
-                  xM: powerLineX,
-                  poleCentersM: powerLinePoles,
-                  voltageKv: powerLineText ? parseVoltageFromText(powerLineText) : null,
-                  clearanceM: null,
-                  provenance: "INDICATIVE",
-                  citation,
-              }
-            : null;
+    const powerLineTexts = allTexts.filter((t) => /\bOVERHEAD LINE\b/i.test(t.text));
+    const powerLines: PowerLineHazardModel[] = powerLineSegments.map((seg) => {
+        const matchedPoles = powerLinePoles.filter(
+            (pole) => Math.abs(pole.x - seg.xM) <= POWER_LINE_POLE_MATCH_TOLERANCE_M,
+        );
+        let closestText: RawText | undefined;
+        let closestDist = Number.POSITIVE_INFINITY;
+        for (const textEntry of powerLineTexts) {
+            const dist = Math.abs(textEntry.positionM.x - seg.xM);
+            if (dist < closestDist) {
+                closestDist = dist;
+                closestText = textEntry;
+            }
+        }
+        return {
+            layer: "POWER_LINE",
+            xM: seg.xM,
+            poleCentersM: matchedPoles,
+            voltageKv: closestText ? parseVoltageFromText(closestText.text) : null,
+            clearanceM: null,
+            provenance: "INDICATIVE",
+            citation,
+        };
+    });
 
     return {
         schemaVersion: "2.0",
@@ -423,6 +551,7 @@ export function importSiteFromDxf(dxfText: string, options: ParseDxfSiteOptions 
         units: WORLD_LENGTH_UNIT,
         insunitsCode,
         origin: "DXF world origin (metres: +X east, +Y north, +Z up)",
+        warnings,
         boundary: {
             layer: "SITE_BOUNDARY",
             widthM,
@@ -436,6 +565,6 @@ export function importSiteFromDxf(dxfText: string, options: ParseDxfSiteOptions 
         supplyZones,
         noGoZones,
         road,
-        powerLine,
+        powerLines,
     };
 }

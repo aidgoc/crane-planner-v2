@@ -26,8 +26,11 @@ export type BoundaryElement2DM = BoundaryLine2DM | BoundaryArc2DM;
 
 export interface SiteBoundaryModel {
     readonly layer: string;
+    /** Axis-aligned bounding-box span along East-West (maxX - minX) in metres, not an oriented width. */
     readonly widthM: number;
+    /** Axis-aligned bounding-box span along North-South (maxY - minY) in metres, not an oriented depth. */
     readonly depthM: number;
+    /** Radius (metres) of the corner arc at the North-East corner of the boundary, or null if absent. */
     readonly neCornerArcRadiusM: number | null;
     readonly elements: readonly BoundaryElement2DM[];
     readonly closedPolygonM: readonly Point2DM[];
@@ -88,12 +91,13 @@ export interface SiteScene {
     readonly units: typeof WORLD_LENGTH_UNIT;
     readonly insunitsCode: number | null;
     readonly origin: string;
+    readonly warnings: readonly string[];
     readonly boundary: SiteBoundaryModel;
     readonly buildings: Readonly<Record<string, BuildingModel>>;
     readonly supplyZones: Readonly<Record<string, SupplyZoneModel>>;
     readonly noGoZones: readonly NoGoZoneModel[];
     readonly road: RoadCorridorModel | null;
-    readonly powerLine: PowerLineHazardModel | null;
+    readonly powerLines: readonly PowerLineHazardModel[];
 }
 
 export interface SceneBoundingBoxM {

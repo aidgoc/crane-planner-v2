@@ -13,6 +13,7 @@ import {
 import {
     computeExtrudedVolumeM3,
     computeFilletedRectAreaM2,
+    extractHeightFromLabelM,
     importSiteFromDxf,
 } from "../src/site";
 
@@ -20,6 +21,68 @@ const sampleDxf = readFileSync(
     path.resolve(import.meta.dirname, "../data/sample-site/sample-site.dxf"),
     "utf-8",
 );
+
+function buildDxf(entitiesLines: string[], insunits?: number): string {
+    const header =
+        insunits === undefined
+            ? ["0", "SECTION", "2", "HEADER", "0", "ENDSEC"]
+            : ["0", "SECTION", "2", "HEADER", "9", "$INSUNITS", "70", String(insunits), "0", "ENDSEC"];
+    return [
+        ...header,
+        "0",
+        "SECTION",
+        "2",
+        "ENTITIES",
+        ...entitiesLines,
+        "0",
+        "ENDSEC",
+        "0",
+        "EOF",
+    ].join("\n");
+}
+
+function lineEntity(layer: string, x1: number, y1: number, x2: number, y2: number): string[] {
+    return [
+        "0",
+        "LINE",
+        "8",
+        layer,
+        "10",
+        String(x1),
+        "20",
+        String(y1),
+        "11",
+        String(x2),
+        "21",
+        String(y2),
+    ];
+}
+
+function arcEntity(
+    layer: string,
+    cx: number,
+    cy: number,
+    r: number,
+    startDeg: number,
+    endDeg: number,
+): string[] {
+    return [
+        "0",
+        "ARC",
+        "8",
+        layer,
+        "10",
+        String(cx),
+        "20",
+        String(cy),
+        "40",
+        String(r),
+        "50",
+        String(startDeg),
+        "51",
+        String(endDeg),
+    ];
+}
 
 function shiftDxfCoordinates(dxfText: string, offsetM: number): string {
     const lines = dxfText.split(/\r?\n/);
@@ -67,8 +130,8 @@ describe("S1–S3 — DXF import, 40.000 m edge, and Tower A volume", () => {
 
     test("S1: rejects an open SITE_BOUNDARY loop with an explicit closure error", () => {
         const brokenDxf = sampleDxf.replace(
-            /8\r?\nSITE_BOUNDARY\r?\n100\r?\nAcDbLine/,
-            "8\r\nOPEN_BOUNDARY\r?\n100\r?\nAcDbLine",
+            /(\r?\n\s*8\r?\n)SITE_BOUNDARY(\r?\n\s*100\r?\nAcDbLine)/,
+            "$1OPEN_BOUNDARY$2",
         );
         expect(brokenDxf).not.toBe(sampleDxf);
         expect(() => importSiteFromDxf(brokenDxf)).toThrow(/Boundary loop does not close/i);
@@ -191,5 +254,160 @@ describe("S1–S3 — DXF import, 40.000 m edge, and Tower A volume", () => {
         );
         expect(clearance.collides).toBe(false);
         expect(clearance.distance).toBeCloseTo(9.5, 4);
+    });
+
+    test("Review #1: rejects missing $INSUNITS unless unitOverride is explicitly provided; warns on unitless (0)", () => {
+        const rectBoundary = [
+            ...lineEntity("SITE_BOUNDARY", 0, 0, 90000, 0),
+            ...lineEntity("SITE_BOUNDARY", 90000, 0, 90000, 72000),
+            ...lineEntity("SITE_BOUNDARY", 90000, 72000, 0, 72000),
+            ...lineEntity("SITE_BOUNDARY", 0, 72000, 0, 0),
+        ];
+
+        const dxfMissingUnits = buildDxf(rectBoundary, undefined);
+        expect(() => importSiteFromDxf(dxfMissingUnits)).toThrow(/Missing DXF \$INSUNITS/i);
+
+        // Same mm drawing with explicit unitOverride: "mm" converts cleanly to 90 x 72 m
+        const sceneFromMm = importSiteFromDxf(dxfMissingUnits, { unitOverride: "mm" });
+        expect(sceneFromMm.insunitsCode).toBeNull();
+        expect(sceneFromMm.boundary.widthM).toBeCloseTo(90, 4);
+        expect(sceneFromMm.boundary.depthM).toBeCloseTo(72, 4);
+        expect(sceneFromMm.warnings.some((w) => w.includes("unitOverride"))).toBe(true);
+
+        // Explicitly unitless ($INSUNITS = 0) works in metres with an explicit assumption warning
+        const unitlessDxf = buildDxf(
+            [
+                ...lineEntity("SITE_BOUNDARY", 0, 0, 90, 0),
+                ...lineEntity("SITE_BOUNDARY", 90, 0, 90, 72),
+                ...lineEntity("SITE_BOUNDARY", 90, 72, 0, 72),
+                ...lineEntity("SITE_BOUNDARY", 0, 72, 0, 0),
+            ],
+            0,
+        );
+        const unitlessScene = importSiteFromDxf(unitlessDxf);
+        expect(unitlessScene.boundary.widthM).toBeCloseTo(90, 4);
+        expect(unitlessScene.warnings.some((w) => w.includes("unitless"))).toBe(true);
+    });
+
+    test("Review #3: selects NE corner arc geometrically even when SW corner arc appears first", () => {
+        // HAND CHECK:
+        // Boundary 0..90 x 0..72 with SW arc (center (5,5), R=5) listed first,
+        // and NE arc (center (80,62), R=10) listed second.
+        // neCornerArcRadiusM must be 10 (NE), not 5 (SW).
+        const multiArcDxf = buildDxf(
+            [
+                ...arcEntity("SITE_BOUNDARY", 5, 5, 5, 180, 270),
+                ...lineEntity("SITE_BOUNDARY", 5, 0, 90, 0),
+                ...lineEntity("SITE_BOUNDARY", 90, 0, 90, 62),
+                ...arcEntity("SITE_BOUNDARY", 80, 62, 10, 0, 90),
+                ...lineEntity("SITE_BOUNDARY", 80, 72, 0, 72),
+                ...lineEntity("SITE_BOUNDARY", 0, 72, 0, 5),
+            ],
+            6,
+        );
+        const scene = importSiteFromDxf(multiArcDxf);
+        expect(scene.boundary.neCornerArcRadiusM).toBeCloseTo(10, 4);
+
+        // When only an SW arc exists (no NE arc), neCornerArcRadiusM must be null
+        const swOnlyDxf = buildDxf(
+            [
+                ...arcEntity("SITE_BOUNDARY", 5, 5, 5, 180, 270),
+                ...lineEntity("SITE_BOUNDARY", 5, 0, 90, 0),
+                ...lineEntity("SITE_BOUNDARY", 90, 0, 90, 72),
+                ...lineEntity("SITE_BOUNDARY", 90, 72, 0, 72),
+                ...lineEntity("SITE_BOUNDARY", 0, 72, 0, 5),
+            ],
+            6,
+        );
+        const swOnlyScene = importSiteFromDxf(swOnlyDxf);
+        expect(swOnlyScene.boundary.neCornerArcRadiusM).toBeNull();
+    });
+
+    test("Review #4: supports LWPOLYLINE SITE_BOUNDARY (including bulge arc) and rejects unsupported boundary entities clearly", () => {
+        // HAND CHECK:
+        // Closed LWPOLYLINE 90 x 72 m with NE corner R=10 fillet encoded via bulge = tan(22.5 deg) = sqrt(2)-1
+        // from (90, 62) -> (80, 72). Exact net area = 6458.5398 m^2.
+        const bulge90Ccw = Math.SQRT2 - 1;
+        const lwpolyDxf = buildDxf(
+            [
+                "0", "LWPOLYLINE", "8", "SITE_BOUNDARY", "90", "5", "70", "1",
+                "10", "0",  "20", "0",
+                "10", "90", "20", "0",
+                "10", "90", "20", "62", "42", String(bulge90Ccw),
+                "10", "80", "20", "72",
+                "10", "0",  "20", "72",
+            ],
+            6,
+        );
+        const scene = importSiteFromDxf(lwpolyDxf);
+        expect(scene.boundary.widthM).toBeCloseTo(90, 4);
+        expect(scene.boundary.depthM).toBeCloseTo(72, 4);
+        expect(scene.boundary.neCornerArcRadiusM).toBeCloseTo(10, 4);
+        expect(scene.boundary.areaM2).toBeCloseTo(6458.54, 0);
+
+        const unsupportedBoundaryDxf = buildDxf(
+            [
+                "0", "CIRCLE", "8", "SITE_BOUNDARY", "10", "45", "20", "36", "40", "20",
+            ],
+            6,
+        );
+        expect(() => importSiteFromDxf(unsupportedBoundaryDxf)).toThrow(
+            /Unsupported entity type "CIRCLE" on layer SITE_BOUNDARY/i,
+        );
+    });
+
+    test("Review #5: retains multiple POWER_LINE hazards instead of silently discarding extra lines", () => {
+        const multiPowerDxf = buildDxf(
+            [
+                ...lineEntity("SITE_BOUNDARY", 0, 0, 90, 0),
+                ...lineEntity("SITE_BOUNDARY", 90, 0, 90, 72),
+                ...lineEntity("SITE_BOUNDARY", 90, 72, 0, 72),
+                ...lineEntity("SITE_BOUNDARY", 0, 72, 0, 0),
+                ...lineEntity("POWER_LINE", -9, -20, -9, 100),
+                ...lineEntity("POWER_LINE", 105, -20, 105, 100),
+                "0", "TEXT", "8", "ANNOTATION", "10", "-10", "20", "95", "1", "22 kV OVERHEAD LINE",
+                "0", "TEXT", "8", "ANNOTATION", "10", "106", "20", "95", "1", "66 kV OVERHEAD LINE",
+            ],
+            6,
+        );
+        const scene = importSiteFromDxf(multiPowerDxf);
+        expect(scene.powerLines).toHaveLength(2);
+        expect(scene.powerLines[0]?.xM).toBe(-9);
+        expect(scene.powerLines[0]?.voltageKv).toBe(22);
+        expect(scene.powerLines[1]?.xM).toBe(105);
+        expect(scene.powerLines[1]?.voltageKv).toBe(66);
+    });
+
+    test("Review (Abhishek): preserves buildings with duplicate normalized IDs with an explicit warning", () => {
+        const dupBuildingDxf = buildDxf(
+            [
+                ...lineEntity("SITE_BOUNDARY", 0, 0, 90, 0),
+                ...lineEntity("SITE_BOUNDARY", 90, 0, 90, 72),
+                ...lineEntity("SITE_BOUNDARY", 90, 72, 0, 72),
+                ...lineEntity("SITE_BOUNDARY", 0, 72, 0, 0),
+                "0", "LWPOLYLINE", "8", "BUILDING_PROPOSED", "90", "4", "70", "1",
+                "10", "10", "20", "10", "10", "20", "20", "10", "10", "20", "20", "20", "10", "10", "20", "20",
+                "0", "TEXT", "8", "ANNOTATION", "10", "15", "20", "15", "1", "STORAGE BLOCK",
+                "0", "LWPOLYLINE", "8", "BUILDING_PROPOSED", "90", "4", "70", "1",
+                "10", "30", "20", "10", "10", "40", "20", "10", "10", "40", "20", "20", "10", "30", "20", "20",
+                "0", "TEXT", "8", "ANNOTATION", "10", "35", "20", "15", "1", "STORAGE BLOCK",
+            ],
+            6,
+        );
+        const scene = importSiteFromDxf(dupBuildingDxf);
+        expect(Object.keys(scene.buildings)).toEqual(["storage_block", "storage_block_2"]);
+        expect(scene.warnings.some((w) => w.includes('Duplicate building id "storage_block"'))).toBe(true);
+    });
+
+    test("Review (Abhishek): rejects plan dimensions in labels as building height and parses real heights", () => {
+        expect(extractHeightFromLabelM("TOWER A  G+24  75.0 m")).toBe(75);
+        expect(extractHeightFromLabelM("NEIGHBOUR - SCHOOL  12.0 m  (NO OVERSAIL)")).toBe(12);
+        expect(extractHeightFromLabelM("BLOCK C (H = 24 m)")).toBe(24);
+        expect(extractHeightFromLabelM("BLOCK D  height: 18.5 m")).toBe(18.5);
+
+        expect(extractHeightFromLabelM("SHED 22 m x 10 m")).toBeNull();
+        expect(extractHeightFromLabelM("WAREHOUSE 22m x 15m")).toBeNull();
+        expect(extractHeightFromLabelM("BAY 15 m WIDE")).toBeNull();
+        expect(extractHeightFromLabelM("TANK 12 m SPAN")).toBeNull();
     });
 });

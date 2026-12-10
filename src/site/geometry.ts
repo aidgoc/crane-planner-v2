@@ -107,6 +107,131 @@ export function polygonCentroid2D(polygon: readonly Point2DM[]): Point2DM {
     return { x: sx / polygon.length, y: sy / polygon.length };
 }
 
+/** 0.1 mm endpoint matching tolerance when chaining DXF boundary entities into a closed loop. */
+export const DEFAULT_BOUNDARY_GAP_TOLERANCE_M = 1e-4;
+
+const BULGE_ZERO_EPSILON = 1e-9;
+
+export function pointToSegmentDistance2DM(pt: Point2DM, a: Point2DM, b: Point2DM): number {
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const lenSq = dx * dx + dy * dy;
+    if (lenSq <= BULGE_ZERO_EPSILON) {
+        return distance2DM(pt, a);
+    }
+    const t = Math.max(0, Math.min(1, ((pt.x - a.x) * dx + (pt.y - a.y) * dy) / lenSq));
+    return Math.hypot(pt.x - (a.x + t * dx), pt.y - (a.y + t * dy));
+}
+
+/**
+ * Shortest distance (metres) from `pt` to any edge of an implicitly closed polygon.
+ */
+export function minPointToPolygonPerimeterDistanceM(pt: Point2DM, polygon: readonly Point2DM[]): number {
+    if (polygon.length === 0) return Number.POSITIVE_INFINITY;
+    let minDist = Number.POSITIVE_INFINITY;
+    for (let i = 0; i < polygon.length; i++) {
+        const a = polygon[i];
+        const b = polygon[(i + 1) % polygon.length];
+        if (!a || !b) continue;
+        const d = pointToSegmentDistance2DM(pt, a, b);
+        if (d < minDist) minDist = d;
+    }
+    return minDist;
+}
+
+/**
+ * Decomposes an LWPOLYLINE (vertices in metres + optional DXF bulge factors) into
+ * straight line segments and CCW circular arc elements for boundary chaining.
+ */
+export function decomposeLwpolylineToBoundarySegments(
+    verticesM: readonly Point2DM[],
+    bulges: readonly number[],
+    isClosed: boolean,
+): { lines: BoundaryLine2DM[]; arcs: BoundaryArc2DM[] } {
+    if (verticesM.length < 2) {
+        throw new Error("LWPOLYLINE boundary must contain at least 2 vertices.");
+    }
+
+    const lines: BoundaryLine2DM[] = [];
+    const arcs: BoundaryArc2DM[] = [];
+    const segmentCount = isClosed ? verticesM.length : verticesM.length - 1;
+
+    for (let i = 0; i < segmentCount; i++) {
+        const p1 = verticesM[i];
+        const p2 = verticesM[(i + 1) % verticesM.length];
+        if (!p1 || !p2) continue;
+
+        const chordLen = distance2DM(p1, p2);
+        if (chordLen <= BULGE_ZERO_EPSILON) continue;
+
+        const bulge = bulges[i] ?? 0;
+        if (Math.abs(bulge) <= BULGE_ZERO_EPSILON) {
+            lines.push({ type: "line", start: p1, end: p2 });
+            continue;
+        }
+
+        const absBulge = Math.abs(bulge);
+        const radiusM = (chordLen * (1 + absBulge * absBulge)) / (4 * absBulge);
+        const signedOffset = (chordLen * (1 - absBulge * absBulge)) / (4 * bulge);
+        const midX = (p1.x + p2.x) / 2;
+        const midY = (p1.y + p2.y) / 2;
+        const leftUnitX = -(p2.y - p1.y) / chordLen;
+        const leftUnitY = (p2.x - p1.x) / chordLen;
+        const center: Point2DM = {
+            x: midX + signedOffset * leftUnitX,
+            y: midY + signedOffset * leftUnitY,
+        };
+
+        const a1 = Math.atan2(p1.y - center.y, p1.x - center.x);
+        const a2 = Math.atan2(p2.y - center.y, p2.x - center.x);
+        // BoundaryArc2DM sweeps CCW from startAngleRad to endAngleRad (matching DXF ARC).
+        arcs.push({
+            type: "arc",
+            center,
+            radiusM,
+            startAngleRad: bulge > 0 ? a1 : a2,
+            endAngleRad: bulge > 0 ? a2 : a1,
+        });
+    }
+
+    return { lines, arcs };
+}
+
+function selectNorthEastCornerArcRadiusM(
+    arcs: readonly BoundaryArc2DM[],
+    closedPolygonM: readonly Point2DM[],
+): number | null {
+    if (arcs.length === 0 || closedPolygonM.length === 0) return null;
+
+    let minX = Number.POSITIVE_INFINITY;
+    let maxX = Number.NEGATIVE_INFINITY;
+    let minY = Number.POSITIVE_INFINITY;
+    let maxY = Number.NEGATIVE_INFINITY;
+    for (const pt of closedPolygonM) {
+        if (pt.x < minX) minX = pt.x;
+        if (pt.x > maxX) maxX = pt.x;
+        if (pt.y < minY) minY = pt.y;
+        if (pt.y > maxY) maxY = pt.y;
+    }
+
+    const midX = (minX + maxX) / 2;
+    const midY = (minY + maxY) / 2;
+    const neCorner: Point2DM = { x: maxX, y: maxY };
+
+    let bestArc: BoundaryArc2DM | undefined;
+    let bestDist = Number.POSITIVE_INFINITY;
+    for (const arc of arcs) {
+        if (arc.center.x < midX || arc.center.y < midY) continue;
+        const distToNe = distance2DM(arc.center, neCorner);
+        if (distToNe < bestDist) {
+            bestDist = distToNe;
+            bestArc = arc;
+        }
+    }
+
+    return bestArc ? bestArc.radiusM : null;
+}
+
 interface ChainCandidate {
     readonly element: BoundaryElement2DM;
     readonly forwardPts: readonly Point2DM[];
@@ -120,7 +245,7 @@ interface ChainCandidate {
 export function chainBoundaryLoop(
     lines: readonly BoundaryLine2DM[],
     arcs: readonly BoundaryArc2DM[],
-    toleranceM = 1e-4,
+    toleranceM = DEFAULT_BOUNDARY_GAP_TOLERANCE_M,
 ): { elements: BoundaryElement2DM[]; closedPolygonM: Point2DM[]; neCornerArcRadiusM: number | null } {
     const candidates: ChainCandidate[] = [
         ...lines.map((line) => ({
@@ -205,10 +330,9 @@ export function chainBoundaryLoop(
         polygon.pop();
     }
 
-    const firstArc = arcs[0];
     return {
         elements: orderedElements,
         closedPolygonM: polygon,
-        neCornerArcRadiusM: firstArc ? firstArc.radiusM : null,
+        neCornerArcRadiusM: selectNorthEastCornerArcRadiusM(arcs, polygon),
     };
 }

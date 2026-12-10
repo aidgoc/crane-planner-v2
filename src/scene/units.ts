@@ -6,6 +6,8 @@ export const PLANNING_DISCLAIMER = "Planning aid, not a certified lift plan." as
 
 export const WORLD_LENGTH_UNIT = "m" as const;
 
+export type DxfLengthUnit = "unitless" | "in" | "ft" | "mm" | "cm" | "m";
+
 export interface Point2DM {
     readonly x: number;
     readonly y: number;
@@ -13,10 +15,23 @@ export interface Point2DM {
 
 export interface DxfUnitInfo {
     readonly code: number;
-    readonly name: "unitless" | "in" | "ft" | "mm" | "cm" | "m";
+    readonly name: DxfLengthUnit;
     readonly toMetres: number;
 }
 
+export const DXF_UNIT_CODES: Readonly<Record<Exclude<DxfLengthUnit, "unitless">, number>> = {
+    in: 1,
+    ft: 2,
+    mm: 4,
+    cm: 5,
+    m: 6,
+};
+
+/**
+ * Supported DXF $INSUNITS codes.
+ * When a DXF explicitly declares code 0 (unitless), coordinates are assumed to be in metres (scale 1.0)
+ * and recorded as a warning; missing $INSUNITS headers are rejected unless a unitOverride is provided.
+ */
 const DXF_UNITS_TABLE: Readonly<Record<number, DxfUnitInfo>> = {
     0: { code: 0, name: "unitless", toMetres: 1.0 },
     1: { code: 1, name: "in", toMetres: 0.0254 },
@@ -27,12 +42,27 @@ const DXF_UNITS_TABLE: Readonly<Record<number, DxfUnitInfo>> = {
 };
 
 export function resolveDxfUnits(insunitsCode: number | undefined): DxfUnitInfo {
-    const code = insunitsCode ?? 0;
-    const info = DXF_UNITS_TABLE[code];
+    if (insunitsCode === undefined) {
+        throw new RangeError(
+            "Missing DXF $INSUNITS header. Supply an explicit unitOverride (e.g. 'm' or 'mm') instead of assuming metres.",
+        );
+    }
+    const info = DXF_UNITS_TABLE[insunitsCode];
     if (!info) {
-        throw new RangeError(`Unsupported DXF $INSUNITS code: ${code}.`);
+        throw new RangeError(`Unsupported DXF $INSUNITS code: ${insunitsCode}.`);
     }
     return info;
+}
+
+export function resolveUnitOverride(unit: Exclude<DxfLengthUnit, "unitless"> | number): DxfUnitInfo {
+    if (typeof unit === "number") {
+        return resolveDxfUnits(unit);
+    }
+    const code = DXF_UNIT_CODES[unit];
+    if (code === undefined) {
+        throw new RangeError(`Unsupported unitOverride: "${String(unit)}".`);
+    }
+    return resolveDxfUnits(code);
 }
 
 export function toMetres(value: number, insunitsCode: number | undefined): number {

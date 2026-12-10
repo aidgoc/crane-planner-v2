@@ -13,6 +13,7 @@ import {
     radToDeg,
     rendererToSitePoint,
     resolveDxfUnits,
+    resolveUnitOverride,
     siteToRendererPoint,
     toMetres,
 } from "../src/scene";
@@ -58,11 +59,14 @@ describe("B2 — Scene, units, and SceneStore", () => {
         // 40,000 mm ($INSUNITS = 4) * 0.001 = 40.000 m
         // 4,000 cm ($INSUNITS = 5) * 0.01 = 40.000 m
         expect(resolveDxfUnits(6).name).toBe("m");
+        expect(resolveDxfUnits(0).name).toBe("unitless");
+        expect(resolveUnitOverride("mm").toMetres).toBe(0.001);
         expect(toMetres(40, 6)).toBe(40);
         expect(toMetres(40000, 4)).toBeCloseTo(40, 6);
         expect(toMetres(4000, 5)).toBeCloseTo(40, 6);
         expect(toMetres(100, 1)).toBeCloseTo(2.54, 6);
 
+        expect(() => resolveDxfUnits(undefined)).toThrow(RangeError);
         expect(() => resolveDxfUnits(99)).toThrow(RangeError);
         expect(() => toMetres(Number.NaN, 6)).toThrow(RangeError);
         expect(() => siteToRendererPoint({ x: 0, y: 0, z: 0 }, 0)).toThrow(RangeError);
@@ -87,12 +91,33 @@ describe("B2 — Scene, units, and SceneStore", () => {
         expect(store.getSelectedId()).toBeNull();
 
         store.setScene(scene);
-        expect(store.getScene()).toBe(scene);
+        expect(store.getScene()).toEqual(scene);
         expect(events.at(-1)?.type).toBe("scene-loaded");
 
         store.selectObject("tower_a");
         expect(store.getSelectedId()).toBe("tower_a");
         expect(events.at(-1)).toEqual({ type: "selection-changed", scene, selectedId: "tower_a" });
+
+        // Caller mutating their own source object must not mutate internal store state
+        const mutableInput = structuredClone(scene) as unknown as {
+            name: string;
+            buildings: { tower_a: { heightM: number | null } };
+        };
+        const storeWithIsolatedCopy = createSceneStore(mutableInput as unknown as typeof scene);
+        mutableInput.name = "Mutated outside";
+        mutableInput.buildings.tower_a.heightM = 999;
+        expect(storeWithIsolatedCopy.getScene()?.name).toBe("Sample Site");
+        expect(storeWithIsolatedCopy.getScene()?.buildings.tower_a?.heightM).toBe(75);
+
+        // External attempts to mutate returned snapshot or listener payload must fail and leave store intact
+        expect(() => {
+            (store.getScene() as unknown as { name: string }).name = "Mutated via getter";
+        }).toThrow(TypeError);
+        expect(() => {
+            (events.at(-1)?.scene as unknown as { buildings: { tower_a: { heightM: number } } }).buildings.tower_a.heightM = 1;
+        }).toThrow(TypeError);
+        expect(store.getScene()?.name).toBe("Sample Site");
+        expect(store.getScene()?.buildings.tower_a?.heightM).toBe(75);
 
         const countBeforeDuplicate = events.length;
         store.selectObject("tower_a");
