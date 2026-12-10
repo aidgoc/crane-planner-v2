@@ -16,15 +16,19 @@ import {
  *
  * All lengths are metres. The school footprint and the power-line position come
  * from data/sample-site/sample-site.json, whose loads and clearances are
- * INDICATIVE synthetic values. The 46 m required clearance is the supplied T6
- * acceptance input, not a standard. Other shapes below are illustrative
- * geometry for unit tests, not engineering values.
+ * INDICATIVE synthetic values. The 46 m value used below is a generic test-only
+ * input (no authoritative engineering or acceptance source is documented in this
+ * repository); it is not a standard or engineering requirement. Other shapes
+ * below are illustrative geometry for unit tests, not engineering values.
  */
 
 const p = (x: number, y: number): Point2 => ({ x, y });
 
 /** A 10 m by 10 m square with one corner at the origin. */
 const square: Polygon2 = [p(0, 0), p(10, 0), p(10, 10), p(0, 10)];
+
+/** Generic test-only clearance input (metres); not an engineering requirement. */
+const TEST_REQUIRED_CLEARANCE_M = 46;
 
 describe("point in polygon", () => {
     test("inside, outside and on an edge", () => {
@@ -176,7 +180,7 @@ describe("T6 acceptance cases", () => {
         expect(relation.oversail).toBeCloseTo(0, 9);
     });
 
-    test("power-line clearance: required 46 m, actual 39 m, violation 7.0 m", () => {
+    test("power-line clearance check: test input 46 m, actual 39 m, violation 7.0 m", () => {
         // The sample power line is the vertical line x = -9.
         // Take a segment of it from y = -20 to y = 72; the mast y = 40 lies
         // inside that span, so the distance is |30 - (-9)| = 39 m.
@@ -185,36 +189,36 @@ describe("T6 acceptance cases", () => {
         const actual = distancePointToSegment(p(30, 40), powerLineStart, powerLineEnd);
         expect(actual).toBeCloseTo(39, 9);
 
-        // Violation = required - actual = 46 - 39 = 7.0 m.
-        const check = checkClearance(actual, 46);
+        // Violation = test input required - actual = 46 - 39 = 7.0 m.
+        const check = checkClearance(actual, TEST_REQUIRED_CLEARANCE_M);
         expect(check.violation).toBeCloseTo(7.0, 9);
         expect(check.passes).toBe(false);
     });
 
     test("clearance exactly at the requirement passes", () => {
-        const check = checkClearance(46, 46);
+        const check = checkClearance(TEST_REQUIRED_CLEARANCE_M, TEST_REQUIRED_CLEARANCE_M);
         expect(check.violation).toBe(0);
         expect(check.passes).toBe(true);
     });
 
     test("clearance above the requirement passes", () => {
-        const check = checkClearance(50, 46);
+        const check = checkClearance(50, TEST_REQUIRED_CLEARANCE_M);
         expect(check.violation).toBe(0);
         expect(check.passes).toBe(true);
     });
 
     test("a shortfall within the 1 nm tolerance passes with zero violation", () => {
-        // Required 46 m, actual 46 m - 0.5 nm. The shortfall is 0.5 nm, below
-        // the 1 nm tolerance, so it is treated as meeting the requirement.
-        const check = checkClearance(46 - 0.5e-9, 46);
+        // Required test input 46 m, actual 46 m - 0.5 nm. The shortfall is 0.5 nm,
+        // below the 1 nm tolerance, so it is treated as meeting the requirement.
+        const check = checkClearance(TEST_REQUIRED_CLEARANCE_M - 0.5e-9, TEST_REQUIRED_CLEARANCE_M);
         expect(check.violation).toBe(0);
         expect(check.passes).toBe(true);
     });
 
     test("a shortfall just beyond the tolerance fails and is reported", () => {
-        // Required 46 m, actual 46 m - 2 nm. The 2 nm shortfall exceeds the
-        // 1 nm tolerance and is reported as the violation.
-        const check = checkClearance(46 - 2e-9, 46);
+        // Required test input 46 m, actual 46 m - 2 nm. The 2 nm shortfall exceeds
+        // the 1 nm tolerance and is reported as the violation.
+        const check = checkClearance(TEST_REQUIRED_CLEARANCE_M - 2e-9, TEST_REQUIRED_CLEARANCE_M);
         expect(check.violation).toBeCloseTo(2e-9, 15);
         expect(check.passes).toBe(false);
     });
@@ -513,12 +517,12 @@ describe("invalid input", () => {
     });
 
     test("non-finite clearance values", () => {
-        expect(() => checkClearance(Number.NaN, 46)).toThrow(RangeError);
+        expect(() => checkClearance(Number.NaN, TEST_REQUIRED_CLEARANCE_M)).toThrow(RangeError);
         expect(() => checkClearance(39, Number.POSITIVE_INFINITY)).toThrow(RangeError);
     });
 
     test("negative clearance values are rejected", () => {
-        expect(() => checkClearance(-1, 46)).toThrow(RangeError);
+        expect(() => checkClearance(-1, TEST_REQUIRED_CLEARANCE_M)).toThrow(RangeError);
         expect(() => checkClearance(39, -1)).toThrow(RangeError);
     });
 });
