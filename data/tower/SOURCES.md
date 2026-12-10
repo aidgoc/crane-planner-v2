@@ -130,19 +130,30 @@ be confirmed against the erection manual before use.
 
 The MCT 88 capacity is read from the **upper 5 t hook load chart on datasheet p. 4**, not calculated by
 the old Cycle 2 inverse-radius formula. The chart has 8 jib rows (20, 25, 30, 35, 40, 45, 50 and 52 m)
-and 86 published points. For an MCT 88 pick:
+and 86 published points.
+
+`capacityAt(crane, radiusM, jibM?)` accepts a validated catalogue entry, a requested hook radius and an
+optional exact jib length. When `jibM` is omitted or `undefined`, the crane's catalogue default jib is
+used and its provenance is retained in the result. The lookup returns a structured
+`CapacityLookupResult`: status `OK` exposes the selected jib, chart radius, published base capacity,
+method, provenance and source metadata; status `INVALID`, `OUT_OF_RANGE` or `UNSUPPORTED` exposes a
+structured issue and message, with `chartRadiusM`, `capacityT` and `method` set to `null`.
+
+For an MCT 88 pick:
 
 1. The installed jib must be exactly one of those eight published configurations. For an unsupported
-   jib, `capacityAt` returns `null`; the pick layer reports `INVALID` with issue
-   `jib-outside-published-range`.
+   jib, `capacityAt` returns an `INVALID` structured result with issue `jib-outside-published-range`
+   and no successful capacity; the pick layer reports `INVALID` with the same issue.
 2. The hook radius must be positive, at least the printed **2.7 m** minimum, and no greater than the
    installed jib. A radius below 2.7 m or above the jib is `OUT_OF_RANGE`.
 3. The base capacity is read from the chart row for that exact jib. From 2.7 m to the first listed
    radius the 5 t plateau applies; the first listed radius is the end of the plateau, not the minimum
    radius. Between published points the capacity at the next larger radius is used; there is no
-   interpolation. Beyond the last published point there is no value and `capacityAt` returns `null`;
-   there is no extrapolation.
-4. The optional wind factor is applied once to the chart capacity. The wind rule is `SIMULATED`
+   interpolation. Beyond the last published point, `capacityAt` returns an `OUT_OF_RANGE` result with
+   issue `radius-beyond-last-chart-point` and no successful capacity; there is no extrapolation.
+4. The published base capacity is returned by `capacityAt`. Wind derating is applied separately in
+   `evaluatePick`, where the optional wind factor is applied once to that base capacity. The wind rule
+   is `SIMULATED`
    (see §5).
 
 Representative chart values and step lookups:
@@ -294,7 +305,8 @@ For an MCT 85 F5 pick:
 3. The base capacity is read from the published chart row for that exact jib. From 2.7 m to the first
    published radius the 5 t plateau applies; between points the next larger radius's capacity is
    used; beyond the last point there is no value.
-4. The optional wind factor is applied once to the chart capacity. The wind rule is `SIMULATED`
+4. The published base capacity is returned by `capacityAt`. Wind derating is applied separately in
+   `evaluatePick`, where the optional wind factor is applied once. The wind rule is `SIMULATED`
    (see §5).
 
 This is a manufacturer-chart lookup with the same conservative step and no-extrapolation rules used
@@ -304,10 +316,14 @@ their p. 1 tip tables or component-weight tables.
 
 ## 5. Wind rule — SIMULATED, not a manufacturer rule
 
-`capacityAt` accepts an optional wind speed. At 20 km/h or above it multiplies the base capacity by
-0.8 exactly once; below 20 km/h, or with `null`/`undefined` wind, it returns the base capacity. A
-negative or non-finite wind is invalid: `capacityAt` returns `null`, and `evaluatePick` reports
-`INVALID` with issue `invalid-wind`. Out-of-range radius still returns `null`.
+`capacityAt` returns the published base capacity and does not accept or apply wind. Wind derating is
+applied separately in `evaluatePick`. A defined per-pick `windKmh` overrides configuration wind,
+including `null` to disable derating; an omitted per-pick value inherits configuration wind, and when
+neither supplies a value no derating applies. At 20 km/h or above the `SIMULATED` factor 0.8 is
+applied exactly once; below 20 km/h the factor is 1.0. A negative or non-finite wind is invalid:
+`evaluatePick` returns a structured `INVALID` result with issue `invalid-wind` and no successful
+capacity or utilisation. An unsuccessful `capacityAt` lookup is propagated as a structured `INVALID`,
+`OUT_OF_RANGE` or `UNSUPPORTED` result with no successful capacity; it is not represented by `null`.
 
 This comes from a product request that described the factor as "per EN 14439 Table 7". The project
 sources do not contain that table, the 0.8 factor or the 20 km/h threshold. The rule is therefore
@@ -395,8 +411,9 @@ A luffing jib changes radius by changing the jib angle, not by moving a trolley 
 The current capacity engine models a trolley-jib crane and cannot represent that geometry. The
 catalogue therefore marks both entries `craneType: "luffing-jib"`, and:
 
-- `capacityAt` returns `null` immediately for a luffing-jib model, even for a jib/radius pair that
-  appears in the published chart;
+- `capacityAt` returns a structured `UNSUPPORTED` result with issue `unsupported-crane-type`
+  immediately for a luffing-jib model, even for a jib/radius pair that appears in the published
+  chart, and exposes no successful capacity;
 - `evaluatePick` returns status `UNSUPPORTED` with issue `unsupported-crane-type`, and no capacity or
   utilisation;
 - the dialog reports "not evaluated" and does not apply the trolley-jib capacity method;

@@ -334,6 +334,51 @@ describe("wind threshold policy", () => {
         expect(result.utilisationPct).toBe(125);
     });
 
+    test("retains conservative FAIL at a floating-point wind-adjusted capacity boundary", () => {
+        // Source: Potain MCT 88 2006 datasheet, PDF p. 4, upper 5 t hook table:
+        // 52 m jib, 50 m radius -> 1.15 t.
+        //
+        // Mathematically, 1.15 t x 0.8 = 0.92 t. JavaScript binary
+        // floating-point arithmetic represents this product as
+        // 0.9199999999999999 t. The requested 0.92 t load therefore exceeds
+        // the unrounded adjusted capacity. The existing comparison
+        // conservatively returns FAIL. This regression records that behaviour
+        // without introducing rounding or a tolerance that could convert an
+        // over-capacity lift into PASS.
+        const catalogue = loadValidatedCatalogue();
+        const crane = findCrane(catalogue, "potain-mct-88");
+
+        const result = expectEvaluated(
+            evaluatePick(
+                crane,
+                { radiusM: 50, loadT: 0.92, windKmh: 20 },
+                { jibM: 52 },
+            ),
+        );
+
+        expect(result.status).toBe("FAIL");
+        expect(result.capacityT).toBe(1.15);
+        expect(result.chartRadiusM).toBe(50);
+        expect(result.method).toBe("EXACT");
+        expect(result.effectiveWindKmh).toBe(20);
+        expect(result.windFactor).toBe(0.8);
+        expect(result.adjustedCapacityT).toBe(0.9199999999999999);
+        expect(result.adjustedCapacityT).toBeLessThan(0.92);
+        expect(result.utilisationPct).toBeGreaterThan(100);
+        expect(result.sourceId).toBe("datasheetLoadCharts");
+        expect(result.source.document).toContain(
+            "02D_FEM1001mt_MCT88_2006_40-21",
+        );
+        expect(result.source.page).toBe(4);
+        expect(result.source.section).toBe("Load curves - 5 t hook table");
+        expect(result.chartRadiusProvenance.sourceId).toBe(
+            "datasheetLoadCharts",
+        );
+        expect(result.capacityProvenance.sourceId).toBe(
+            "datasheetLoadCharts",
+        );
+    });
+
     test("applies derating exactly once", () => {
         const catalogue = loadValidatedCatalogue();
         const crane = findCrane(catalogue, "potain-mct-88");
