@@ -1,0 +1,80 @@
+import { readFileSync } from "node:fs";
+import { beforeEach, describe, expect, test, vi } from "vitest";
+
+const viewportMock = vi.hoisted(() => ({ shouldFail: false }));
+
+vi.mock("../src/viewport/Viewport", () => ({
+    Viewport: class {
+        constructor({ container }: { container: HTMLElement }) {
+            if (viewportMock.shouldFail) {
+                throw new Error("Viewport initialization failed");
+            }
+            container.dataset.viewportInitialized = "true";
+        }
+
+        destroy() {}
+    },
+}));
+
+const initialDocument = new DOMParser().parseFromString(
+    readFileSync("index.html", "utf8"),
+    "text/html",
+);
+
+function loadInitialDocument(): void {
+    document.head.innerHTML = initialDocument.head.innerHTML;
+    const bodyNodes = Array.from(initialDocument.body.childNodes)
+        .filter((node) => node.nodeName !== "SCRIPT")
+        .map((node) => document.importNode(node, true));
+    document.body.replaceChildren(...bodyNodes);
+}
+
+describe("document-to-shell initialization", () => {
+    beforeEach(() => {
+        vi.resetModules();
+        viewportMock.shouldFail = false;
+        Reflect.deleteProperty(window, "__VIEWPORT__");
+        loadInitialDocument();
+    });
+
+    test("starts with an empty app mount and initializes one shell-owned viewport", async () => {
+        expect(initialDocument.title).toBe("DGOC Crane Planner v2");
+        expect(initialDocument.querySelector('meta[name="viewport"]')).not.toBeNull();
+        expect(initialDocument.querySelector('script[type="module"][src="/src/main.ts"]')).not.toBeNull();
+
+        const app = document.getElementById("app");
+        expect(app).not.toBeNull();
+        expect(app?.innerHTML).toBe("");
+
+        const viewportStatus = document.getElementById("viewport-status");
+        expect(viewportStatus).toBeNull();
+
+        await import("../src/main");
+
+        expect(document.querySelectorAll("#viewport-container")).toHaveLength(1);
+        const viewportContainer = document.getElementById("viewport-container");
+        expect(viewportContainer?.closest(".workspace > .viewport")).not.toBeNull();
+        expect(viewportContainer?.dataset.viewportInitialized).toBe("true");
+
+        const workspace = viewportContainer?.closest(".workspace");
+        const centralViewport = viewportContainer?.closest(".workspace > .viewport");
+        expect(workspace?.children.item(1)).toBe(centralViewport);
+
+        expect(document.getElementById("viewport-status")?.textContent).toBe("B1 viewport active");
+        expect(document.getElementById("viewport-controls-status")?.textContent).toBe(
+            "B1 viewport controls active",
+        );
+        expect(document.body.textContent?.split("Planning aid, not a certified lift plan.")).toHaveLength(2);
+    });
+
+    test("does not claim the viewport is active when initialization fails", async () => {
+        viewportMock.shouldFail = true;
+
+        await expect(import("../src/main")).rejects.toThrow("Viewport initialization failed");
+
+        expect(document.getElementById("viewport-status")?.textContent).toBe(
+            "B1 viewport initializing",
+        );
+        expect(document.body.textContent).not.toContain("B1 viewport active");
+    });
+});

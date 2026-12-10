@@ -25,6 +25,10 @@
     box-sizing: border-box;
 }
 
+canvas {
+    display: block;
+}
+
 body {
     min-width: 360px;
     min-height: 100vh;
@@ -573,7 +577,6 @@ a:focus-visible {
 
 .status-left,
 .status-right,
-.status-ready,
 .coordinate-convention,
 .units-label {
     display: flex;

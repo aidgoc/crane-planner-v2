@@ -76,8 +76,8 @@ export function createAppShellMarkup(): string {
                     </div>
                     <div class="viewport-canvas" id="viewport-container"></div>
                     <div class="viewport-footer">
-                        <span class="view-footer-item"><span class="footer-marker"></span> B1 viewport active</span>
-                        <span class="viewport-footer-note">B1 viewport controls active</span>
+                        <span class="view-footer-item"><span class="footer-marker"></span> <span id="viewport-status" aria-live="polite">B1 viewport initializing</span></span>
+                        <span class="viewport-footer-note" id="viewport-controls-status">Initializing viewport controls</span>
                     </div>
                 </section>
 
