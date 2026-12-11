@@ -368,6 +368,12 @@ export function distanceCylinderBox(cylinder: Cylinder, box: Box): DistanceResul
         }
 
         // A repeated support point means no further progress is possible.
+        // This exit is only a safeguard against rounding. If `next` is (almost exactly) a point
+        // of the simplex, then next . closest >= |closest|^2, because `closest` is the point of
+        // the simplex nearest the origin. So lowerBound >= |closest| and the convergence check
+        // above has already returned. `closestLength` here is therefore the exact distance up
+        // to rounding error, not an overestimate. The iteration cap below is different: it
+        // returns the lower bound, which can only under-report the gap (the safe side).
         if (simplex.some((p) => dot(sub(p, next), sub(p, next)) < 1e-24)) {
             return finish(closestLength);
         }
