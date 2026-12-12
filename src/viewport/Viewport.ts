@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { appToThree } from '../utils/coordinates';
+import type { SceneBoundingBoxM } from '../scene/sceneModel';
 
 export interface ViewportOptions {
   container: HTMLElement;
@@ -225,7 +226,36 @@ export class Viewport {
     const edgeMaterial = new THREE.LineBasicMaterial({ color: 0x0066cc, linewidth: 2 });
     const edges = new THREE.LineSegments(edgeGeometry, edgeMaterial);
     edges.position.copy(cube.position);
+    edges.userData = { isReferenceObject: true, name: 'B1 Test Cube Edges' };
     scene.add(edges);
+  }
+
+  public frameBounds(bounds: SceneBoundingBoxM): void {
+    const center = appToThree({
+      x: (bounds.min.x + bounds.max.x) / 2,
+      y: (bounds.min.y + bounds.max.y) / 2,
+      z: (bounds.min.z + bounds.max.z) / 2,
+    });
+    const width = bounds.max.x - bounds.min.x;
+    const depth = bounds.max.y - bounds.min.y;
+    const height = bounds.max.z - bounds.min.z;
+    const radius = Math.sqrt(width * width + depth * depth + height * height) / 2;
+    const verticalFov = THREE.MathUtils.degToRad(this.camera.fov);
+    const horizontalFov = 2 * Math.atan(Math.tan(verticalFov / 2) * this.camera.aspect);
+    const distance = radius / Math.sin(Math.min(verticalFov, horizontalFov) / 2);
+    this.controls.target.copy(new THREE.Vector3(center.x, center.y, center.z));
+    const offset = new THREE.Vector3(0.5, 0.65, 0.5).setLength(distance);
+    this.camera.position.copy(this.controls.target).add(offset);
+    this.camera.lookAt(this.controls.target);
+    this.controls.update();
+  }
+
+  public removeReferenceObject(): void {
+    const references = this.scene.children.filter((child) => child.userData.isReferenceObject === true);
+    references.forEach((object) => {
+      this.scene.remove(object);
+      this.disposeObject(object);
+    });
   }
 
   private setupResizeHandler(): void {
