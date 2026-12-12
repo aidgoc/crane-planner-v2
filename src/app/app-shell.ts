@@ -18,7 +18,7 @@ export function createAppShellMarkup(): string {
                 </a>
                 <div class="header-project">
                     <span class="project-label">CURRENT PROJECT</span>
-                    <span class="project-name">Untitled project</span>
+                    <span class="project-name" id="header-project-name">Untitled project</span>
                 </div>
                 <div class="header-right">
                     <span class="connection-indicator" aria-label="Connection status: not connected"><span></span> Not connected</span>
@@ -30,9 +30,9 @@ export function createAppShellMarkup(): string {
             <nav class="ribbon" aria-label="Workspace navigation">
                 <div class="ribbon-tabs" aria-label="Workspace sections">
                     <span class="ribbon-tab is-active" aria-current="page">Workspace</span>
-                    <span class="ribbon-tab" aria-disabled="true">Site</span>
-                    <span class="ribbon-tab" aria-disabled="true">Crane</span>
-                    <span class="ribbon-tab" aria-disabled="true">Planning</span>
+                    <button class="ribbon-tab" type="button" data-scroll-target="site-section">Site</button>
+                    <button class="ribbon-tab" type="button" data-scroll-target="crane-section">Crane</button>
+                    <button class="ribbon-tab" type="button" data-scroll-target="planning-section">Planning</button>
                 </div>
                 <div class="ribbon-context"><span class="context-dot"></span> General</div>
             </nav>
@@ -48,7 +48,7 @@ export function createAppShellMarkup(): string {
                             <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="4" cy="10" r="1" /><circle cx="10" cy="10" r="1" /><circle cx="16" cy="10" r="1" /></svg>
                         </button>
                     </div>
-                    <div class="explorer-tree">
+                    <div class="explorer-tree" id="project-panel-content">
                         <div class="tree-project">
                             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 8 4 4 4-4" /></svg>
                             <span class="tree-folder" aria-hidden="true">
@@ -61,7 +61,7 @@ export function createAppShellMarkup(): string {
                             <span>Project items will appear here<br />when a project is connected.</span>
                         </div>
                     </div>
-                    <div class="explorer-footer"><span class="small-status-dot"></span> No project data loaded</div>
+                    <div class="explorer-footer"><span class="small-status-dot"></span> <span id="project-footer-text">No project data loaded</span></div>
                 </aside>
 
                 <section class="viewport" aria-labelledby="viewport-heading">
@@ -91,7 +91,7 @@ export function createAppShellMarkup(): string {
                             <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="4" cy="10" r="1" /><circle cx="10" cy="10" r="1" /><circle cx="16" cy="10" r="1" /></svg>
                         </button>
                     </div>
-                    <div class="properties-empty">
+                    <div class="properties-empty" id="properties-panel-content">
                         <span class="properties-empty-icon" aria-hidden="true">
                             <svg viewBox="0 0 24 24"><path d="M5 4.5h14v15H5zM8 8h8m-8 4h8m-8 4h5" /></svg>
                         </span>

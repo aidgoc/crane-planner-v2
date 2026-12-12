@@ -204,6 +204,8 @@ a:focus-visible {
 
 .ribbon-tab {
     position: relative;
+    display: flex;
+    align-items: center;
     padding: 0 2px;
     border: 0;
     color: #8994a2;
@@ -761,5 +763,190 @@ a:focus-visible {
     .viewport {
         padding-top: 9px;
         padding-bottom: 7px;
+    }
+}
+
+[hidden] {
+    display: none !important;
+}
+
+.panel {
+    min-height: 0;
+    overflow-y: auto;
+}
+
+.panel-heading,
+.explorer-footer {
+    flex-shrink: 0;
+}
+
+button.ribbon-tab {
+    border-width: 0 0 2px;
+    border-color: transparent;
+    background: none;
+    font-family: inherit;
+    cursor: pointer;
+}
+
+.planner-content,
+.explorer-tree {
+    flex: 1 0 auto;
+    padding: 0;
+}
+
+.planner-section {
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--line);
+    color: var(--ink-700);
+    font-size: 12px;
+    line-height: 1.45;
+}
+
+.planner-section:focus {
+    outline: none;
+}
+
+.planner-section h3,
+.planner-section h4 {
+    margin: 0 0 8px;
+    color: var(--ink-900);
+    font-size: 13px;
+}
+
+.planner-section h4 {
+    margin: 12px 0 4px;
+    font-size: 12px;
+}
+
+.planner-section p {
+    margin: 6px 0;
+}
+
+.planner-section ul {
+    margin: 0;
+    padding-left: 16px;
+}
+
+.planner-section fieldset {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.planner-section fieldset:disabled {
+    opacity: 0.55;
+}
+
+.field {
+    display: grid;
+    align-content: end;
+    gap: 4px;
+    margin: 8px 0;
+}
+
+.field-pair {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0 10px;
+}
+
+.field input,
+.field select,
+.primary-button {
+    width: 100%;
+    min-width: 0;
+    min-height: 34px;
+    padding: 5px 8px;
+    border: 1px solid #cbd3de;
+    border-radius: 4px;
+    color: var(--ink-900);
+    background: var(--surface);
+    font: inherit;
+}
+
+.primary-button {
+    border-color: var(--navy-900);
+    color: #fff;
+    background: var(--navy-900);
+    cursor: pointer;
+}
+
+.planner-section .field-note {
+    color: #7a5716;
+}
+
+.planner-error {
+    padding: 8px;
+    color: #9c2637;
+    background: #fff0f1;
+}
+
+.check-row {
+    padding: 8px 0;
+    border-top: 1px solid var(--line);
+}
+
+.check-heading {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+}
+
+.check-title {
+    color: var(--ink-900);
+    font-weight: 600;
+}
+
+.check-status {
+    flex: 0 0 auto;
+    padding: 1px 6px;
+    border-radius: 3px;
+    color: #6b4a08;
+    background: #fbefd5;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.check-row[data-status="PASS"] .check-status {
+    color: #14603a;
+    background: #dff3e7;
+}
+
+.check-row[data-status="FAIL"] .check-status {
+    color: #8f1f30;
+    background: #fde2e5;
+}
+
+.planner-section .results-disclaimer {
+    margin-top: 12px;
+    color: var(--ink-900);
+    font-weight: 700;
+}
+
+@media (max-width: 760px) {
+    .workspace {
+        display: flex;
+        flex-direction: column;
+        overflow-y: auto;
+    }
+
+    .viewport {
+        flex: 0 0 50vh;
+        order: -1;
+    }
+
+    .project-explorer,
+    .properties-panel {
+        display: flex;
+        flex: 0 0 auto;
+        overflow: visible;
+    }
+
+    .field input,
+    .field select,
+    .primary-button {
+        min-height: 44px;
+        font-size: 16px;
     }
 }
