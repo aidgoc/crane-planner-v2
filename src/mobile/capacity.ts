@@ -28,6 +28,7 @@ interface MobileCraneLoadChart {
 const CHART: MobileCraneLoadChart = loadChart;
 
 export const GMK5250L_1_CHART_CONFIGURATION = CHART.configuration;
+export const MOBILE_CRANE_RADIUS_MATCH_TOLERANCE_M = 1e-9;
 
 export type CapacityUnavailableReason =
     | "unsupported-configuration"
@@ -154,7 +155,11 @@ export function lookupMobileCraneCapacity(
         throw new Error(`Load-chart data is missing the boom at index ${boomIndex}.`);
     }
 
-    const radiusIndex = CHART.radiiM.indexOf(input.radiusM);
+    const radiusIndex = CHART.radiiM.findIndex(
+        (listedRadiusM) =>
+            Math.abs(input.radiusM - listedRadiusM) <=
+            MOBILE_CRANE_RADIUS_MATCH_TOLERANCE_M,
+    );
     if (radiusIndex < 0) {
         return notAvailable(
             requestedConfiguration,
