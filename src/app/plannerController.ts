@@ -8,7 +8,7 @@ import {
     type TowerPlanResult,
 } from "../planning/towerPlan";
 import { computeSceneBoundsM, type SceneBoundingBoxM, type SiteScene } from "../scene/sceneModel";
-import { createSceneStore } from "../scene/sceneStore";
+import { createSceneStore, type SceneStore } from "../scene/sceneStore";
 import type { DxfLengthUnit } from "../scene/units";
 import { importSiteFromDxf } from "../site/dxfImporter";
 import { loadTowerCatalogue } from "../tower/catalogue";
@@ -29,6 +29,7 @@ export interface PlannerControllerOptions {
     readonly root: HTMLElement;
     readonly viewport: PlannerViewport;
     readonly sampleDxf: string;
+    readonly store?: SceneStore;
 }
 
 type UnitOverride = Exclude<DxfLengthUnit, "unitless">;
@@ -128,7 +129,12 @@ function describePick(pick: PickEvaluationResult, crane: CraneCatalogueEntry): s
     ];
 }
 
-export function createPlannerController({ root, viewport, sampleDxf }: PlannerControllerOptions): void {
+export function createPlannerController({
+    root,
+    viewport,
+    sampleDxf,
+    store = createSceneStore(),
+}: PlannerControllerOptions): void {
     const projectPanel = requireElement<HTMLElement>(root, "#project-panel-content");
     const propertiesPanel = requireElement<HTMLElement>(root, "#properties-panel-content");
     projectPanel.innerHTML = createProjectPanelMarkup();
@@ -158,7 +164,6 @@ export function createPlannerController({ root, viewport, sampleDxf }: PlannerCo
         clearanceM: requireElement<HTMLInputElement>(root, "#clearance-m"),
     };
 
-    const store = createSceneStore();
     const catalogue = loadTowerCatalogue();
     const cranes = catalogue.ok ? catalogue.catalogue.cranes : [];
     let siteObject: THREE.Object3D | null = null;
@@ -316,11 +321,14 @@ export function createPlannerController({ root, viewport, sampleDxf }: PlannerCo
     requireElement<HTMLButtonElement>(root, "#load-sample").addEventListener("click", () => {
         loadSequence += 1;
         lastFile = null;
+        unitSelect.value = "";
         tryLoadSite(() => loadSite(sampleDxf, sampleSite.name, true));
     });
     fileInput.addEventListener("change", () => {
         lastFile = fileInput.files?.[0] ?? null;
         fileInput.value = "";
+        // A unit choice belongs to one file. Carrying it over would silently rescale the next site.
+        unitSelect.value = "";
         if (lastFile) void loadSelectedFile(lastFile);
     });
     unitSelect.addEventListener("change", () => {

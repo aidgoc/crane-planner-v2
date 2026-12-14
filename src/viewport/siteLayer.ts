@@ -103,6 +103,13 @@ export function buildSiteGroup(scene: SiteScene): THREE.Group {
             const next = poleCoords[index + 1];
             if (next) positions.push(point.x, point.y, point.z, next.x, next.y, next.z);
         });
+        if (positions.length === 0) {
+            // Too few poles to join: draw the line across the plot, because the clearance check still uses it.
+            const ys = scene.boundary.closedPolygonM.map((point) => point.y);
+            const from = appToThree({ x: line.xM, y: Math.min(...ys), z: GROUND_OFFSET_M * 7 });
+            const to = appToThree({ x: line.xM, y: Math.max(...ys), z: GROUND_OFFSET_M * 7 });
+            positions.push(from.x, from.y, from.z, to.x, to.y, to.z);
+        }
         const polePositions: number[] = [];
         poleCoords.forEach((point) => {
             polePositions.push(point.x - DRAWING_THICKNESS_M / 2, point.y, point.z, point.x + DRAWING_THICKNESS_M / 2, point.y, point.z);

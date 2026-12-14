@@ -239,7 +239,7 @@ export class Viewport {
     const width = bounds.max.x - bounds.min.x;
     const depth = bounds.max.y - bounds.min.y;
     const height = bounds.max.z - bounds.min.z;
-    const radius = Math.sqrt(width * width + depth * depth + height * height) / 2;
+    const radius = Math.max(Math.sqrt(width * width + depth * depth + height * height) / 2, 1);
     const verticalFov = THREE.MathUtils.degToRad(this.camera.fov);
     const horizontalFov = 2 * Math.atan(Math.tan(verticalFov / 2) * this.camera.aspect);
     const distance = radius / Math.sin(Math.min(verticalFov, horizontalFov) / 2);

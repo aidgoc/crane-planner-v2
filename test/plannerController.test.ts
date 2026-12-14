@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { createAppShellMarkup } from "../src/app/app-shell";
 import { createPlannerController } from "../src/app/plannerController";
+import { createSceneStore, type SceneStore } from "../src/scene/sceneStore";
 
 const sampleDxf = readFileSync(resolve(process.cwd(), "data/sample-site/sample-site.dxf"), "utf8");
 
@@ -15,11 +16,11 @@ class FakeViewport {
     removeReferenceObject(): void {}
 }
 
-function setup(): FakeViewport {
+function setup(store?: SceneStore): FakeViewport {
     document.body.innerHTML = createAppShellMarkup();
     const root = document.querySelector<HTMLElement>("#app") ?? document.body;
     const viewport = new FakeViewport();
-    createPlannerController({ root, viewport, sampleDxf });
+    createPlannerController({ root, viewport, sampleDxf, ...(store ? { store } : {}) });
     return viewport;
 }
 
@@ -204,6 +205,35 @@ describe("planner controller", () => {
         await settle();
         expect(field("#site-error").hidden).toBe(true);
         expect(document.querySelector("#site-details")?.textContent).toContain("90 × 72 m");
+    });
+
+    it("does not carry a unit choice over to the next file", async () => {
+        setup();
+        openFile("no-units.dxf", sampleDxf.replace("$INSUNITS", "$UNKNOWN"));
+        await settle();
+        field("#dxf-units").value = "mm";
+        field("#dxf-units").dispatchEvent(new Event("change"));
+        await settle();
+        expect(document.querySelector("#site-details")?.textContent).toContain("0.09 × 0.07 m");
+        openFile("metres.dxf", sampleDxf);
+        await settle();
+        expect(field("#dxf-units").value).toBe("");
+        expect(document.querySelector("#site-details")?.textContent).toContain("90 × 72 m");
+    });
+
+    it("clears the unit choice when the sample site loads", () => {
+        setup();
+        field("#dxf-units").value = "mm";
+        field("#load-sample").click();
+        expect(field("#dxf-units").value).toBe("");
+        expect(document.querySelector("#site-details")?.textContent).toContain("90 × 72 m");
+    });
+
+    it("loads the site into a store passed in by the caller", () => {
+        const store = createSceneStore();
+        setup(store);
+        field("#load-sample").click();
+        expect(store.getScene()?.name).toBe("DGOC sample site (synthetic)");
     });
 
     it("ignores a slow file read that finishes after a newer load", async () => {

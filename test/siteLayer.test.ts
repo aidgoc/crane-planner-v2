@@ -49,6 +49,17 @@ describe('site and schematic crane viewport layers', () => {
         expect(outline?.userData.heightUnknown).toBe(true);
     });
 
+    test.each([0, 1])('draws the power line across the plot when the drawing has %i poles', (poleCount) => {
+        const scene = importSiteFromDxf(sampleDxf);
+        const powerLines = scene.powerLines.map((line) => ({ ...line, poleCentersM: line.poleCentersM.slice(0, poleCount) }));
+        const group = buildSiteGroup({ ...scene, powerLines });
+        const wire = boundsOf(group.children.find((child) => child.userData.kind === 'power-line')!);
+        expect(wire.min.x).toBeCloseTo(-9, 3);
+        expect(wire.max.x).toBeCloseTo(-9, 3);
+        expect(wire.min.z).toBeCloseTo(-72, 3);
+        expect(wire.max.z).toBeCloseTo(0, 3);
+    });
+
     test('slew circle has jib radius at crane position', () => {
         const crane = buildCraneGroup({ positionM: { x: 12, y: 8 }, jibM: 50, counterJibRadiusM: null, heightM: null });
         const slew = crane.children.find((child) => child.userData.kind === 'slew-circle');
