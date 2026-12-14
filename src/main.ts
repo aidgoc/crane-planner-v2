@@ -1,7 +1,6 @@
 import { Viewport } from "./viewport/Viewport";
 import { createAppShellMarkup } from "./app/app-shell";
 import { createPlannerController } from "./app/plannerController";
-import sampleDxf from "../data/sample-site/sample-site.dxf?raw";
 import "./app/styles.css";
 
 const root = document.getElementById("app");
@@ -119,7 +118,7 @@ try {
 
 if (viewport && !viewportState.error) {
     try {
-        createPlannerController({ root, viewport, sampleDxf });
+        createPlannerController({ root, viewport });
     } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         const status = document.createElement("p");

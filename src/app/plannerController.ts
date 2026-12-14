@@ -1,5 +1,4 @@
 import type * as THREE from "three";
-import sampleSite from "../../data/sample-site/sample-site.json";
 import {
     evaluateTowerPlan,
     SLEW_RADIUS_NOTE,
@@ -17,6 +16,7 @@ import type { CraneCatalogueEntry } from "../tower/types";
 import { buildCraneGroup, buildSiteGroup } from "../viewport/siteLayer";
 import { PLANNING_DISCLAIMER } from "./app-shell";
 import { createProjectPanelMarkup, createPropertiesPanelMarkup } from "./planner-panels";
+import { HIGH_RISE_SAMPLE, LOW_RISE_SAMPLE, type SampleSite } from "./sampleSites";
 
 export interface PlannerViewport {
     addObject(object: THREE.Object3D): void;
@@ -28,7 +28,6 @@ export interface PlannerViewport {
 export interface PlannerControllerOptions {
     readonly root: HTMLElement;
     readonly viewport: PlannerViewport;
-    readonly sampleDxf: string;
     readonly store?: SceneStore;
 }
 
@@ -41,9 +40,6 @@ interface LiftInputs {
     readonly windKmh: number | null;
     readonly powerLineClearanceM: number | null;
 }
-
-/** Example lift for the synthetic sample site. Not a recommendation. */
-const SAMPLE_LIFT = { mastX: 45, mastY: 51, loadT: 2, radiusM: 20 } as const;
 
 function requireElement<T extends Element>(root: ParentNode, selector: string): T {
     const element = root.querySelector<T>(selector);
@@ -132,7 +128,6 @@ function describePick(pick: PickEvaluationResult, crane: CraneCatalogueEntry): s
 export function createPlannerController({
     root,
     viewport,
-    sampleDxf,
     store = createSceneStore(),
 }: PlannerControllerOptions): void {
     const projectPanel = requireElement<HTMLElement>(root, "#project-panel-content");
@@ -251,7 +246,7 @@ export function createPlannerController({
         jibSelect.value = String(crane.defaultJibM.value);
     };
 
-    const loadSite = (dxfText: string, name: string, isSample: boolean, unitOverride?: UnitOverride): void => {
+    const loadSite = (dxfText: string, name: string, lift: SampleSite["lift"] | null, unitOverride?: UnitOverride): void => {
         // Parse and build first, so a bad file leaves the current site untouched.
         const scene = importSiteFromDxf(dxfText, unitOverride ? { name, unitOverride } : { name });
         const nextSite = buildSiteGroup(scene);
@@ -265,15 +260,15 @@ export function createPlannerController({
         store.setScene(scene);
 
         for (const input of Object.values(inputs)) input.value = "";
-        if (isSample) {
-            inputs.mastX.value = String(SAMPLE_LIFT.mastX);
-            inputs.mastY.value = String(SAMPLE_LIFT.mastY);
-            inputs.loadT.value = String(SAMPLE_LIFT.loadT);
-            inputs.radiusM.value = String(SAMPLE_LIFT.radiusM);
-            inputs.clearanceM.value = String(sampleSite.power_line.clearance_m);
+        if (lift) {
+            inputs.mastX.value = String(lift.mastX);
+            inputs.mastY.value = String(lift.mastY);
+            inputs.loadT.value = String(lift.loadT);
+            inputs.radiusM.value = String(lift.radiusM);
+            inputs.clearanceM.value = String(lift.clearanceM);
         }
         clearanceField.hidden = !scene.powerLines.some((line) => line.clearanceM === null);
-        sampleNote.hidden = !isSample;
+        sampleNote.hidden = lift === null;
         fields.disabled = !catalogue.ok;
         projectName.textContent = scene.name;
         projectFooter.textContent = `${scene.name} loaded`;
@@ -305,7 +300,7 @@ export function createPlannerController({
             return;
         }
         if (sequence !== loadSequence) return;
-        tryLoadSite(() => loadSite(text, file.name.replace(/\.dxf$/i, ""), false, unit || undefined));
+        tryLoadSite(() => loadSite(text, file.name.replace(/\.dxf$/i, ""), null, unit || undefined));
     };
 
     if (catalogue.ok) {
@@ -318,12 +313,14 @@ export function createPlannerController({
         catalogueError.hidden = false;
     }
 
-    requireElement<HTMLButtonElement>(root, "#load-sample").addEventListener("click", () => {
+    const loadSample = (sample: SampleSite): void => {
         loadSequence += 1;
         lastFile = null;
         unitSelect.value = "";
-        tryLoadSite(() => loadSite(sampleDxf, sampleSite.name, true));
-    });
+        tryLoadSite(() => loadSite(sample.dxf, sample.name, sample.lift));
+    };
+    requireElement<HTMLButtonElement>(root, "#load-low-rise").addEventListener("click", () => loadSample(LOW_RISE_SAMPLE));
+    requireElement<HTMLButtonElement>(root, "#load-sample").addEventListener("click", () => loadSample(HIGH_RISE_SAMPLE));
     fileInput.addEventListener("change", () => {
         lastFile = fileInput.files?.[0] ?? null;
         fileInput.value = "";

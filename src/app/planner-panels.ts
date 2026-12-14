@@ -2,7 +2,8 @@ export function createProjectPanelMarkup(): string {
     return `
         <section class="planner-section" id="site-section" tabindex="-1" aria-labelledby="site-section-heading">
             <h3 id="site-section-heading">Site</h3>
-            <button class="primary-button" type="button" id="load-sample">Load sample site</button>
+            <button class="primary-button" type="button" id="load-low-rise">Load low-rise sample</button>
+            <button class="primary-button" type="button" id="load-sample">Load high-rise sample</button>
             <label class="field">Or open a DXF file
                 <input id="dxf-file" type="file" accept=".dxf">
             </label>
