@@ -1,5 +1,7 @@
 import { Viewport } from "./viewport/Viewport";
 import { createAppShellMarkup } from "./app/app-shell";
+import { createPlannerController } from "./app/plannerController";
+import sampleDxf from "../data/sample-site/sample-site.dxf?raw";
 import "./app/styles.css";
 
 const root = document.getElementById("app");
@@ -113,6 +115,18 @@ try {
     viewportStatus.textContent = `B1 viewport failed to initialize: ${message || "Unknown error"}`;
     viewportControlsStatus.textContent = "Viewport unavailable";
     console.error("Viewport initialization failed:", error);
+}
+
+if (viewport && !viewportState.error) {
+    try {
+        createPlannerController({ root, viewport, sampleDxf });
+    } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        const status = document.createElement("p");
+        status.setAttribute("role", "alert");
+        status.textContent = `Planner unavailable: ${message}`;
+        root.querySelector("#project-panel-content")?.append(status);
+    }
 }
 
 declare global {
