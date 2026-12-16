@@ -72,9 +72,22 @@ export function createAppShellMarkup(): string {
                             </span>
                             <h1 id="viewport-heading">3D Viewport</h1>
                         </div>
-                        <span class="viewport-tools-label">VIEW TOOLS <span>Orbit · pan · zoom</span></span>
+                        <div class="viewport-topbar-actions">
+                            <span class="viewport-tools-label">VIEW TOOLS <span id="viewport-interaction-hint">Orbit · pan · zoom</span></span>
+                            <div class="view-mode-toggle" role="group" aria-label="View mode">
+                                <button class="view-mode-button is-active" type="button" data-view-mode="3d" aria-pressed="true">3D</button>
+                                <button class="view-mode-button" type="button" data-view-mode="plan" aria-pressed="false">Plan</button>
+                            </div>
+                        </div>
                     </div>
                     <div class="viewport-canvas" id="viewport-container"></div>
+                    <div class="viewport-measurement" role="group" aria-label="Plan view measurement">
+                        <div class="measurement-actions">
+                            <button class="measurement-button" id="measure-distance" type="button" aria-pressed="false" disabled>Measure</button>
+                            <button class="measurement-button measurement-button-secondary" id="measurement-clear" type="button" disabled>Clear</button>
+                        </div>
+                        <span class="measurement-status" id="measurement-status" role="status" aria-live="polite" data-status="idle">Switch to Plan view to measure a distance.</span>
+                    </div>
                     <div class="viewport-footer">
                         <span class="view-footer-item"><span class="footer-marker"></span> <span id="viewport-status" aria-live="polite">B1 viewport initializing</span></span>
                         <span class="viewport-footer-note" id="viewport-controls-status">Initializing viewport controls</span>

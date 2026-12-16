@@ -7,6 +7,7 @@ const mockLifecycle = vi.hoisted(() => ({
   controls: [] as any[],
   failRender: false,
   renderError: new Error('Mock renderer failure'),
+  raycastMiss: false,
 }));
 
 // Mock canvas 2D context for happy-dom (which doesn't implement it)
@@ -55,13 +56,31 @@ function MockWebGLRenderer(this: any) {
 }
 
 function MockPerspectiveCamera(this: any) {
-  this.position = { set: vi.fn(), x: 50, y: 50, z: 50 };
+  this.position = MockVector3(50, 50, 50);
+  this.up = MockVector3(0, 1, 0);
   this.lookAt = vi.fn();
   this.aspect = 1;
   this.updateProjectionMatrix = vi.fn();
+  this.updateMatrixWorld = vi.fn();
   this.fov = 60;
   this.near = 0.1;
   this.far = 10000;
+  return this;
+}
+
+function MockOrthographicCamera(this: any, left: number, right: number, top: number, bottom: number, near: number, far: number) {
+  this.position = MockVector3(0, 100, 0);
+  this.up = MockVector3(0, 1, 0);
+  this.lookAt = vi.fn();
+  this.updateProjectionMatrix = vi.fn();
+  this.updateMatrixWorld = vi.fn();
+  this.left = left;
+  this.right = right;
+  this.top = top;
+  this.bottom = bottom;
+  this.near = near;
+  this.far = far;
+  this.zoom = 1;
   return this;
 }
 
@@ -81,11 +100,15 @@ function MockOrbitControls(this: any) {
   this.panSpeed = 1.0;
   this.enableZoom = true;
   this.zoomSpeed = 1.0;
+  this.enableRotate = true;
+  this.screenSpacePanning = false;
+  this.minZoom = 0;
+  this.maxZoom = Infinity;
   this.minDistance = 1;
   this.maxDistance = 5000;
   this.maxPolarAngle = Math.PI / 2 - 0.01;
   this.minPolarAngle = 0.01;
-  this.target = { set: vi.fn(), x: 0, y: 0, z: 0 };
+  this.target = MockVector3(0, 0, 0);
   this.update = vi.fn();
   this.dispose = vi.fn();
   this.enabled = true;
@@ -134,13 +157,94 @@ function MockMeshStandardMaterial(this: any) {
   return this;
 }
 
-function MockMesh(this: any) {
-  this.position = { set: vi.fn(), copy: vi.fn() };
+function MockMeshBasicMaterial(this: any, parameters: Record<string, unknown> = {}) {
+  Object.assign(this, parameters);
+  this.dispose = vi.fn();
+  return this;
+}
+
+function MockSphereGeometry(this: any, radius: number, widthSegments: number, heightSegments: number) {
+  this.parameters = { radius, widthSegments, heightSegments };
+  this.dispose = vi.fn();
+  return this;
+}
+
+function MockBufferGeometry(this: any) {
+  const attributes = new Map<string, any>();
+  this.setAttribute = vi.fn((name: string, attribute: any) => {
+    attributes.set(name, attribute);
+  });
+  this.getAttribute = vi.fn((name: string) => attributes.get(name));
+  this.dispose = vi.fn();
+  return this;
+}
+
+function MockFloat32BufferAttribute(this: any, array: number[], itemSize: number) {
+  this.array = array;
+  this.itemSize = itemSize;
+  this.count = array.length / itemSize;
+  this.getX = vi.fn((index: number) => array[index * itemSize] ?? 0);
+  this.getY = vi.fn((index: number) => array[index * itemSize + 1] ?? 0);
+  this.getZ = vi.fn((index: number) => array[index * itemSize + 2] ?? 0);
+  return this;
+}
+
+function MockMesh(this: any, geometry?: any, material?: any) {
+  this.position = MockVector3(0, 0, 0);
   this.castShadow = false;
   this.receiveShadow = false;
+  this.renderOrder = 0;
   this.userData = {};
-  this.geometry = { dispose: vi.fn() };
-  this.material = { dispose: vi.fn() };
+  this.geometry = geometry ?? { dispose: vi.fn() };
+  this.material = material ?? { dispose: vi.fn() };
+  this.traverse = vi.fn((callback: (child: any) => void) => callback(this));
+  return this;
+}
+
+function MockGroup(this: any) {
+  this.name = '';
+  this.userData = {};
+  this.children = [];
+  this.add = vi.fn((...objects: any[]) => {
+    this.children.push(...objects);
+    return this;
+  });
+  this.traverse = vi.fn((callback: (child: any) => void) => {
+    const visit = (node: any): void => {
+      callback(node);
+      if (Array.isArray(node.children)) {
+        for (const child of node.children) visit(child);
+      }
+    };
+    visit(this);
+  });
+  return this;
+}
+
+function MockPlane(this: any, normal: any, constant: number) {
+  this.normal = normal;
+  this.constant = constant;
+  return this;
+}
+
+function MockVector2(this: any, x = 0, y = 0) {
+  this.x = x;
+  this.y = y;
+  return this;
+}
+
+function MockRaycaster(this: any) {
+  this.ndc = { x: 0, y: 0 };
+  this.ray = {
+    intersectPlane: vi.fn((_plane: any, target: MockVector3Type) => {
+      if (mockLifecycle.raycastMiss) return null;
+      target.set(this.ndc.x * 20, 0, -this.ndc.y * 20);
+      return target;
+    }),
+  };
+  this.setFromCamera = vi.fn((coordinates: { x: number; y: number }) => {
+    this.ndc = { x: coordinates.x, y: coordinates.y };
+  });
   return this;
 }
 
@@ -149,15 +253,19 @@ function MockEdgesGeometry(this: any) {
   return this;
 }
 
-function MockLineBasicMaterial(this: any) {
+function MockLineBasicMaterial(this: any, parameters: Record<string, unknown> = {}) {
+  Object.assign(this, parameters);
   this.dispose = vi.fn();
   return this;
 }
 
-function MockLineSegments(this: any) {
-  this.position = { copy: vi.fn() };
-  this.geometry = { dispose: vi.fn() };
-  this.material = { dispose: vi.fn() };
+function MockLineSegments(this: any, geometry?: any, material?: any) {
+  this.position = MockVector3(0, 0, 0);
+  this.renderOrder = 0;
+  this.userData = {};
+  this.geometry = geometry ?? { dispose: vi.fn() };
+  this.material = material ?? { dispose: vi.fn() };
+  this.traverse = vi.fn((callback: (child: any) => void) => callback(this));
   return this;
 }
 
@@ -226,36 +334,64 @@ interface MockVector3Type {
   y: number;
   z: number;
   set: (x: number, y: number, z: number) => void;
-  copy: (v: { x: number; y: number; z: number }) => void;
+  copy: (v: { x: number; y: number; z: number }) => MockVector3Type;
+  add: (v: { x: number; y: number; z: number }) => MockVector3Type;
+  setLength: (length: number) => MockVector3Type;
 }
 
-function MockVector3(this: MockVector3Type, x = 0, y = 0, z = 0) {
-  this.x = x;
-  this.y = y;
-  this.z = z;
-  this.set = vi.fn(function (this: MockVector3Type, x: number, y: number, z: number) {
-    this.x = x;
-    this.y = y;
-    this.z = z;
-  });
-  this.copy = vi.fn(function (this: MockVector3Type, v: { x: number; y: number; z: number }) {
-    this.x = v.x;
-    this.y = v.y;
-    this.z = v.z;
-  });
-  return this;
+function MockVector3(x = 0, y = 0, z = 0): MockVector3Type {
+  const vector = {
+    x,
+    y,
+    z,
+    set: vi.fn((nextX: number, nextY: number, nextZ: number) => {
+      vector.x = nextX;
+      vector.y = nextY;
+      vector.z = nextZ;
+    }),
+    copy: vi.fn((v: { x: number; y: number; z: number }) => {
+      vector.x = v.x;
+      vector.y = v.y;
+      vector.z = v.z;
+      return vector;
+    }),
+    add: vi.fn((v: { x: number; y: number; z: number }) => {
+      vector.x += v.x;
+      vector.y += v.y;
+      vector.z += v.z;
+      return vector;
+    }),
+    setLength: vi.fn((length: number) => {
+      const current = Math.hypot(vector.x, vector.y, vector.z) || 1;
+      const scale = length / current;
+      vector.x *= scale;
+      vector.y *= scale;
+      vector.z *= scale;
+      return vector;
+    }),
+  } as MockVector3Type;
+  return vector;
 }
 
 vi.mock('three', () => ({
   WebGLRenderer: MockWebGLRenderer,
   PerspectiveCamera: MockPerspectiveCamera,
+  OrthographicCamera: MockOrthographicCamera,
   Scene: MockScene,
   OrbitControls: MockOrbitControls,
   GridHelper: MockGridHelper,
   AxesHelper: MockAxesHelper,
   BoxGeometry: MockBoxGeometry,
   MeshStandardMaterial: MockMeshStandardMaterial,
+  MeshBasicMaterial: MockMeshBasicMaterial,
+  SphereGeometry: MockSphereGeometry,
+  BufferGeometry: MockBufferGeometry,
+  Float32BufferAttribute: MockFloat32BufferAttribute,
   Mesh: MockMesh,
+  Group: MockGroup,
+  Plane: MockPlane,
+  Raycaster: MockRaycaster,
+  Vector2: MockVector2,
   EdgesGeometry: MockEdgesGeometry,
   LineBasicMaterial: MockLineBasicMaterial,
   LineSegments: MockLineSegments,
@@ -267,6 +403,7 @@ vi.mock('three', () => ({
   SpriteMaterial: MockSpriteMaterial,
   Color: MockColor,
   Vector3: MockVector3,
+  MathUtils: { degToRad: (degrees: number) => (degrees * Math.PI) / 180 },
   PCFShadowMap: 1,
   SRGBColorSpace: 'srgb',
   ACESFilmicToneMapping: 1,
@@ -275,6 +412,63 @@ vi.mock('three', () => ({
 vi.mock('three/examples/jsm/controls/OrbitControls.js', () => ({
   OrbitControls: MockOrbitControls,
 }));
+
+const CANVAS_WIDTH = 800;
+const CANVAS_HEIGHT = 600;
+
+function stubCanvasRect(canvas: HTMLCanvasElement): void {
+  vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({
+    x: 0,
+    y: 0,
+    left: 0,
+    top: 0,
+    width: CANVAS_WIDTH,
+    height: CANVAS_HEIGHT,
+    right: CANVAS_WIDTH,
+    bottom: CANVAS_HEIGHT,
+    toJSON: () => ({}),
+  } as DOMRect);
+}
+
+function pointerEvent(
+  type: string,
+  clientX: number,
+  clientY: number,
+  pointerId = 1,
+  button = 0,
+): MouseEvent {
+  const event = new MouseEvent(type, {
+    bubbles: true,
+    cancelable: true,
+    clientX,
+    clientY,
+    button,
+  });
+  Object.defineProperty(event, 'pointerId', { value: pointerId });
+  return event;
+}
+
+function clickCanvas(
+  canvas: HTMLCanvasElement,
+  clientX: number,
+  clientY: number,
+  pointerId = 1,
+  button = 0,
+): void {
+  canvas.dispatchEvent(pointerEvent('pointerdown', clientX, clientY, pointerId, button));
+  canvas.dispatchEvent(pointerEvent('pointerup', clientX, clientY, pointerId, button));
+}
+
+function measurementOverlays(scene: any): any[] {
+  const addCalls = (scene.add as ReturnType<typeof vi.fn>).mock.calls;
+  return addCalls
+    .flat()
+    .filter((object: any) => object?.name === 'Plan measurement');
+}
+
+function removedObjects(scene: any): any[] {
+  return (scene.remove as ReturnType<typeof vi.fn>).mock.calls.flat();
+}
 
 describe('Viewport Behavior', () => {
   let container: HTMLDivElement;
@@ -289,6 +483,7 @@ describe('Viewport Behavior', () => {
     mockLifecycle.renderers.length = 0;
     mockLifecycle.controls.length = 0;
     mockLifecycle.failRender = false;
+    mockLifecycle.raycastMiss = false;
     vi.clearAllMocks();
   });
 
@@ -676,6 +871,527 @@ describe('Viewport Behavior', () => {
       expect(controls.enableDamping).toBe(true);
       expect(controls.maxDistance).toBe(5000);
       expect(controls.minDistance).toBe(1);
+    });
+  });
+
+  describe('View mode', () => {
+    it('starts in 3D mode with the perspective camera active', () => {
+      viewport = new Viewport({ container });
+
+      expect(viewport.getViewMode()).toBe('3d');
+      expect(viewport.getActiveCamera()).toBe(viewport.getCamera());
+      expect(viewport.getCamera()).toBeInstanceOf(THREE.PerspectiveCamera);
+    });
+
+    it('switches to an orthographic camera and reuses the scene and renderer', () => {
+      viewport = new Viewport({ container });
+      const scene = viewport.getScene();
+      const renderer = viewport.getRenderer();
+
+      viewport.setViewMode('plan');
+
+      expect(viewport.getViewMode()).toBe('plan');
+      expect(viewport.getActiveCamera()).toBeInstanceOf(THREE.OrthographicCamera);
+      expect(viewport.getScene()).toBe(scene);
+      expect(viewport.getRenderer()).toBe(renderer);
+      expect(mockLifecycle.renderers).toHaveLength(1);
+    });
+
+    it('orients the plan camera vertically downward with north up', () => {
+      viewport = new Viewport({ container });
+
+      viewport.setViewMode('plan');
+      const planCamera = viewport.getActiveCamera() as any;
+
+      expect(planCamera.position.x).toBe(0);
+      expect(planCamera.position.z).toBe(0);
+      expect(planCamera.position.y).toBeGreaterThan(0);
+      expect(planCamera.up.x).toBe(0);
+      expect(planCamera.up.y).toBe(0);
+      expect(planCamera.up.z).toBe(-1);
+      expect(planCamera.lookAt).toHaveBeenCalledWith(0, 0, 0);
+    });
+
+    it('disables rotation while keeping pan and zoom in plan mode', () => {
+      viewport = new Viewport({ container });
+
+      viewport.setViewMode('plan');
+      const controls = viewport.getControls();
+
+      expect(controls.enableRotate).toBe(false);
+      expect(controls.enablePan).toBe(true);
+      expect(controls.enableZoom).toBe(true);
+      expect(controls.minPolarAngle).toBeCloseTo(Math.PI / 2);
+      expect(controls.maxPolarAngle).toBeCloseTo(Math.PI / 2);
+    });
+
+    it('preserves the perspective camera state across mode switches', () => {
+      viewport = new Viewport({ container });
+      const camera = viewport.getCamera();
+      const controls = viewport.getControls();
+      const position = { x: camera.position.x, y: camera.position.y, z: camera.position.z };
+      const target = { x: controls.target.x, y: controls.target.y, z: controls.target.z };
+
+      viewport.setViewMode('plan');
+      viewport.setViewMode('3d');
+
+      expect(viewport.getActiveCamera()).toBe(camera);
+      expect(camera.position.x).toBe(position.x);
+      expect(camera.position.y).toBe(position.y);
+      expect(camera.position.z).toBe(position.z);
+      expect(controls.target.x).toBe(target.x);
+      expect(controls.target.y).toBe(target.y);
+      expect(controls.target.z).toBe(target.z);
+    });
+
+    it('treats repeated selection of the current mode as a no-op', () => {
+      viewport = new Viewport({ container });
+      const controls = viewport.getControls();
+      const updateCalls = (controls.update as ReturnType<typeof vi.fn>).mock.calls.length;
+
+      viewport.setViewMode('3d');
+
+      expect(viewport.getViewMode()).toBe('3d');
+      expect(viewport.getControls()).toBe(controls);
+      expect((controls.update as ReturnType<typeof vi.fn>).mock.calls.length).toBe(updateCalls);
+    });
+
+    it('does not create additional renderers or controls when modes change repeatedly', () => {
+      viewport = new Viewport({ container });
+
+      viewport.setViewMode('plan');
+      viewport.setViewMode('3d');
+      viewport.setViewMode('plan');
+      viewport.setViewMode('3d');
+
+      expect(mockLifecycle.renderers).toHaveLength(1);
+      expect(mockLifecycle.controls).toHaveLength(2);
+    });
+
+    it('renders with the active camera', () => {
+      const frames: FrameRequestCallback[] = [];
+      vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((callback) => {
+        frames.push(callback);
+        return frames.length;
+      });
+      vi.spyOn(globalThis, 'cancelAnimationFrame').mockImplementation(() => undefined);
+
+      viewport = new Viewport({ container });
+      const renderer = viewport.getRenderer();
+      viewport.setViewMode('plan');
+
+      const frame = frames[frames.length - 1];
+      frame?.(0);
+
+      expect(renderer.render).toHaveBeenLastCalledWith(viewport.getScene(), viewport.getActiveCamera());
+      expect(viewport.getActiveCamera()).toBeInstanceOf(THREE.OrthographicCamera);
+    });
+  });
+
+  describe('Plan camera fitting', () => {
+    const bounds = (
+      minX: number,
+      minY: number,
+      minZ: number,
+      maxX: number,
+      maxY: number,
+      maxZ: number,
+    ) => ({ min: { x: minX, y: minY, z: minZ }, max: { x: maxX, y: maxY, z: maxZ } });
+
+    function setContainerSize(widthPx: number, heightPx: number): void {
+      Object.defineProperty(container, 'clientWidth', { value: widthPx, configurable: true });
+      Object.defineProperty(container, 'clientHeight', { value: heightPx, configurable: true });
+    }
+
+    it('frames the site centre and ground-plane target', () => {
+      setContainerSize(400, 200);
+      viewport = new Viewport({ container });
+      viewport.setViewMode('plan');
+      const planCamera = viewport.getActiveCamera() as any;
+      const controls = viewport.getControls();
+
+      viewport.frameBounds(bounds(90, 190, 0, 110, 210, 30));
+
+      expect(planCamera.position.x).toBeCloseTo(100);
+      expect(planCamera.position.z).toBeCloseTo(-200);
+      expect(planCamera.position.y).toBeGreaterThan(30);
+      expect(controls.target.x).toBeCloseTo(100);
+      expect(controls.target.y).toBe(0);
+      expect(controls.target.z).toBeCloseTo(-200);
+    });
+
+    it('fits wide bounds and preserves the viewport aspect ratio', () => {
+      setContainerSize(400, 200);
+      viewport = new Viewport({ container });
+      viewport.setViewMode('plan');
+      const planCamera = viewport.getActiveCamera() as any;
+
+      viewport.frameBounds(bounds(0, 0, 0, 100, 10, 0));
+
+      expect(planCamera.top).toBeCloseTo(28.75);
+      expect(planCamera.bottom).toBeCloseTo(-28.75);
+      expect(planCamera.right).toBeCloseTo(57.5);
+      expect(planCamera.left).toBeCloseTo(-57.5);
+      expect(planCamera.right / planCamera.top).toBeCloseTo(2);
+    });
+
+    it('fits tall bounds and preserves the viewport aspect ratio', () => {
+      setContainerSize(400, 200);
+      viewport = new Viewport({ container });
+      viewport.setViewMode('plan');
+      const planCamera = viewport.getActiveCamera() as any;
+
+      viewport.frameBounds(bounds(0, 0, 0, 10, 100, 0));
+
+      expect(planCamera.top).toBeCloseTo(57.5);
+      expect(planCamera.right).toBeCloseTo(115);
+    });
+
+    it('produces finite frustum values for degenerate bounds', () => {
+      setContainerSize(400, 200);
+      viewport = new Viewport({ container });
+      viewport.setViewMode('plan');
+      const planCamera = viewport.getActiveCamera() as any;
+
+      viewport.frameBounds(bounds(0, 0, 0, 0, 0, 0));
+
+      for (const value of [planCamera.left, planCamera.right, planCamera.top, planCamera.bottom, planCamera.near, planCamera.far]) {
+        expect(Number.isFinite(value)).toBe(true);
+      }
+      expect(planCamera.top).toBeGreaterThan(0);
+      expect(planCamera.far).toBeGreaterThan(planCamera.near);
+    });
+
+    it('reframes the inactive camera when a new site is loaded in the other mode', () => {
+      setContainerSize(400, 200);
+      viewport = new Viewport({ container });
+      viewport.setViewMode('plan');
+      const planCamera = viewport.getActiveCamera() as any;
+
+      viewport.frameBounds(bounds(0, 0, 0, 40, 20, 0));
+      expect(planCamera.position.x).toBeCloseTo(20);
+      expect(planCamera.position.z).toBeCloseTo(-10);
+
+      viewport.setViewMode('3d');
+      viewport.frameBounds(bounds(100, 200, 0, 140, 220, 0));
+      viewport.setViewMode('plan');
+
+      expect(planCamera.position.x).toBeCloseTo(120);
+      expect(planCamera.position.z).toBeCloseTo(-210);
+    });
+
+    it('keeps plan pan and zoom when toggling modes without a new site', () => {
+      setContainerSize(400, 200);
+      viewport = new Viewport({ container });
+      viewport.setViewMode('plan');
+      const planCamera = viewport.getActiveCamera() as any;
+
+      viewport.frameBounds(bounds(0, 0, 0, 40, 20, 0));
+      const position = { x: planCamera.position.x, y: planCamera.position.y, z: planCamera.position.z };
+      const zoom = planCamera.zoom;
+
+      viewport.setViewMode('3d');
+      viewport.setViewMode('plan');
+
+      expect(planCamera.position.x).toBe(position.x);
+      expect(planCamera.position.y).toBe(position.y);
+      expect(planCamera.position.z).toBe(position.z);
+      expect(planCamera.zoom).toBe(zoom);
+    });
+  });
+
+  describe('Plan resize handling', () => {
+    it('updates the orthographic frustum for the new aspect ratio', () => {
+      Object.defineProperty(container, 'clientWidth', { value: 400, configurable: true });
+      Object.defineProperty(container, 'clientHeight', { value: 200, configurable: true });
+      viewport = new Viewport({ container });
+      viewport.setViewMode('plan');
+      const planCamera = viewport.getActiveCamera() as any;
+      const perspectiveCamera = viewport.getCamera();
+      const renderer = viewport.getRenderer();
+
+      Object.defineProperty(container, 'clientWidth', { value: 1024, configurable: true });
+      Object.defineProperty(container, 'clientHeight', { value: 512, configurable: true });
+      window.dispatchEvent(new Event('resize'));
+
+      expect(renderer.setSize).toHaveBeenCalledWith(1024, 512);
+      expect(planCamera.updateProjectionMatrix).toHaveBeenCalled();
+      expect(planCamera.right / planCamera.top).toBeCloseTo(2);
+      expect(planCamera.top).toBeCloseTo(10);
+      expect(perspectiveCamera.aspect).toBeCloseTo(2);
+    });
+
+    it('ignores zero-sized resize events instead of producing an invalid frustum', () => {
+      viewport = new Viewport({ container });
+      viewport.setViewMode('plan');
+      const planCamera = viewport.getActiveCamera() as any;
+      const before = { left: planCamera.left, right: planCamera.right, top: planCamera.top, bottom: planCamera.bottom };
+
+      Object.defineProperty(container, 'clientWidth', { value: 0, configurable: true });
+      Object.defineProperty(container, 'clientHeight', { value: 0, configurable: true });
+      window.dispatchEvent(new Event('resize'));
+
+      expect(planCamera.left).toBe(before.left);
+      expect(planCamera.right).toBe(before.right);
+      expect(planCamera.top).toBe(before.top);
+      expect(planCamera.bottom).toBe(before.bottom);
+    });
+  });
+
+  describe('Plan controls lifecycle', () => {
+    it('disposes both controls instances on destroy', () => {
+      viewport = new Viewport({ container });
+      const perspectiveControls = viewport.getControls();
+      viewport.setViewMode('plan');
+      const planControls = viewport.getControls();
+
+      expect(planControls).not.toBe(perspectiveControls);
+
+      viewport.destroy();
+
+      expect(perspectiveControls.dispose).toHaveBeenCalledOnce();
+      expect(planControls.dispose).toHaveBeenCalledOnce();
+    });
+
+    it('enables only the active controls instance', () => {
+      viewport = new Viewport({ container });
+      const perspectiveControls = viewport.getControls();
+      viewport.setViewMode('plan');
+      const planControls = viewport.getControls();
+
+      expect(perspectiveControls.enabled).toBe(false);
+      expect(planControls.enabled).toBe(true);
+
+      viewport.setViewMode('3d');
+
+      expect(perspectiveControls.enabled).toBe(true);
+      expect(planControls.enabled).toBe(false);
+    });
+  });
+
+  describe('Plan measurement', () => {
+    it('cannot start measuring outside plan mode', () => {
+      viewport = new Viewport({ container });
+
+      expect(viewport.beginMeasurement()).toBe(false);
+      expect(viewport.getMeasurement().status).toBe('idle');
+    });
+
+    it('measures the horizontal distance between two plan clicks', () => {
+      viewport = new Viewport({ container });
+      const canvas = viewport.getRenderer().domElement;
+      const scene = viewport.getScene();
+      stubCanvasRect(canvas);
+      const states: string[] = [];
+      viewport.onMeasurementChange((state) => states.push(state.status));
+
+      viewport.setViewMode('plan');
+      expect(viewport.beginMeasurement()).toBe(true);
+      expect(viewport.getMeasurement()).toEqual({ status: 'awaiting-first' });
+
+      clickCanvas(canvas, 400, 300);
+
+      const awaiting = viewport.getMeasurement();
+      expect(awaiting.status).toBe('awaiting-second');
+      if (awaiting.status === 'awaiting-second') {
+        expect(awaiting.first.x).toBeCloseTo(0);
+        expect(awaiting.first.y).toBeCloseTo(0);
+      }
+      expect(measurementOverlays(scene)).toHaveLength(1);
+
+      clickCanvas(canvas, 600, 300);
+
+      const completed = viewport.getMeasurement();
+      expect(completed.status).toBe('completed');
+      if (completed.status === 'completed') {
+        expect(completed.second.x).toBeCloseTo(10);
+        expect(completed.second.y).toBeCloseTo(0);
+        expect(completed.distanceM).toBeCloseTo(10);
+      }
+      expect(measurementOverlays(scene)).toHaveLength(2);
+      expect(removedObjects(scene)).toContain(measurementOverlays(scene)[0]);
+
+      clickCanvas(canvas, 500, 300);
+      expect(viewport.getMeasurement()).toEqual(completed);
+      expect(measurementOverlays(scene)).toHaveLength(2);
+      expect(states).toEqual(['awaiting-first', 'awaiting-second', 'completed']);
+    });
+
+    it('ignores pan drags, right clicks, multi-pointer gestures and wheel events', () => {
+      viewport = new Viewport({ container });
+      const canvas = viewport.getRenderer().domElement;
+      const scene = viewport.getScene();
+      stubCanvasRect(canvas);
+      viewport.setViewMode('plan');
+      viewport.beginMeasurement();
+
+      canvas.dispatchEvent(pointerEvent('pointerdown', 400, 300));
+      canvas.dispatchEvent(pointerEvent('pointermove', 406, 300));
+      canvas.dispatchEvent(pointerEvent('pointerup', 406, 300));
+      expect(viewport.getMeasurement().status).toBe('awaiting-first');
+
+      clickCanvas(canvas, 400, 300, 1, 2);
+      expect(viewport.getMeasurement().status).toBe('awaiting-first');
+
+      canvas.dispatchEvent(pointerEvent('pointerdown', 400, 300, 1));
+      canvas.dispatchEvent(pointerEvent('pointerdown', 500, 300, 2));
+      canvas.dispatchEvent(pointerEvent('pointerup', 500, 300, 2));
+      canvas.dispatchEvent(pointerEvent('pointerup', 400, 300, 1));
+      expect(viewport.getMeasurement().status).toBe('awaiting-first');
+
+      canvas.dispatchEvent(new Event('wheel', { bubbles: true }));
+      expect(viewport.getMeasurement().status).toBe('awaiting-first');
+      expect(measurementOverlays(scene)).toHaveLength(0);
+    });
+
+    it('ignores pointercancel and pointerleave before release', () => {
+      viewport = new Viewport({ container });
+      const canvas = viewport.getRenderer().domElement;
+      stubCanvasRect(canvas);
+      viewport.setViewMode('plan');
+      viewport.beginMeasurement();
+
+      canvas.dispatchEvent(pointerEvent('pointerdown', 400, 300));
+      canvas.dispatchEvent(pointerEvent('pointercancel', 400, 300));
+      canvas.dispatchEvent(pointerEvent('pointerup', 400, 300));
+      expect(viewport.getMeasurement().status).toBe('awaiting-first');
+
+      canvas.dispatchEvent(pointerEvent('pointerdown', 400, 300));
+      canvas.dispatchEvent(pointerEvent('pointerleave', 400, 300));
+      canvas.dispatchEvent(pointerEvent('pointerup', 400, 300));
+      expect(viewport.getMeasurement().status).toBe('awaiting-first');
+    });
+
+    it('rejects clicks outside the canvas and rays that miss the ground plane', () => {
+      viewport = new Viewport({ container });
+      const canvas = viewport.getRenderer().domElement;
+      const scene = viewport.getScene();
+      stubCanvasRect(canvas);
+      viewport.setViewMode('plan');
+      viewport.beginMeasurement();
+
+      clickCanvas(canvas, -1, 300);
+      expect(viewport.getMeasurement().status).toBe('awaiting-first');
+
+      mockLifecycle.raycastMiss = true;
+      clickCanvas(canvas, 400, 300);
+
+      expect(viewport.getMeasurement().status).toBe('awaiting-first');
+      expect(measurementOverlays(scene)).toHaveLength(0);
+    });
+
+    it('clears a measurement on request and disposes its overlay', () => {
+      viewport = new Viewport({ container });
+      const canvas = viewport.getRenderer().domElement;
+      const scene = viewport.getScene();
+      stubCanvasRect(canvas);
+      viewport.setViewMode('plan');
+      viewport.beginMeasurement();
+      clickCanvas(canvas, 400, 300);
+      const overlay = measurementOverlays(scene)[0];
+      expect(overlay).toBeDefined();
+
+      viewport.clearMeasurement();
+
+      expect(viewport.getMeasurement().status).toBe('idle');
+      expect(removedObjects(scene)).toContain(overlay);
+      expect(overlay.traverse).toHaveBeenCalled();
+      for (const child of overlay.children) {
+        expect(child.geometry.dispose).toHaveBeenCalled();
+        expect(child.material.dispose).toHaveBeenCalled();
+      }
+    });
+
+    it('clears the measurement when leaving plan mode and notifies mode subscribers', () => {
+      viewport = new Viewport({ container });
+      const canvas = viewport.getRenderer().domElement;
+      const scene = viewport.getScene();
+      stubCanvasRect(canvas);
+      const modes: string[] = [];
+      viewport.onViewModeChange((mode) => modes.push(mode));
+
+      viewport.setViewMode('plan');
+      viewport.beginMeasurement();
+      clickCanvas(canvas, 400, 300);
+      const overlay = measurementOverlays(scene)[0];
+
+      viewport.setViewMode('3d');
+
+      expect(viewport.getMeasurement().status).toBe('idle');
+      expect(removedObjects(scene)).toContain(overlay);
+      expect(modes).toEqual(['plan', '3d']);
+
+      const subscribed = vi.fn();
+      const unsubscribe = viewport.onViewModeChange(subscribed);
+      unsubscribe();
+      viewport.setViewMode('plan');
+      expect(subscribed).not.toHaveBeenCalled();
+    });
+
+    it('clears a measurement when new site bounds are framed', () => {
+      viewport = new Viewport({ container });
+      const canvas = viewport.getRenderer().domElement;
+      const scene = viewport.getScene();
+      stubCanvasRect(canvas);
+      viewport.setViewMode('plan');
+      viewport.beginMeasurement();
+      clickCanvas(canvas, 400, 300);
+      clickCanvas(canvas, 600, 300);
+      expect(viewport.getMeasurement().status).toBe('completed');
+      const overlay = measurementOverlays(scene).at(-1);
+
+      viewport.frameBounds({
+        min: { x: 100, y: 200, z: 0 },
+        max: { x: 140, y: 220, z: 10 },
+      });
+
+      expect(viewport.getMeasurement().status).toBe('idle');
+      expect(removedObjects(scene)).toContain(overlay);
+    });
+
+    it('keeps plan pan and zoom controls active while measuring', () => {
+      viewport = new Viewport({ container });
+      const canvas = viewport.getRenderer().domElement;
+      stubCanvasRect(canvas);
+      viewport.setViewMode('plan');
+      const controls = viewport.getControls();
+
+      viewport.beginMeasurement();
+      clickCanvas(canvas, 400, 300);
+
+      expect(controls.enableRotate).toBe(false);
+      expect(controls.enablePan).toBe(true);
+      expect(controls.enableZoom).toBe(true);
+      expect(viewport.getControls()).toBe(controls);
+    });
+
+    it('removes measurement listeners and overlays on destroy', () => {
+      viewport = new Viewport({ container });
+      const canvas = viewport.getRenderer().domElement;
+      const scene = viewport.getScene();
+      stubCanvasRect(canvas);
+      viewport.setViewMode('plan');
+      viewport.beginMeasurement();
+      clickCanvas(canvas, 400, 300);
+      const overlay = measurementOverlays(scene)[0];
+      const removeListener = vi.spyOn(canvas, 'removeEventListener');
+
+      viewport.destroy();
+
+      for (const type of [
+        'pointerdown',
+        'pointermove',
+        'pointerup',
+        'pointercancel',
+        'pointerleave',
+      ]) {
+        expect(removeListener).toHaveBeenCalledWith(type, expect.any(Function));
+      }
+      expect(viewport.getMeasurement().status).toBe('idle');
+      expect(removedObjects(scene)).toContain(overlay);
+
+      clickCanvas(canvas, 600, 300);
+      expect(viewport.getMeasurement().status).toBe('idle');
     });
   });
 });

@@ -60,4 +60,24 @@ describe("B5 application shell", () => {
         expect(markup).toContain('aria-label="Profile placeholder"');
         expect(markup).toContain("Local workspace");
     });
+
+    test("renders accessible plan measurement controls and a live status", () => {
+        const root = document.createElement("div");
+        root.innerHTML = markup;
+
+        const measure = root.querySelector<HTMLButtonElement>("#measure-distance");
+        const clear = root.querySelector<HTMLButtonElement>("#measurement-clear");
+        const status = root.querySelector<HTMLElement>("#measurement-status");
+
+        expect(measure?.tagName).toBe("BUTTON");
+        expect(measure?.type).toBe("button");
+        expect(measure?.disabled).toBe(true);
+        expect(measure?.getAttribute("aria-pressed")).toBe("false");
+        expect(clear?.tagName).toBe("BUTTON");
+        expect(clear?.type).toBe("button");
+        expect(clear?.disabled).toBe(true);
+        expect(status?.getAttribute("role")).toBe("status");
+        expect(status?.getAttribute("aria-live")).toBe("polite");
+        expect(status?.textContent).toBe("Switch to Plan view to measure a distance.");
+    });
 });

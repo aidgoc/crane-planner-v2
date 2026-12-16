@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import type { MeasurementState } from "../src/viewport/measurement";
 
 const viewportMock = vi.hoisted(() => ({
     shouldFail: false,
@@ -12,6 +13,10 @@ const viewportMock = vi.hoisted(() => ({
 vi.mock("../src/viewport/Viewport", () => ({
     Viewport: class {
         private readonly destroyMock = vi.fn();
+        private mode: "3d" | "plan" = "3d";
+        private measurement: MeasurementState = { status: "idle" };
+        private readonly measurementListeners = new Set<(state: MeasurementState) => void>();
+        private readonly modeListeners = new Set<(mode: "3d" | "plan") => void>();
 
         constructor({ container, onError }: { container: HTMLElement; onError?: (error: Error) => void }) {
             viewportMock.lastDestroy = this.destroyMock;
@@ -20,6 +25,38 @@ vi.mock("../src/viewport/Viewport", () => ({
                 throw new Error("Viewport initialization failed");
             }
             container.dataset.viewportInitialized = "true";
+        }
+
+        getViewMode() {
+            return this.mode;
+        }
+
+        setViewMode(mode: "3d" | "plan") {
+            this.mode = mode;
+            for (const listener of [...this.modeListeners]) listener(mode);
+        }
+
+        getMeasurement() {
+            return this.measurement;
+        }
+
+        beginMeasurement() {
+            return false;
+        }
+
+        clearMeasurement() {
+            this.measurement = { status: "idle" };
+            for (const listener of [...this.measurementListeners]) listener(this.measurement);
+        }
+
+        onMeasurementChange(listener: (state: MeasurementState) => void) {
+            this.measurementListeners.add(listener);
+            return () => { this.measurementListeners.delete(listener); };
+        }
+
+        onViewModeChange(listener: (mode: "3d" | "plan") => void) {
+            this.modeListeners.add(listener);
+            return () => { this.modeListeners.delete(listener); };
         }
 
         destroy() {
