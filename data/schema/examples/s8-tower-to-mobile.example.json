@@ -1,0 +1,63 @@
+{
+    "schema_version": "1.0.0",
+    "disclaimer": "Planning aid, not a certified lift plan.",
+    "handoff_id": "S8-SYNTHETIC-001",
+    "created_at": "2026-12-17T10:00:00Z",
+    "units": {
+        "length": "m",
+        "mass": "t",
+        "angle": "deg"
+    },
+    "coordinate_frame": {
+        "id": "SITE-FRAME-METRES",
+        "origin_description": "South-west corner of sample site = (0, 0); +X east, +Y north, +Z up",
+        "x_axis": "east",
+        "y_axis": "north",
+        "z_axis": "up"
+    },
+    "site": {
+        "site_id": "DGOC-SAMPLE-SITE",
+        "name": "DGOC sample site (synthetic)"
+    },
+    "tower_crane": {
+        "crane_id": "potain-mct-88",
+        "name": "Potain MCT 88 (synthetic erection example)",
+        "jib_length_m": 30,
+        "mast_position_m": {
+            "x": 45,
+            "y": 51
+        }
+    },
+    "lifts": [
+        {
+            "lift_id": "LIFT-001",
+            "purpose": "tower_erection",
+            "component_name": "Synthetic tower section (INDICATIVE example)",
+            "mass_t": 2.4,
+            "mass_basis": "payload_only",
+            "mass_source": {
+                "kind": "synthetic_example",
+                "document": "data/sample-site/README.md (synthetic S8 verification fixture)",
+                "page": 1,
+                "note": "INDICATIVE example value for schema verification only; not real crane hardware weight."
+            },
+            "rigging_mass_t": null,
+            "pick_xy_m": {
+                "x": 20,
+                "y": 10
+            },
+            "set_xy_m": {
+                "x": 45,
+                "y": 51
+            }
+        }
+    ],
+    "issues": [
+        {
+            "severity": "warning",
+            "code": "RIGGING_MASS_UNKNOWN",
+            "message": "rigging_mass_t is null (unknown); Mobile Planner must treat this lift as INCOMPLETE until rigging mass is entered.",
+            "field": "lifts[0].rigging_mass_t"
+        }
+    ]
+}
