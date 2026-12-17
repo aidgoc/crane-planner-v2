@@ -48,6 +48,14 @@ export function createPropertiesPanelMarkup(): string {
                     <label class="field" id="clearance-field" hidden>Power-line clearance (m), INDICATIVE
                         <input id="clearance-m" type="number" min="0" step="any">
                     </label>
+                    <label class="field">Height clearance above building (m, optional; sample value 5 m is INDICATIVE)
+                        <input id="height-clearance-m" type="number" min="0" step="any" aria-describedby="height-clearance-note">
+                    </label>
+                    <p class="field-note" id="height-clearance-note">The sample value 5 m is INDICATIVE: an illustrative demo assumption, not a manufacturer recommendation or verified site requirement.</p>
+                    <label class="field">Tie-in spacing (m, optional, INDICATIVE if supplied)
+                        <input id="tie-in-spacing-m" type="number" min="0" step="any" aria-describedby="tie-in-spacing-note">
+                    </label>
+                    <p class="field-note" id="tie-in-spacing-note">Optional INDICATIVE spacing rule for level generation only, not manufacturer tie-in positions or structural design. Leave empty to disable level generation. Software safety limits: 0.1 m minimum spacing and 100 generated levels; these are not engineering limits.</p>
                 </div>
                 <div id="mobile-fields" hidden>
                     <p class="field-note">Boom pivot offset 0.8 m and pivot height 2.5 m are INDICATIVE (not manufacturer dimensions).</p>

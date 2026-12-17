@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, test } from "vitest";
 import { importSiteFromDxf } from "../../src/site/dxfImporter";
 import { loadTowerCatalogue } from "../../src/tower/catalogue";
-import { evaluateTowerPlan } from "../../src/planning/towerPlan";
+import { buildTieInLevels, evaluateTowerPlan } from "../../src/planning/towerPlan";
 import type { CraneCatalogueEntry } from "../../src/tower/types";
 
 const scene = importSiteFromDxf(readFileSync(path.resolve(import.meta.dirname, "../../data/sample-site/sample-site.dxf"), "utf-8"));
@@ -25,6 +25,8 @@ function plan(overrides: Partial<Parameters<typeof evaluateTowerPlan>[0]> = {}) 
         radiusM: 30,
         windKmh: null,
         powerLineClearanceM: 6,
+        heightClearanceM: 5,
+        tieInSpacingM: null,
         ...overrides,
     });
 }
@@ -40,6 +42,8 @@ describe("tower planning composition", () => {
         // HAND CHECK: (45,51) to school nb_north edge y=78 is 27 m; radius 30 m overlaps 3 m.
         // Residential nb_east's nearest polygon point is ~51.788 m away, leaving ~21.788 m.
         // Power line x=-9 is 54 m away, leaving 24 m after the 30 m slew radius.
+        // HAND CHECK (T9): Tower A top is 75 m (sample building height, not podium + tower). Required hook height = 75 m + 5 m INDICATIVE clearance = 80 m.
+        // MCT 88 selected config: height under hook 43.1 m (sourced), freestanding height 36.6 m (sourced). 43.1 < 80 => hook height FAIL.
         const result = plan();
         expect(result.pick.status).toBe("PASS");
         expect(check(result, "oversail:nb_north").status).toBe("FAIL");
@@ -49,9 +53,15 @@ describe("tower planning composition", () => {
         expect(check(result, "power-line:0").actualM).toBeCloseTo(24);
         expect(check(result, "power-line:0").status).toBe("PASS");
         expect(check(result, "power-line:0").message).toContain("INDICATIVE");
-        expect(check(result, "height-clearance").message).toContain("TOWER A");
-        expect(check(result, "height-clearance").message).toContain("75");
-        expect(check(result, "height-clearance").message).toContain("43.1");
+        const height = check(result, "height-clearance");
+        expect(height.status).toBe("FAIL");
+        expect(height.requiredM).toBeCloseTo(80);
+        expect(height.actualM).toBeCloseTo(43.1);
+        expect(height.provenance).toContain("INDICATIVE");
+        expect(height.message).toContain("TOWER A");
+        expect(height.message).toContain("75");
+        expect(height.message).toContain("43.1");
+        expect(height.message).not.toContain("84 m"); // must not add 9 m podium to 75 m Tower A height
     });
 
     test("reports 4 t at 30 m as a pick failure", () => {
@@ -91,6 +101,8 @@ describe("tower planning composition", () => {
     test("rejects non-finite mast coordinates and invalid user clearance", () => {
         expect(() => plan({ positionM: { x: Number.NaN, y: 1 } })).toThrow(RangeError);
         expect(() => plan({ powerLineClearanceM: 0 })).toThrow(RangeError);
+        expect(() => plan({ heightClearanceM: 0 })).toThrow(RangeError);
+        expect(() => plan({ tieInSpacingM: { valueM: 0, provenance: "INDICATIVE" } })).toThrow(RangeError);
     });
 
     test("treats a rounded touch of the road or a no-go zone as reaching it", () => {
@@ -100,5 +112,125 @@ describe("tower planning composition", () => {
         // Well centre (7,64), radius 4: touch at 34 m, so the mast is at x=41.
         expect(check(plan({ positionM: { x: 41 + 1e-12, y: 64 } }), "no-go:well").status).toBe("REVIEW");
         expect(check(plan({ positionM: { x: 41.01, y: 64 } }), "no-go:well").status).toBe("PASS");
+    });
+
+    test("T9 height check passes when freestanding height meets required hook height", () => {
+        // HAND CHECK: governing building 75 m + 5 m INDICATIVE clearance = 80 m required.
+        // Mock crane: hook height 90 m, freestanding 85 m (both INDICATIVE test values). 85 >= 80 => PASS, no tie-in.
+        const tallCrane = {
+            ...crane,
+            heightUnderHookM: { value: 90, provenance: { kind: "indicative", basis: "test value" } },
+            freestandingHeightM: { value: 85, provenance: { kind: "indicative", basis: "test value" } },
+        } as CraneCatalogueEntry;
+        const height = check(plan({ crane: tallCrane }), "height-clearance");
+        expect(height.status).toBe("PASS");
+        expect(height.requiredM).toBeCloseTo(80);
+        expect(height.actualM).toBeCloseTo(90);
+        expect(height.message).toContain("tie-in not required");
+    });
+
+    test("T9 reports tie-in required and lists tie-in levels when spacing is supported", () => {
+        // HAND CHECK: required hook height = 75 m + 5 m = 80 m.
+        // Mock crane: hook height 90 m, freestanding 60 m (INDICATIVE test values). 60 < 80 => tie-in required.
+        // Tie-in spacing 20 m (INDICATIVE test rule): levels = 20, 40, 60, 80 m (every 20 m up to required height).
+        const tieInCrane = {
+            ...crane,
+            heightUnderHookM: { value: 90, provenance: { kind: "indicative", basis: "test value" } },
+            freestandingHeightM: { value: 60, provenance: { kind: "indicative", basis: "test value" } },
+        } as CraneCatalogueEntry;
+        const height = check(plan({ crane: tieInCrane, tieInSpacingM: { valueM: 20, provenance: "INDICATIVE test spacing rule" } }), "height-clearance");
+        expect(height.status).toBe("REVIEW");
+        expect(height.requiredM).toBeCloseTo(80);
+        expect(height.message).toContain("tie-in required");
+        expect(height.message).toContain("INDICATIVE test spacing rule");
+        expect(height.tieInLevelsM).toEqual([20, 40, 60, 80]);
+    });
+
+    test("T9 reports tie-in required but no fabricated levels when spacing is missing", () => {
+        // HAND CHECK: required = 75 + 5 = 80 m. Freestanding 60 m < 80 m => tie-in required.
+        // No spacing rule provided => no tie-in level list (must not invent manufacturer spacing).
+        const tieInCrane = {
+            ...crane,
+            heightUnderHookM: { value: 90, provenance: { kind: "indicative", basis: "test value" } },
+            freestandingHeightM: { value: 60, provenance: { kind: "indicative", basis: "test value" } },
+        } as CraneCatalogueEntry;
+        const height = check(plan({ crane: tieInCrane, tieInSpacingM: null }), "height-clearance");
+        expect(height.status).toBe("REVIEW");
+        expect(height.message).toContain("tie-in required");
+        expect(height.message).toContain("not calculated");
+        expect(height.tieInLevelsM).toBeUndefined();
+    });
+
+    test("T9 returns NOT_CHECKED for missing clearance, missing building height, or not-stated crane heights", () => {
+        // HAND CHECK: required = 75 + 5 = 80 m but clearance missing => cannot complete.
+        const missingClearance = check(plan({ heightClearanceM: null }), "height-clearance");
+        expect(missingClearance.status).toBe("NOT_CHECKED");
+        expect(missingClearance.message).toContain("Clearance is not provided");
+
+        // HAND CHECK: mast placed far away so no building is within 30 m slew circle (nearest building is Tower A at x>=25,y>=20; mast at 200,200 is far).
+        // No known building in slew circle => NOT_CHECKED.
+        expect(check(plan({ positionM: { x: 200, y: 200 } }), "height-clearance").status).toBe("NOT_CHECKED");
+
+        // HAND CHECK: hook height not stated => cannot confirm pass/fail.
+        const noHook = { ...crane, heightUnderHookM: { kind: "notStated", reason: "missing" } } as unknown as CraneCatalogueEntry;
+        expect(check(plan({ crane: noHook }), "height-clearance").status).toBe("NOT_CHECKED");
+
+        // HAND CHECK: hook height meets 80 m but freestanding not stated => cannot confirm tie-in.
+        const noFree = {
+            ...crane,
+            heightUnderHookM: { value: 90, provenance: { kind: "indicative", basis: "test value" } },
+            freestandingHeightM: { kind: "notStated", reason: "missing" },
+        } as unknown as CraneCatalogueEntry;
+        const review = check(plan({ crane: noFree }), "height-clearance");
+        expect(review.status).toBe("REVIEW");
+        expect(review.message).toContain("freestanding height is not stated");
+    });
+
+    test("buildTieInLevels uses spacing rule and rejects invalid spacing", () => {
+        // HAND CHECK: required 80 m, spacing 20 m => floor(80/20)=4 levels: 20,40,60,80.
+        expect(buildTieInLevels(80, 20)).toEqual([20, 40, 60, 80]);
+        // HAND CHECK: required 75 m, spacing 30 m => floor(75/30)=2 levels: 30,60.
+        expect(buildTieInLevels(75, 30)).toEqual([30, 60]);
+        expect(() => buildTieInLevels(80, 0)).toThrow(RangeError);
+    });
+
+    test("T9 treats exact boundary equality as sufficient (not a fail)", () => {
+        // HAND CHECK: required = 75 + 5 = 80 m. Hook 80 m is exactly equal => PASS boundary (not below).
+        // Freestanding 80 m also exactly meets required => no tie-in.
+        const exactCrane = {
+            ...crane,
+            heightUnderHookM: { value: 80, provenance: { kind: "indicative", basis: "test value" } },
+            freestandingHeightM: { value: 80, provenance: { kind: "indicative", basis: "test value" } },
+        } as CraneCatalogueEntry;
+        const height = check(plan({ crane: exactCrane }), "height-clearance");
+        expect(height.status).toBe("PASS");
+        expect(height.requiredM).toBeCloseTo(80);
+        expect(height.actualM).toBeCloseTo(80);
+    });
+
+    test("T9 does not silently pass when a building inside slew circle has unknown height", () => {
+        // HAND CHECK: Tower A (75 m, within 30 m slew circle) gives a known governing height, but a synthetic
+        // unknown-height building is also inside the circle. Result must NOT be PASS.
+        const unknownBuildingScene = {
+            ...scene,
+            buildings: {
+                ...scene.buildings,
+                mystery: {
+                    id: "mystery",
+                    label: "UNKNOWN TOWER",
+                    layer: "BUILDING_PROPOSED",
+                    kind: "proposed" as const,
+                    polygonM: [{ x: 44, y: 50 }, { x: 46, y: 50 }, { x: 46, y: 52 }, { x: 44, y: 52 }],
+                    heightM: null,
+                    heightSource: "unknown" as const,
+                    provenance: "UNKNOWN" as const,
+                    citation: "test",
+                },
+            },
+        };
+        const height = check(plan({ scene: unknownBuildingScene }), "height-clearance");
+        expect(height.status).toBe("NOT_CHECKED");
+        expect(height.message).toContain("UNKNOWN TOWER");
+        expect(height.message).toContain("cannot pass");
     });
 });
