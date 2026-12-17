@@ -242,25 +242,38 @@ This hand case can be reproduced using the implemented TypeScript module:
 
 ```typescript
 import { loadTowerCatalogue } from "../src/tower/catalogue";
-import { stepSimulation, createSimulationInput, createDefaultState } from "../src/tower/simulation";
+import { stepSimulation, createSimulationInput, createDefaultState, withState } from "../src/tower/simulation";
 
 const catalogue = loadTowerCatalogue();
+if (!catalogue.ok) throw new Error("Catalogue validation failed");
 const crane = catalogue.cranes.find(c => c.id === "potain-mct-88");
+if (!crane) throw new Error("Crane not found");
 
-const current = createDefaultState(0);
-current.pose.trolleyRadiusM = 2.7; // Valid minimum radius
+// Create initial state with trolley at minimum radius (2.7 m)
+// Using withState to create a new state with modified pose (immutable update)
+const defaultState = createDefaultState(0);
+const current = withState(defaultState, {
+    ...defaultState.pose,
+    trolleyRadiusM: 2.7, // Valid minimum radius for 30 m jib
+}, defaultState.slewVelocityRadPerS, defaultState.trolleyVelocityMPerS, defaultState.hoistVelocityMPerS);
 
 const target = { slewRad: Math.PI/2, trolleyRadiusM: 20, hookHeightM: 30, timestampS: 0 };
 
 const inputResult = createSimulationInput(crane, current, target, 1.0, 30);
-const input = expectInputSuccess(inputResult);
+if (!inputResult || "status" in inputResult) {
+    throw new Error(`Failed to create simulation input: ${"message" in inputResult ? inputResult.message : "unknown"}`);
+}
+const input = inputResult;
 
 // Run 10 steps
 let state = input.current;
 for (let i = 1; i <= 10; i++) {
     const stepInput = { ...input, current: state };
     const result = stepSimulation(stepInput);
-    const step = expectStepSuccess(result);
+    if (result.status !== "OK") {
+        throw new Error(`Step ${i} failed: ${result.message}`);
+    }
+    const step = result;
     console.log(`Step ${i}: slew=${step.state.pose.slewRad.toFixed(4)}, trolley=${step.state.pose.trolleyRadiusM.toFixed(3)}, hoist=${step.state.pose.hookHeightM.toFixed(3)}`);
     console.log(`  Velocities: slew=${step.state.slewVelocityRadPerS.toFixed(4)}, trolley=${step.state.trolleyVelocityMPerS.toFixed(3)}, hoist=${step.state.hoistVelocityMPerS.toFixed(3)}`);
     state = step.state;

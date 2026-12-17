@@ -77,6 +77,40 @@ function validateState(state: CraneSimulationState, label: string): SimulationSt
 }
 
 /**
+ * Validates that initial velocities are within configured limits.
+ */
+function validateVelocities(
+    state: CraneSimulationState,
+    limits: CraneMotionLimits,
+    label: string,
+): SimulationStepFailure | null {
+    const isCurrent = label === "Current";
+    const issuePrefix = isCurrent ? "current" : "target";
+    if (!Number.isFinite(state.slewVelocityRadPerS) || Math.abs(state.slewVelocityRadPerS) > limits.slew.maxVelocity + 1e-12) {
+        return {
+            status: "INVALID",
+            issue: `invalid-${issuePrefix}-pose` as SimulationIssue,
+            message: `${label} slew velocity ${state.slewVelocityRadPerS} exceeds maximum ${limits.slew.maxVelocity}.`,
+        };
+    }
+    if (!Number.isFinite(state.trolleyVelocityMPerS) || Math.abs(state.trolleyVelocityMPerS) > limits.trolley.maxVelocity + 1e-12) {
+        return {
+            status: "INVALID",
+            issue: `invalid-${issuePrefix}-pose` as SimulationIssue,
+            message: `${label} trolley velocity ${state.trolleyVelocityMPerS} exceeds maximum ${limits.trolley.maxVelocity}.`,
+        };
+    }
+    if (!Number.isFinite(state.hoistVelocityMPerS) || Math.abs(state.hoistVelocityMPerS) > limits.hoist.maxVelocity + 1e-12) {
+        return {
+            status: "INVALID",
+            issue: `invalid-${issuePrefix}-pose` as SimulationIssue,
+            message: `${label} hoist velocity ${state.hoistVelocityMPerS} exceeds maximum ${limits.hoist.maxVelocity}.`,
+        };
+    }
+    return null;
+}
+
+/**
  * Validates a crane pose for finite, reasonable values.
  */
 function validatePose(pose: CranePose, label: string): SimulationStepFailure | null {
@@ -216,6 +250,14 @@ function stoppingDistance(velocity: number, maxAcceleration: number): number {
 }
 
 /**
+ * Checks if a velocity can be brought to zero within the given time and acceleration limit.
+ * Returns true if |velocity| <= maxAcceleration * time (i.e., can stop within the time).
+ */
+function canStopInTime(velocity: number, maxAcceleration: number, time: number): boolean {
+    return Math.abs(velocity) <= maxAcceleration * time + 1e-12;
+}
+
+/**
  * Steps a single linear axis (trolley or hoist) using event-based integration.
  * Handles acceleration, cruising, deceleration, and direction reversal within a timestep.
  *
@@ -241,17 +283,6 @@ function stepLinearAxis(
     const direction = distanceToTarget >= 0 ? 1 : -1;
     const absDistanceToTarget = Math.abs(distanceToTarget);
 
-    // If already at target (within tolerance), stop
-    if (absDistanceToTarget <= POSITION_TOLERANCE) {
-        return {
-            newPos: targetPos,
-            newVel: 0,
-            complete: true,
-            distance: 0,
-            averageVelocity: 0,
-        };
-    }
-
     // Distance needed to stop from current velocity
     const stopDist = stoppingDistance(currentVel, limits.maxAcceleration);
 
@@ -260,6 +291,17 @@ function stepLinearAxis(
 
     // If we're moving away from target, we must decelerate to stop and reverse
     const movingAway = currentVel * direction < 0;
+
+    // If already at target (within tolerance), not moving away, and can stop in time dt, stop
+    if (absDistanceToTarget <= POSITION_TOLERANCE && !movingAway && canStopInTime(currentVel, limits.maxAcceleration, dt)) {
+        return {
+            newPos: targetPos,
+            newVel: 0,
+            complete: true,
+            distance: 0,
+            averageVelocity: 0,
+        };
+    }
 
     if (mustDecelerate || movingAway) {
         // Deceleration phase: apply max deceleration toward zero velocity
@@ -282,7 +324,7 @@ function stepLinearAxis(
             // Determine the direction of the velocity (sign of velocity)
             const velDir = Math.sign(currentVel) || 0;
 
-            if (remainingTime > 0 && !movingAway) {
+            if (remainingTime > 0) {
                 // Accelerate in target direction for remaining time
                 const accel = limits.maxAcceleration * direction;
                 finalVel = accel * remainingTime;
@@ -319,12 +361,14 @@ function stepLinearAxis(
 
             // Check if we've overshot (shouldn't happen with proper decel, but safety)
             if ((newPos - targetPos) * direction > 0) {
+                // Overshot target while decelerating - cannot instantly stop.
+                // Return actual state without reporting completion.
                 return {
-                    newPos: targetPos,
-                    newVel: 0,
-                    complete: true,
-                    distance: targetPos - currentPos,
-                    averageVelocity: (targetPos - currentPos) / dt,
+                    newPos: clamp(newPos, minPos, maxPos),
+                    newVel: finalVel,
+                    complete: false,
+                    distance: newPos - currentPos,
+                    averageVelocity: (newPos - currentPos) / dt,
                 };
             }
 
@@ -354,8 +398,9 @@ function stepLinearAxis(
         const dir = distanceToTarget >= 0 ? 1 : -1;
         const absDistToTarget = Math.abs(distanceToTarget);
 
-        // Check if we've reached target
-        if (absDistToTarget <= POSITION_TOLERANCE) {
+        // Check if we've reached target (and not moving away) and can stop in remaining time
+        const movingAwayNow = vel * dir < 0;
+        if (absDistToTarget <= POSITION_TOLERANCE && !movingAwayNow && canStopInTime(vel, limits.maxAcceleration, remainingTime)) {
             return {
                 newPos: targetPos,
                 newVel: 0,
@@ -380,15 +425,18 @@ function stepLinearAxis(
                 const dist = vel * remainingTime + 0.5 * decel * remainingTime * remainingTime;
                 const newPos = pos + dist;
 
-                // Check for overshoot
+                // Check for overshoot or reaching target
                 const newAbsDist = Math.abs(targetPos - newPos);
                 if (newAbsDist <= POSITION_TOLERANCE || (newPos - targetPos) * dir > 0) {
+                    // We've reached or passed the target while decelerating.
+                    // Cannot instantly stop - return actual state without reporting completion.
+                    // The next timestep will handle deceleration to zero and potential reversal.
                     return {
-                        newPos: targetPos,
-                        newVel: 0,
-                        complete: true,
-                        distance: totalDistance + (targetPos - pos),
-                        averageVelocity: (targetPos - pos) / dt,
+                        newPos: clamp(newPos, minPos, maxPos),
+                        newVel,
+                        complete: false,
+                        distance: totalDistance + dist,
+                        averageVelocity: (totalDistance + dist) / dt,
                     };
                 }
 
@@ -474,15 +522,17 @@ function stepLinearAxis(
             const dist = vel * remainingTime + 0.5 * accel * remainingTime * remainingTime;
             const newPos = pos + dist;
 
-            // Check for overshoot
+            // Check for overshoot or reaching target while accelerating
             const newAbsDist = Math.abs(targetPos - newPos);
             if (newAbsDist <= POSITION_TOLERANCE || (newPos - targetPos) * dir > 0) {
+                // Reached or passed target while accelerating - cannot instantly stop.
+                // Return actual state without reporting completion.
                 return {
-                    newPos: targetPos,
-                    newVel: 0,
-                    complete: true,
-                    distance: totalDistance + dir * absDistToTarget,
-                    averageVelocity: dir * absDistToTarget / dt,
+                    newPos: clamp(newPos, minPos, maxPos),
+                    newVel,
+                    complete: false,
+                    distance: totalDistance + dist,
+                    averageVelocity: (totalDistance + dist) / dt,
                 };
             }
 
@@ -503,15 +553,17 @@ function stepLinearAxis(
                 const dist = distAccel + cruiseDist;
                 const newPos = pos + dist;
 
-                // Check for overshoot
+                // Check for overshoot or reaching target while cruising
                 const newAbsDist = Math.abs(targetPos - newPos);
                 if (newAbsDist <= POSITION_TOLERANCE || (newPos - targetPos) * dir > 0) {
+                    // Reached or passed target while cruising - cannot instantly stop.
+                    // Return actual state without reporting completion.
                     return {
-                        newPos: targetPos,
-                        newVel: 0,
-                        complete: true,
-                        distance: totalDistance + dir * absDistToTarget,
-                        averageVelocity: dir * absDistToTarget / dt,
+                        newPos: clamp(newPos, minPos, maxPos),
+                        newVel,
+                        complete: false,
+                        distance: totalDistance + dist,
+                        averageVelocity: (totalDistance + dist) / dt,
                     };
                 }
 
@@ -545,9 +597,11 @@ function stepSlewAxis(
     // Shortest angular distance from current to target
     const angularDistance = shortestAngularDistance(currentRad, targetRad);
     const absDistanceToTarget = Math.abs(angularDistance);
+    const initialDir = angularDistance >= 0 ? 1 : -1;
 
-    // If already at target (within tolerance), stop
-    if (absDistanceToTarget <= POSITION_TOLERANCE) {
+    // If already at target (within tolerance), not moving away, and can stop in time dt, stop
+    const movingAwayInitially = currentVel * initialDir < 0;
+    if (absDistanceToTarget <= POSITION_TOLERANCE && !movingAwayInitially && canStopInTime(currentVel, limits.maxAcceleration, dt)) {
         return {
             newRad: targetRad,
             newVel: 0,
@@ -579,8 +633,9 @@ function stepSlewAxis(
         dir = angularDistance >= 0 ? 1 : -1;
         const absDistToTarget = Math.abs(angularDistance);
 
-        // Check if we've reached target
-        if (absDistToTarget <= POSITION_TOLERANCE) {
+        // Check if we've reached target (and not moving away) and can stop in remaining time
+        const movingAwayNow = vel * dir < 0;
+        if (absDistToTarget <= POSITION_TOLERANCE && !movingAwayNow && canStopInTime(vel, limits.maxAcceleration, remainingTime)) {
             return {
                 newRad: targetRad,
                 newVel: 0,
@@ -605,15 +660,17 @@ function stepSlewAxis(
                 const dist = vel * remainingTime + 0.5 * decel * remainingTime * remainingTime;
                 const newRad = normalizeAngle(pos + dist);
 
-                // Check for overshoot
+                // Check for overshoot or reaching target while decelerating
                 const newAbsDist = Math.abs(shortestAngularDistance(newRad, targetRad));
                 if (newAbsDist <= POSITION_TOLERANCE) {
+                    // Reached target while decelerating but cannot instantly stop.
+                    // Return actual state without reporting completion.
                     return {
-                        newRad: targetRad,
-                        newVel: 0,
-                        complete: true,
-                        distance: totalDistance + angularDistance,
-                        averageVelocity: angularDistance / dt,
+                        newRad,
+                        newVel,
+                        complete: false,
+                        distance: totalDistance + dist,
+                        averageVelocity: (totalDistance + dist) / dt,
                     };
                 }
 
@@ -700,15 +757,17 @@ function stepSlewAxis(
             dist = vel * remainingTime + 0.5 * accel * remainingTime * remainingTime;
             newRad = normalizeAngle(pos + dist);
 
-            // Check for overshoot
+            // Check for overshoot or reaching target while accelerating
             newAbsDistSlew = Math.abs(shortestAngularDistance(newRad, targetRad));
             if (newAbsDistSlew <= POSITION_TOLERANCE) {
+                // Reached target while accelerating - cannot instantly stop.
+                // Return actual state without reporting completion.
                 return {
-                    newRad: targetRad,
-                    newVel: 0,
-                    complete: true,
-                        distance: totalDistance + angularDistance,
-                        averageVelocity: angularDistance / dt,
+                    newRad,
+                    newVel,
+                    complete: false,
+                    distance: totalDistance + dist,
+                    averageVelocity: (totalDistance + dist) / dt,
                 };
             }
 
@@ -729,15 +788,17 @@ function stepSlewAxis(
             distance = distAccel + cruiseDist;
             newRad = normalizeAngle(pos + distance);
 
-            // Check for overshoot
+            // Check for overshoot or reaching target while cruising
             newAbsDistSlew = Math.abs(shortestAngularDistance(newRad, targetRad));
             if (newAbsDistSlew <= POSITION_TOLERANCE) {
+                // Reached target while cruising - cannot instantly stop.
+                // Return actual state without reporting completion.
                 return {
-                    newRad: targetRad,
-                    newVel: 0,
-                    complete: true,
-                    distance: totalDistance + angularDistance,
-                    averageVelocity: angularDistance / dt,
+                    newRad,
+                    newVel,
+                    complete: false,
+                    distance: totalDistance + distance,
+                    averageVelocity: (totalDistance + distance) / dt,
                 };
             }
 
@@ -780,6 +841,10 @@ export function stepSimulation(input: SimulationStepInput): SimulationStepOutcom
 
     const rangesError = validateRanges(input.trolleyRangeM, input.hookHeightRangeM);
     if (rangesError) return rangesError;
+
+    // Validate initial velocities against configured limits
+    const velocityError = validateVelocities(input.current, input.limits, "Current");
+    if (velocityError) return velocityError;
 
     // Clamp target to allowed ranges
     const clampedTarget: CranePose = {
@@ -938,6 +1003,12 @@ export { createDefaultState } from "./simulationTypes";
 export { createDefaultPose } from "./simulationTypes";
 
 /**
+ * Creates a new simulation state with updated pose and/or velocities.
+ * Re-exported from simulationTypes for convenience.
+ */
+export { withState } from "./simulationTypes";
+
+/**
  * Creates a SimulationStepInput from a crane catalogue entry and pose targets.
  *
  * Validates that the crane is supported and the required catalogue data exists.
@@ -977,11 +1048,16 @@ export function createSimulationInput(
         };
     }
 
+    // Validate initial velocities against configured limits
+    const effectiveLimits = limits ?? createMotionLimitsFromCatalogue(crane);
+    const velocityError = validateVelocities(current, effectiveLimits, "Current");
+    if (velocityError) return velocityError;
+
     return {
         current,
         target,
         dt,
-        limits: limits ?? createMotionLimitsFromCatalogue(crane),
+        limits: effectiveLimits,
         trolleyRangeM: trolleyRange,
         hookHeightRangeM: hookHeightRange,
     };
