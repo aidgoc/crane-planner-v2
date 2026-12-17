@@ -106,6 +106,62 @@ describe("B3 — Document Save & Load (S4 round-trip)", () => {
             (reloaded as unknown as { savedAt: string }).savedAt = "tampered";
         }).toThrow(TypeError);
     });
+
+    test("preserves __proto__ building and metadata keys as own properties across save and load", () => {
+        const baseScene = importSiteFromDxf(sampleDxf, { name: "Proto Key Site" });
+        const template = baseScene.buildings.tower_a!;
+        const buildingsWithProto: Record<string, typeof template> = {
+            tower_a: template,
+        };
+        Object.defineProperty(buildingsWithProto, "__proto__", {
+            value: {
+                ...template,
+                id: "__proto__",
+                label: "Hidden Obstacle",
+            },
+            enumerable: true,
+            writable: true,
+            configurable: true,
+        });
+
+        const metadataWithProto: Record<string, string> = {};
+        Object.defineProperty(metadataWithProto, "__proto__", {
+            value: "keep-me",
+            enumerable: true,
+            writable: true,
+            configurable: true,
+        });
+
+        const sceneWithProto: SiteScene = {
+            ...baseScene,
+            buildings: buildingsWithProto,
+        };
+        const doc = createPlanningDocument({
+            scene: sceneWithProto,
+            savedAt: "2026-12-16T17:30:00.000Z",
+            selectedId: "__proto__",
+            metadata: metadataWithProto,
+        });
+
+        expect(Object.hasOwn(doc.scene!.buildings, "__proto__")).toBe(true);
+        expect(Object.hasOwn(doc.metadata!, "__proto__")).toBe(true);
+
+        const json = serializeDocument(doc);
+        const reloaded = deserializeDocument(json);
+
+        expect(Object.hasOwn(reloaded.scene!.buildings, "__proto__")).toBe(true);
+        expect(
+            Object.getOwnPropertyDescriptor(reloaded.scene!.buildings, "__proto__")?.value.label,
+        ).toBe("Hidden Obstacle");
+        expect(Object.hasOwn(reloaded.metadata!, "__proto__")).toBe(true);
+        expect(Object.getOwnPropertyDescriptor(reloaded.metadata!, "__proto__")?.value).toBe(
+            "keep-me",
+        );
+        expect(reloaded.selectedId).toBe("__proto__");
+
+        // Re-serializing the reloaded document must also succeed without losing the key
+        expect(() => serializeDocument(reloaded)).not.toThrow();
+    });
 });
 
 describe("B3 — Strict SiteScene and PlanningDocument validation", () => {
@@ -281,6 +337,38 @@ describe("B3 — Strict SiteScene and PlanningDocument validation", () => {
             const road = s.road as Record<string, unknown>;
             delete road.note;
         });
+    });
+
+    test("validates selectedId against scene (rejects unknown id or non-null selectedId with null scene)", () => {
+        const base = makeBaseObject();
+
+        // Nonexistent selectedId on valid scene
+        expect(() =>
+            deserializeDocument(JSON.stringify({ ...base, selectedId: "nonexistent_object" })),
+        ).toThrow(RangeError);
+
+        // Non-null selectedId when scene is null
+        expect(() =>
+            deserializeDocument(
+                JSON.stringify({ ...base, scene: null, selectedId: "tower_a" }),
+            ),
+        ).toThrow(RangeError);
+
+        // Creating document directly also enforces selectedId validation
+        expect(() =>
+            createPlanningDocument({
+                scene: null,
+                selectedId: "tower_a",
+            }),
+        ).toThrow(RangeError);
+
+        // Valid null selectedId with null scene is allowed
+        expect(() =>
+            createPlanningDocument({
+                scene: null,
+                selectedId: null,
+            }),
+        ).not.toThrow();
     });
 
     test("rejects negative wind, non-positive powerLineClearanceM, and non-finite lift inputs", () => {
@@ -518,5 +606,49 @@ describe("B3 — Undo / Redo History and UndoableSceneStore", () => {
         expect(() => {
             (history.getCurrent() as { step: number }).step = 999;
         }).toThrow(TypeError);
+    });
+
+    test("rejects Date, Map, and Set in UndoHistory instead of silently turning them into {}", () => {
+        expect(() => createUndoHistory({ created: new Date() })).toThrow(RangeError);
+        expect(() => createUndoHistory({ items: new Map([["a", 1]]) })).toThrow(RangeError);
+        expect(() => createUndoHistory({ tags: new Set(["x"]) })).toThrow(RangeError);
+
+        const history = createUndoHistory<Record<string, unknown>>({ step: 0 });
+        expect(() => history.commit({ created: new Date() })).toThrow(RangeError);
+        expect(() => history.commit({ items: new Map() })).toThrow(RangeError);
+        expect(() => history.commit({ tags: new Set() })).toThrow(RangeError);
+        expect(history.getCurrent()).toEqual({ step: 0 });
+    });
+
+    test("throws when calling reset/resetHistory inside a transaction or passing an async callback", () => {
+        const baseScene = importSiteFromDxf(sampleDxf, { name: "Step 0" });
+        const store = createUndoableSceneStore(baseScene);
+
+        expect(() =>
+            store.runTransaction(() => {
+                store.setScene({ ...baseScene, name: "In Transaction" });
+                store.resetHistory();
+            }),
+        ).toThrow(RangeError);
+        // Transaction rolled back cleanly
+        expect(store.getScene()?.name).toBe("Step 0");
+        expect(store.getUndoCount()).toBe(0);
+
+        expect(() =>
+            store.runTransaction(async () => {
+                store.setScene({ ...baseScene, name: "Async Edit" });
+            }),
+        ).toThrow(RangeError);
+        expect(store.getScene()?.name).toBe("Step 0");
+
+        // Also reject non-async function returning a thenable / Promise and roll back
+        expect(() =>
+            store.runTransaction(() => {
+                store.setScene({ ...baseScene, name: "Thenable Edit" });
+                return Promise.resolve("done");
+            }),
+        ).toThrow(RangeError);
+        expect(store.getScene()?.name).toBe("Step 0");
+        expect(store.getUndoCount()).toBe(0);
     });
 });

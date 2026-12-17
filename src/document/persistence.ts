@@ -14,12 +14,13 @@
  * No code is copied from earlier cycles, Chili3D, or any external CAD base.
  */
 
-import type {
-    BuildingKind,
-    DataProvenance,
-    HeightSource,
-    OversailRule,
-    SiteScene,
+import {
+    hasSceneObject,
+    type BuildingKind,
+    type DataProvenance,
+    type HeightSource,
+    type OversailRule,
+    type SiteScene,
 } from "../scene/sceneModel";
 import { PLANNING_DISCLAIMER, WORLD_LENGTH_UNIT, type Point2DM } from "../scene/units";
 import { cloneAndFreeze } from "./utils";
@@ -513,6 +514,14 @@ function validatePlanningDocument(raw: unknown): asserts raw is PlanningDocument
     }
     if (raw.selectedId !== undefined && raw.selectedId !== null) {
         assertNonEmptyString("document.selectedId", raw.selectedId);
+        if (raw.scene === null) {
+            throw new RangeError("document.selectedId must be null when document.scene is null.");
+        }
+        if (!hasSceneObject(raw.scene, raw.selectedId)) {
+            throw new RangeError(
+                `document.selectedId ("${raw.selectedId}") does not exist in document.scene.`,
+            );
+        }
     }
     if (raw.towerLift !== undefined) {
         validateTowerLiftState(raw.towerLift);

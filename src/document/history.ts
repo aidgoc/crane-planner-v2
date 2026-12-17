@@ -144,6 +144,12 @@ export function createUndoHistory<T>(
         },
 
         runTransaction: <R>(fn: () => R): R => {
+            if (typeof fn !== "function") {
+                throw new RangeError("runTransaction callback must be a function.");
+            }
+            if (fn.constructor?.name === "AsyncFunction") {
+                throw new RangeError("runTransaction callback must be synchronous.");
+            }
             const isOutermost = transactionDepth === 0;
             if (isOutermost) {
                 transactionBaseline = current;
@@ -151,6 +157,15 @@ export function createUndoHistory<T>(
             transactionDepth += 1;
             try {
                 const result = fn();
+                if (
+                    result !== null &&
+                    (typeof result === "object" || typeof result === "function") &&
+                    typeof (result as { then?: unknown }).then === "function"
+                ) {
+                    throw new RangeError(
+                        "runTransaction callback must be synchronous and must not return a Promise.",
+                    );
+                }
                 if (isOutermost && transactionBaseline !== undefined) {
                     pushHistoryEntry(transactionBaseline, current);
                 }
@@ -169,6 +184,9 @@ export function createUndoHistory<T>(
         },
 
         reset: (state: T) => {
+            if (transactionDepth > 0) {
+                throw new RangeError("Cannot reset undo history while a transaction is active.");
+            }
             const snapshot = cloneAndFreeze(state);
             undoStack = [];
             redoStack = [];
@@ -193,6 +211,8 @@ export function createUndoableSceneStore(
 ): UndoableSceneStore {
     const baseStore = createSceneStore(initialScene);
     const history = createUndoHistory<SiteScene | null>(baseStore.getScene(), options);
+    let sceneTransactionDepth = 0;
+    let sceneTransactionBaseline: SiteScene | null = null;
 
     return {
         getScene: () => baseStore.getScene(),
@@ -239,18 +259,27 @@ export function createUndoableSceneStore(
         },
 
         runTransaction: <R>(fn: () => R): R => {
-            const baselineScene = baseStore.getScene();
+            const isOutermost = sceneTransactionDepth === 0;
+            if (isOutermost) {
+                sceneTransactionBaseline = baseStore.getScene();
+            }
+            sceneTransactionDepth += 1;
             try {
                 return history.runTransaction(fn);
             } catch (error) {
-                if (!deepEqual(baseStore.getScene(), baselineScene)) {
+                if (isOutermost && !deepEqual(baseStore.getScene(), sceneTransactionBaseline)) {
                     try {
-                        baseStore.setScene(baselineScene);
+                        baseStore.setScene(sceneTransactionBaseline);
                     } catch {
                         // Ignore secondary listener errors during rollback so the original error propagates.
                     }
                 }
                 throw error;
+            } finally {
+                sceneTransactionDepth -= 1;
+                if (isOutermost) {
+                    sceneTransactionBaseline = null;
+                }
             }
         },
 

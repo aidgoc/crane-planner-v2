@@ -21,8 +21,10 @@ export function deepFreeze<T>(value: T): T {
 }
 
 /**
- * Clones a value, normalizes `-0` to `+0` (matching JSON round-trip semantics),
- * strips `undefined` object properties, and deeply freezes the result.
+ * Clones a value, rejects non-plain built-in objects (`Date`, `Map`, `Set`, etc.),
+ * normalizes `-0` to `+0` (matching JSON round-trip semantics), preserves own
+ * enumerable keys including `"__proto__"` via `Object.defineProperty`, and strips
+ * `undefined` object properties.
  */
 function normalizeClone<T>(value: T): T {
     if (typeof value === "number") {
@@ -34,10 +36,23 @@ function normalizeClone<T>(value: T): T {
     if (Array.isArray(value)) {
         return value.map((item) => normalizeClone(item)) as unknown as T;
     }
+    const proto = Object.getPrototypeOf(value) as object | null;
+    if (proto !== Object.prototype && proto !== null) {
+        throw new RangeError(
+            "Snapshots only support plain objects, arrays, and primitives (Date, Map, Set, etc. are not supported).",
+        );
+    }
     const out: Record<string, unknown> = {};
-    for (const [key, prop] of Object.entries(value as Record<string, unknown>)) {
+    for (const key of Object.keys(value as Record<string, unknown>)) {
+        const descriptor = Object.getOwnPropertyDescriptor(value, key);
+        const prop = descriptor?.value;
         if (prop !== undefined) {
-            out[key] = normalizeClone(prop);
+            Object.defineProperty(out, key, {
+                value: normalizeClone(prop),
+                enumerable: true,
+                writable: true,
+                configurable: true,
+            });
         }
     }
     return out as T;
@@ -70,7 +85,12 @@ export function deepEqual(a: unknown, b: unknown): boolean {
     if (keysA.length !== keysB.length) {
         return false;
     }
-    const recA = a as Record<string, unknown>;
-    const recB = b as Record<string, unknown>;
-    return keysA.every((key) => Object.hasOwn(recB, key) && deepEqual(recA[key], recB[key]));
+    return keysA.every((key) => {
+        if (!Object.hasOwn(b as object, key)) {
+            return false;
+        }
+        const valA = Object.getOwnPropertyDescriptor(a, key)?.value;
+        const valB = Object.getOwnPropertyDescriptor(b, key)?.value;
+        return deepEqual(valA, valB);
+    });
 }
