@@ -18,12 +18,14 @@ const sampleDxf = readFileSync(
 );
 
 describe("B3 — Document Save & Load (S4 round-trip)", () => {
-    test("save then load returns identical SiteScene, towerLift, mobileLift, and metadata", () => {
+    test("save then load returns identical SiteScene, provisional lift states, selectedId, and metadata", () => {
         const scene = importSiteFromDxf(sampleDxf, { name: "Sample Site" });
         const doc = createPlanningDocument({
             scene,
             savedAt: "2026-12-16T17:30:00.000Z",
+            selectedId: "tower_a",
             towerLift: {
+                provisional: true,
                 craneId: "potain-mct-88",
                 jibM: 30,
                 positionM: { x: 45, y: 51 },
@@ -33,6 +35,7 @@ describe("B3 — Document Save & Load (S4 round-trip)", () => {
                 powerLineClearanceM: 6.0,
             },
             mobileLift: {
+                provisional: true,
                 center: { x: 20, y: 15 },
                 lengthSpread: 8,
                 widthSpread: 7.8,
@@ -59,6 +62,34 @@ describe("B3 — Document Save & Load (S4 round-trip)", () => {
 
         expect(reloaded).toEqual(doc);
         expect(reloaded.scene).toEqual(scene);
+        expect(reloaded.selectedId).toBe("tower_a");
+    });
+
+    test("normalizes -0 and strips undefined optional properties so round-trip is identical under Object.is", () => {
+        const doc = createPlanningDocument({
+            scene: null,
+            savedAt: "2026-12-16T17:30:00Z",
+            towerLift: undefined,
+            mobileLift: {
+                center: { x: -0, y: 10 },
+                lengthSpread: 8,
+                widthSpread: 7.8,
+                headingRad: -0,
+                totalWeight: 100,
+                eccentricityX: -0,
+                eccentricityY: 0,
+                padAreaM2: 2,
+                allowableBearingTM2: 20,
+            },
+        });
+
+        const reloaded = deserializeDocument(serializeDocument(doc));
+        expect(Object.is(doc.mobileLift?.center.x, 0)).toBe(true);
+        expect(Object.is(reloaded.mobileLift?.center.x, 0)).toBe(true);
+        expect(Object.is(reloaded.mobileLift?.headingRad, 0)).toBe(true);
+        expect(Object.hasOwn(doc, "towerLift")).toBe(false);
+        expect(Object.hasOwn(reloaded, "towerLift")).toBe(false);
+        expect(reloaded).toEqual(doc);
     });
 
     test("round-trips a document with null scene and returns frozen immutable objects", () => {
@@ -75,35 +106,197 @@ describe("B3 — Document Save & Load (S4 round-trip)", () => {
             (reloaded as unknown as { savedAt: string }).savedAt = "tampered";
         }).toThrow(TypeError);
     });
+});
 
-    test("rejects malformed JSON, unsupported schema versions, missing disclaimer, and invalid numbers", () => {
-        const validDoc = createPlanningDocument({
-            scene: importSiteFromDxf(sampleDxf),
+describe("B3 — Strict SiteScene and PlanningDocument validation", () => {
+    function makeBaseObject(): Record<string, unknown> {
+        const doc = createPlanningDocument({
+            scene: importSiteFromDxf(sampleDxf, { name: "Validation Site" }),
             savedAt: "2026-12-16T17:30:00.000Z",
         });
-        const baseObj = JSON.parse(serializeDocument(validDoc)) as Record<string, unknown>;
+        return JSON.parse(serializeDocument(doc)) as Record<string, unknown>;
+    }
+
+    test("rejects malformed JSON, wrong document version/disclaimer, non-ISO savedAt, and extra document fields", () => {
+        const base = makeBaseObject();
 
         expect(() => deserializeDocument("")).toThrow(RangeError);
         expect(() => deserializeDocument("{not valid json")).toThrow(RangeError);
-
         expect(() =>
-            deserializeDocument(JSON.stringify({ ...baseObj, schemaVersion: "99.0" })),
+            deserializeDocument(JSON.stringify({ ...base, schemaVersion: "99.0" })),
         ).toThrow(RangeError);
-
         expect(() =>
-            deserializeDocument(JSON.stringify({ ...baseObj, disclaimer: "Wrong text" })),
+            deserializeDocument(JSON.stringify({ ...base, disclaimer: "Wrong text" })),
         ).toThrow(RangeError);
-
+        expect(() => deserializeDocument(JSON.stringify({ ...base, savedAt: "2026" }))).toThrow(
+            RangeError,
+        );
         expect(() =>
-            deserializeDocument(JSON.stringify({ ...baseObj, savedAt: "not-a-date" })),
+            deserializeDocument(JSON.stringify({ ...base, savedAt: "12/16/2026" })),
         ).toThrow(RangeError);
+        expect(() =>
+            deserializeDocument(JSON.stringify({ ...base, savedAt: "not-a-date" })),
+        ).toThrow(RangeError);
+        expect(() =>
+            deserializeDocument(JSON.stringify({ ...base, unexpectedField: true })),
+        ).toThrow(RangeError);
+    });
 
-        const sceneBadUnits = {
-            ...(baseObj.scene as Record<string, unknown>),
-            units: "mm",
+    test("rejects invalid SiteScene provenance, citation, enums, height, id mismatch, boundary elements, poleCentersM, and road.note", () => {
+        const rejectScene = (mutate: (scene: Record<string, unknown>) => void): void => {
+            const base = makeBaseObject();
+            const scene = base.scene as Record<string, unknown>;
+            mutate(scene);
+            expect(() => deserializeDocument(JSON.stringify(base))).toThrow(RangeError);
         };
+
+        // Units & extra scene keys
+        rejectScene((s) => {
+            s.units = "mm";
+        });
+        rejectScene((s) => {
+            s.extraSceneKey = 123;
+        });
+
+        // Building provenance & citation
+        rejectScene((s) => {
+            const b = (s.buildings as Record<string, Record<string, unknown>>).tower_a!;
+            delete b.provenance;
+        });
+        rejectScene((s) => {
+            const b = (s.buildings as Record<string, Record<string, unknown>>).tower_a!;
+            b.provenance = "banana";
+        });
+        rejectScene((s) => {
+            const b = (s.buildings as Record<string, Record<string, unknown>>).tower_a!;
+            delete b.citation;
+        });
+        rejectScene((s) => {
+            const b = (s.buildings as Record<string, Record<string, unknown>>).tower_a!;
+            b.citation = "   ";
+        });
+
+        // Building enums, height >= 0, and id === key
+        rejectScene((s) => {
+            const b = (s.buildings as Record<string, Record<string, unknown>>).tower_a!;
+            b.kind = 42;
+        });
+        rejectScene((s) => {
+            const b = (s.buildings as Record<string, Record<string, unknown>>).tower_a!;
+            delete b.heightSource;
+        });
+        rejectScene((s) => {
+            const b = (s.buildings as Record<string, Record<string, unknown>>).tower_a!;
+            b.oversailRule = "anything_goes";
+        });
+        rejectScene((s) => {
+            const b = (s.buildings as Record<string, Record<string, unknown>>).tower_a!;
+            b.heightM = -5;
+        });
+        rejectScene((s) => {
+            const b = (s.buildings as Record<string, Record<string, unknown>>).tower_a!;
+            b.id = "different_id";
+        });
+
+        // Supply zone id === key
+        rejectScene((s) => {
+            const zones = s.supplyZones as Record<string, Record<string, unknown>>;
+            const firstKey = Object.keys(zones)[0];
+            if (firstKey) {
+                zones[firstKey]!.id = "mismatched_zone";
+            } else {
+                zones.zone_1 = {
+                    id: "mismatched_zone",
+                    label: "Zone 1",
+                    layer: "SUPPLY",
+                    polygonM: [
+                        { x: 0, y: 0 },
+                        { x: 5, y: 0 },
+                        { x: 5, y: 5 },
+                    ],
+                };
+            }
+        });
+
+        // Boundary elements shapes
+        rejectScene((s) => {
+            (s.boundary as Record<string, unknown>).elements = [1, "x", null];
+        });
+        rejectScene((s) => {
+            (s.boundary as Record<string, unknown>).elements = [
+                {
+                    type: "arc",
+                    center: { x: 0, y: 0 },
+                    radiusM: -10,
+                    startAngleRad: 0,
+                    endAngleRad: 1,
+                },
+            ];
+        });
+
+        // No-go zone provenance & citation
+        rejectScene((s) => {
+            const noGo = s.noGoZones as Array<Record<string, unknown>>;
+            const target = noGo[0] ?? {
+                id: "ng1",
+                label: "NG",
+                centerM: { x: 5, y: 5 },
+                radiusM: 3,
+                provenance: "INDICATIVE",
+                citation: "test",
+            };
+            delete target.citation;
+            s.noGoZones = [target];
+        });
+        rejectScene((s) => {
+            const noGo = s.noGoZones as Array<Record<string, unknown>>;
+            const target = noGo[0] ?? {
+                id: "ng1",
+                label: "NG",
+                centerM: { x: 5, y: 5 },
+                radiusM: 3,
+                provenance: "INDICATIVE",
+                citation: "test",
+            };
+            target.provenance = "banana";
+            s.noGoZones = [target];
+        });
+
+        // Power line provenance, citation, and poleCentersM
+        rejectScene((s) => {
+            const lines = s.powerLines as Array<Record<string, unknown>>;
+            delete lines[0]!.poleCentersM;
+        });
+        rejectScene((s) => {
+            const lines = s.powerLines as Array<Record<string, unknown>>;
+            lines[0]!.provenance = "banana";
+        });
+        rejectScene((s) => {
+            const lines = s.powerLines as Array<Record<string, unknown>>;
+            delete lines[0]!.citation;
+        });
+
+        // Road note
+        rejectScene((s) => {
+            const road = s.road as Record<string, unknown>;
+            delete road.note;
+        });
+    });
+
+    test("rejects negative wind, non-positive powerLineClearanceM, and non-finite lift inputs", () => {
         expect(() =>
-            deserializeDocument(JSON.stringify({ ...baseObj, scene: sceneBadUnits })),
+            createPlanningDocument({
+                scene: null,
+                towerLift: {
+                    craneId: "potain-mct-88",
+                    jibM: 30,
+                    positionM: { x: 0, y: 0 },
+                    loadT: 2,
+                    radiusM: 20,
+                    windKmh: -5,
+                    powerLineClearanceM: null,
+                },
+            }),
         ).toThrow(RangeError);
 
         expect(() =>
@@ -111,12 +304,12 @@ describe("B3 — Document Save & Load (S4 round-trip)", () => {
                 scene: null,
                 towerLift: {
                     craneId: "potain-mct-88",
-                    jibM: -30,
+                    jibM: 30,
                     positionM: { x: 0, y: 0 },
                     loadT: 2,
                     radiusM: 20,
                     windKmh: null,
-                    powerLineClearanceM: null,
+                    powerLineClearanceM: 0,
                 },
             }),
         ).toThrow(RangeError);
@@ -140,14 +333,13 @@ describe("B3 — Document Save & Load (S4 round-trip)", () => {
     });
 });
 
-describe("B3 — Undo / Redo History and UndoableSceneStore (S6)", () => {
-    // Hand-worked S6 polygon test:
-    //   Initial polygon: 10 m x 10 m square: (0,0) -> (10,0) -> (10,10) -> (0,10).
-    //     Area = 10 * 10 = 100 m^2.
-    //   Vertex edit: move corner (10, 10) to (12, 10), forming a trapezoid with bases 10 m and 12 m, height 10 m.
-    //     Edited area = 0.5 * (10 + 12) * 10 = 110 m^2.
-    //   Undo restores the 10 x 10 m polygon (area = 100 m^2); redo re-applies 110 m^2.
-    test("supports polygon vertex edit, undo back to 100 m^2, and redo back to 110 m^2", () => {
+describe("B3 — Undo / Redo History and UndoableSceneStore", () => {
+    // Hand-worked B3 scene-undo verification with S6 polygon geometry:
+    //   Initial polygon: 10 m x 10 m square -> area = 10 * 10 = 100 m^2.
+    //   Updated polygon: move (10, 10) to (12, 10) -> area = 0.5 * (10 + 12) * 10 = 110 m^2.
+    //   Undo restores 100 m^2; redo re-applies 110 m^2.
+    //   (Tests B3 scene-store undo behaviour; vertex-editing UI/logic is separate from B3.)
+    test("supports polygon scene undo back to 100 m^2 and redo back to 110 m^2", () => {
         const baseScene = importSiteFromDxf(sampleDxf, { name: "S6 Test Site" });
         const squareScene: SiteScene = {
             ...baseScene,
@@ -190,56 +382,122 @@ describe("B3 — Undo / Redo History and UndoableSceneStore (S6)", () => {
         expect(store.canRedo()).toBe(false);
         expect(computePolygonAreaM2(store.getScene()!.boundary.closedPolygonM)).toBeCloseTo(110, 9);
 
+        // No-op commit with identical scene does not push a duplicate undo step
+        store.setScene(structuredClone(editedScene));
+        expect(store.getUndoCount()).toBe(1);
+
         const undone = store.undo();
-        expect(undone).not.toBeNull();
-        expect(computePolygonAreaM2(undone!.boundary.closedPolygonM)).toBeCloseTo(100, 9);
+        expect(undone.applied).toBe(true);
+        expect(computePolygonAreaM2(undone.scene!.boundary.closedPolygonM)).toBeCloseTo(100, 9);
         expect(store.canUndo()).toBe(false);
         expect(store.canRedo()).toBe(true);
         expect(events.at(-1)?.type).toBe("scene-loaded");
 
-        // Calling undo again when at baseline (even while canRedo is true) must return null and preserve state
-        expect(store.undo()).toBeNull();
-        expect(computePolygonAreaM2(store.getScene()!.boundary.closedPolygonM)).toBeCloseTo(100, 9);
+        // Empty-stack undo reports applied: false and preserves current scene
+        const extraUndo = store.undo();
+        expect(extraUndo.applied).toBe(false);
+        expect(computePolygonAreaM2(extraUndo.scene!.boundary.closedPolygonM)).toBeCloseTo(100, 9);
 
         const redone = store.redo();
-        expect(redone).not.toBeNull();
-        expect(computePolygonAreaM2(redone!.boundary.closedPolygonM)).toBeCloseTo(110, 9);
+        expect(redone.applied).toBe(true);
+        expect(computePolygonAreaM2(redone.scene!.boundary.closedPolygonM)).toBeCloseTo(110, 9);
         expect(store.canUndo()).toBe(true);
         expect(store.canRedo()).toBe(false);
     });
 
-    test("handles undo back to null initial scene and clears redo on new commit", () => {
+    test("distinguishes restoring a null baseline from empty-stack undo/redo", () => {
         const sceneA = importSiteFromDxf(sampleDxf, { name: "Scene A" });
-        const sceneB = importSiteFromDxf(sampleDxf, { name: "Scene B" });
         const store = createUndoableSceneStore(null);
 
         store.setScene(sceneA);
-        store.setScene(sceneB);
-        expect(store.getUndoCount()).toBe(2);
+        expect(store.getUndoCount()).toBe(1);
 
-        expect(store.undo()?.name).toBe("Scene A");
-        expect(store.canRedo()).toBe(true);
-
-        // New edit after undo clears redo history
-        const sceneC = importSiteFromDxf(sampleDxf, { name: "Scene C" });
-        store.setScene(sceneC);
-        expect(store.canRedo()).toBe(false);
-        expect(store.redo()).toBeNull();
-
-        // Undo twice reaches null baseline
-        expect(store.undo()?.name).toBe("Scene A");
-        expect(store.undo()).toBeNull();
-        expect(store.getScene()).toBeNull();
+        // Restoring null baseline succeeds with applied: true, scene: null
+        const restoredNull = store.undo();
+        expect(restoredNull).toEqual({ applied: true, scene: null });
         expect(store.canUndo()).toBe(false);
         expect(store.canRedo()).toBe(true);
 
-        store.resetHistory(sceneA);
-        expect(store.getScene()?.name).toBe("Scene A");
-        expect(store.canUndo()).toBe(false);
-        expect(store.canRedo()).toBe(false);
+        // Calling undo again returns applied: false
+        expect(store.undo()).toEqual({ applied: false, scene: null });
+
+        // Redoing from null restores sceneA; calling redo again returns applied: false
+        const redone = store.redo();
+        expect(redone.applied).toBe(true);
+        expect(redone.scene?.name).toBe("Scene A");
+        expect(store.redo().applied).toBe(false);
     });
 
-    test("generic UndoHistory enforces maxEntries, isolation, and rejects invalid limits", () => {
+    test("keeps undo intact if a subscriber throws during setScene", () => {
+        const sceneA = importSiteFromDxf(sampleDxf, { name: "Scene A" });
+        const sceneB = importSiteFromDxf(sampleDxf, { name: "Scene B" });
+        const store = createUndoableSceneStore(sceneA);
+
+        const unsubscribe = store.subscribe(() => {
+            throw new Error("subscriber failure");
+        });
+
+        expect(() => store.setScene(sceneB)).toThrow("subscriber failure");
+        expect(store.getScene()?.name).toBe("Scene B");
+        expect(store.canUndo()).toBe(true);
+        expect(store.getUndoCount()).toBe(1);
+
+        unsubscribe();
+        const reverted = store.undo();
+        expect(reverted.applied).toBe(true);
+        expect(reverted.scene?.name).toBe("Scene A");
+    });
+
+    test("UndoHistory.commit clones before mutating stacks so non-cloneable inputs do not corrupt undo or redo", () => {
+        const history = createUndoHistory<Record<string, unknown>>({ step: 0 });
+        history.commit({ step: 1 });
+        history.commit({ step: 2 });
+        expect(history.undo()).toEqual({ applied: true, state: { step: 1 } });
+
+        expect(history.getUndoCount()).toBe(1);
+        expect(history.getRedoCount()).toBe(1);
+
+        // A function cannot be structuredClone'd
+        expect(() => history.commit({ bad: () => 42 })).toThrow();
+
+        // Stacks and current state remain untouched
+        expect(history.getCurrent()).toEqual({ step: 1 });
+        expect(history.getUndoCount()).toBe(1);
+        expect(history.getRedoCount()).toBe(1);
+        expect(history.redo()).toEqual({ applied: true, state: { step: 2 } });
+    });
+
+    test("batches continuous drag edits via runTransaction into one undo entry and rolls back on throw", () => {
+        const baseScene = importSiteFromDxf(sampleDxf, { name: "Step 0" });
+        const store = createUndoableSceneStore(baseScene, { maxEntries: 100 });
+
+        // Simulate 300 drag edits inside one transaction — must not evict original state
+        store.runTransaction(() => {
+            for (let i = 1; i <= 300; i += 1) {
+                store.setScene({ ...baseScene, name: `Drag ${i}` });
+            }
+        });
+
+        expect(store.getScene()?.name).toBe("Drag 300");
+        expect(store.getUndoCount()).toBe(1);
+
+        const reverted = store.undo();
+        expect(reverted.applied).toBe(true);
+        expect(reverted.scene?.name).toBe("Step 0");
+
+        // Throwing inside a transaction rolls back to the pre-transaction state
+        expect(() =>
+            store.runTransaction(() => {
+                store.setScene({ ...baseScene, name: "Partial Drag" });
+                throw new Error("drag aborted");
+            }),
+        ).toThrow("drag aborted");
+
+        expect(store.getScene()?.name).toBe("Step 0");
+        expect(store.getUndoCount()).toBe(0);
+    });
+
+    test("generic UndoHistory enforces maxEntries, clears redo on new commit, and rejects invalid limits", () => {
         expect(() => createUndoHistory({ step: 0 }, { maxEntries: 0 })).toThrow(RangeError);
         expect(() => createUndoHistory({ step: 0 }, { maxEntries: 1.5 })).toThrow(RangeError);
 
@@ -248,13 +506,15 @@ describe("B3 — Undo / Redo History and UndoableSceneStore (S6)", () => {
         history.commit({ step: 2 });
         history.commit({ step: 3 });
 
-        // Max 2 undo steps retained: step 3 -> 2 -> 1 (step 0 evicted)
         expect(history.getUndoCount()).toBe(2);
-        expect(history.undo()).toEqual({ step: 2 });
-        expect(history.undo()).toEqual({ step: 1 });
-        expect(history.undo()).toBeNull();
+        expect(history.undo()).toEqual({ applied: true, state: { step: 2 } });
+        expect(history.undo()).toEqual({ applied: true, state: { step: 1 } });
+        expect(history.undo()).toEqual({ applied: false, state: { step: 1 } });
 
-        // Returned state is frozen
+        expect(history.redo()).toEqual({ applied: true, state: { step: 2 } });
+        history.commit({ step: 99 });
+        expect(history.canRedo()).toBe(false);
+
         expect(() => {
             (history.getCurrent() as { step: number }).step = 999;
         }).toThrow(TypeError);
