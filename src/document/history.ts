@@ -124,6 +124,9 @@ export function createUndoHistory<T>(
         },
 
         undo: () => {
+            if (transactionDepth > 0) {
+                throw new RangeError("Cannot undo while a transaction is active.");
+            }
             const previous = undoStack.pop();
             if (previous === undefined) {
                 return { applied: false, state: current };
@@ -134,6 +137,9 @@ export function createUndoHistory<T>(
         },
 
         redo: () => {
+            if (transactionDepth > 0) {
+                throw new RangeError("Cannot redo while a transaction is active.");
+            }
             const next = redoStack.pop();
             if (next === undefined) {
                 return { applied: false, state: current };

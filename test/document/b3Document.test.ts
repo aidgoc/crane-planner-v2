@@ -651,4 +651,47 @@ describe("B3 — Undo / Redo History and UndoableSceneStore", () => {
         expect(store.getScene()?.name).toBe("Step 0");
         expect(store.getUndoCount()).toBe(0);
     });
+
+    test("guards undo() and redo() during active transactions and preserves both history stacks", () => {
+        const baseScene = importSiteFromDxf(sampleDxf, { name: "Step 0" });
+        const store = createUndoableSceneStore(baseScene);
+        store.setScene({ ...baseScene, name: "Step 1" });
+        store.setScene({ ...baseScene, name: "Step 2" });
+        expect(store.undo().scene?.name).toBe("Step 1");
+
+        expect(store.getUndoCount()).toBe(1);
+        expect(store.getRedoCount()).toBe(1);
+
+        // Uncaught undo() inside a transaction throws and rolls back edits while keeping both stacks intact
+        expect(() =>
+            store.runTransaction(() => {
+                store.setScene({ ...baseScene, name: "Mid Drag" });
+                store.undo();
+            }),
+        ).toThrow(RangeError);
+        expect(store.getScene()?.name).toBe("Step 1");
+        expect(store.getUndoCount()).toBe(1);
+        expect(store.getRedoCount()).toBe(1);
+
+        // Uncaught redo() inside a transaction throws and rolls back edits while keeping both stacks intact
+        expect(() =>
+            store.runTransaction(() => {
+                store.setScene({ ...baseScene, name: "Mid Drag 2" });
+                store.redo();
+            }),
+        ).toThrow(RangeError);
+        expect(store.getScene()?.name).toBe("Step 1");
+        expect(store.getUndoCount()).toBe(1);
+        expect(store.getRedoCount()).toBe(1);
+
+        // Caught undo()/redo() inside a transaction leaves the transaction usable and preserves stacks
+        store.runTransaction(() => {
+            store.setScene({ ...baseScene, name: "Committed Drag" });
+            expect(() => store.undo()).toThrow(RangeError);
+            expect(() => store.redo()).toThrow(RangeError);
+        });
+        expect(store.getScene()?.name).toBe("Committed Drag");
+        expect(store.getUndoCount()).toBe(2);
+        expect(store.getRedoCount()).toBe(0);
+    });
 });
