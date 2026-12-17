@@ -22,7 +22,8 @@ bundled with this project.
 | --- | --- | --- | --- |
 | Grove GMK5250L-1 | Crane name | Grove GMK5250L-1 load chart, page 17 | VERIFIED |
 | 2025-02-11_KB_MTW_PG_GMK5250L-1_V2.indd | PDF title | Manufacturer PDF metadata, page 17 | VERIFIED |
-| 0.8 m | Pivot offset | Legacy Cycle 3 `craneModel.js` KIT; not used in M1 | INDICATIVE, not used in M1 |
+| 0.8 m | Pivot offset (horizontal distance from slew centre to boom foot; not used in M1) | Legacy Cycle 3 `craneModel.js` KIT; default in M6 | INDICATIVE, not used in M1 |
+| 2.5 m | Boom pivot height above ground `z = 0` (carrier chassis height; not a manufacturer dimension) | Legacy carrier height; default in M6 (`INDICATIVE_BOOM_PIVOT_HEIGHT_M`) | INDICATIVE |
 | 1e-9 m (`MOBILE_CRANE_RADIUS_MATCH_TOLERANCE_M`) | Solver floating-point matching tolerance only; not a manufacturer chart value or engineering allowance; not for interpolation or general radius rounding | M1 exact chart-radius matching | INDICATIVE |
 | 13.3 m, 23.6 m, 38.0 m, 52.4 m, 70.0 m | Boom length rows | Grove GMK5250L-1 load chart, p. 17 | VERIFIED |
 | 5 m, 8 m, 10 m, 11 m, 12 m, 15 m, 20 m, 30 m | Radius columns | Grove GMK5250L-1 load chart, p. 17 | VERIFIED |

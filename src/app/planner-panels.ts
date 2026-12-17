@@ -24,23 +24,48 @@ export function createProjectPanelMarkup(): string {
 export function createPropertiesPanelMarkup(): string {
     return `
         <section class="planner-section" id="crane-section" tabindex="-1" aria-labelledby="crane-section-heading">
-            <h3 id="crane-section-heading">Crane and lift</h3>
+            <div class="planner-mode-row">
+                <h3 id="crane-section-heading">Crane and lift</h3>
+                <div class="planner-mode-toggle" role="group" aria-label="Crane planner mode">
+                    <button class="planner-mode-button is-active" type="button" data-planner-mode="tower" aria-pressed="true">Tower</button>
+                    <button class="planner-mode-button" type="button" data-planner-mode="mobile" aria-pressed="false">Mobile (M6)</button>
+                </div>
+            </div>
             <p class="planner-error" id="catalogue-error" role="alert" hidden></p>
             <fieldset id="crane-fields" aria-labelledby="crane-section-heading" disabled>
                 <p class="field-note" id="sample-note" hidden>Example values for the synthetic sample site. Not recommendations.</p>
-                <label class="field">Crane <select id="crane-select"></select></label>
-                <label class="field">Jib length (m) <select id="jib-select" aria-describedby="jib-note"></select></label>
-                <p class="field-note" id="jib-note">The starting jib length is INDICATIVE, not a manufacturer recommendation.</p>
-                <div class="field-pair">
-                    <label class="field">Mast X, east (m) <input id="mast-x" type="number" step="any"></label>
-                    <label class="field">Mast Y, north (m) <input id="mast-y" type="number" step="any"></label>
-                    <label class="field">Load (t) <input id="load-t" type="number" min="0" step="any"></label>
-                    <label class="field">Hook radius (m) <input id="radius-m" type="number" min="0" step="any"></label>
+                <div id="tower-fields">
+                    <label class="field">Crane <select id="crane-select"></select></label>
+                    <label class="field">Jib length (m) <select id="jib-select" aria-describedby="jib-note"></select></label>
+                    <p class="field-note" id="jib-note">The starting jib length is INDICATIVE, not a manufacturer recommendation.</p>
+                    <div class="field-pair">
+                        <label class="field">Mast X, east (m) <input id="mast-x" type="number" step="any"></label>
+                        <label class="field">Mast Y, north (m) <input id="mast-y" type="number" step="any"></label>
+                        <label class="field">Load (t) <input id="load-t" type="number" min="0" step="any"></label>
+                        <label class="field">Hook radius (m) <input id="radius-m" type="number" min="0" step="any"></label>
+                    </div>
+                    <label class="field">Wind (km/h, optional) <input id="wind-kmh" type="number" min="0" step="any"></label>
+                    <label class="field" id="clearance-field" hidden>Power-line clearance (m), INDICATIVE
+                        <input id="clearance-m" type="number" min="0" step="any">
+                    </label>
                 </div>
-                <label class="field">Wind (km/h, optional) <input id="wind-kmh" type="number" min="0" step="any"></label>
-                <label class="field" id="clearance-field" hidden>Power-line clearance (m), INDICATIVE
-                    <input id="clearance-m" type="number" min="0" step="any">
-                </label>
+                <div id="mobile-fields" hidden>
+                    <p class="field-note">Boom pivot offset 0.8 m and pivot height 2.5 m are INDICATIVE (not manufacturer dimensions).</p>
+                    <div class="field-pair">
+                        <label class="field">Crane X, east (m) <input id="mobile-x" type="number" step="any"></label>
+                        <label class="field">Crane Y, north (m) <input id="mobile-y" type="number" step="any"></label>
+                        <label class="field">Boom length (m) <input id="mobile-boom-length" type="number" min="0" step="any"></label>
+                        <label class="field">Boom radius (m) <input id="mobile-boom-radius" type="number" min="0" step="any"></label>
+                        <label class="field">Elevation (deg) <input id="mobile-elevation" type="number" min="0" max="90" step="any"></label>
+                        <label class="field">Slew from +X (deg) <input id="mobile-slew" type="number" step="any"></label>
+                    </div>
+                    <label class="field">Building clearance (m, optional)
+                        <input id="mobile-building-clearance" type="number" min="0" step="any">
+                    </label>
+                    <label class="field" id="mobile-power-clearance-field" hidden>Power-line clearance (m), INDICATIVE
+                        <input id="mobile-power-clearance" type="number" min="0" step="any">
+                    </label>
+                </div>
             </fieldset>
         </section>
         <section class="planner-section" id="planning-section" tabindex="-1" aria-labelledby="planning-section-heading">

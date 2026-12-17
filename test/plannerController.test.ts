@@ -246,4 +246,23 @@ describe("planner controller", () => {
         expect(document.querySelector("#header-project-name")?.textContent).toBe("DGOC sample site (synthetic)");
         expect(field("#mast-x").value).toBe("45");
     });
+
+    it("switches to Mobile (M6) mode, shows numeric distance readout, red FAIL highlight, and disclaimer", () => {
+        const viewport = setup();
+        field("#load-sample").click();
+        const mobileBtn = document.querySelector<HTMLButtonElement>('[data-planner-mode="mobile"]');
+        if (!mobileBtn) throw new Error("Mobile mode button missing");
+        mobileBtn.click();
+
+        expect(document.querySelector("#properties-heading")?.textContent).toBe("Mobile boom clearance (M6)");
+        const resultsText = document.querySelector("#results")?.textContent ?? "";
+        expect(resultsText).toContain("Minimum 3D distance");
+        expect(resultsText).toContain("INDICATIVE");
+        expect(resultsText).toContain("Planning aid, not a certified lift plan.");
+        expect(document.querySelector(".clearance-readout")?.getAttribute("data-status")).toBe("FAIL");
+
+        const boomGroup = viewport.objects.find((obj) => obj.name === "Mobile boom (M6)");
+        expect(boomGroup).toBeDefined();
+        expect(boomGroup?.userData.underClearance).toBe(true);
+    });
 });
