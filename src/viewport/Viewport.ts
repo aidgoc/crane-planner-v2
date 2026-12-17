@@ -2,6 +2,15 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { appToThree } from '../utils/coordinates';
 import type { SceneBoundingBoxM } from '../scene/sceneModel';
+import {
+  IDLE_MEASUREMENT_STATE,
+  MeasurementController,
+  cloneMeasurementState,
+  type MeasurementState,
+} from './measurement';
+import { PLAN_NEAR_M, configurePlanCamera, normalizeViewportAspect } from './planCamera';
+
+export type ViewMode = '3d' | 'plan';
 
 export interface ViewportOptions {
   container: HTMLElement;
@@ -13,7 +22,19 @@ export class Viewport {
   private renderer: THREE.WebGLRenderer;
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
+  private planCamera: THREE.OrthographicCamera;
+  private activeCamera: THREE.PerspectiveCamera | THREE.OrthographicCamera;
   private controls: OrbitControls;
+  private planControls: OrbitControls;
+  private activeControls: OrbitControls;
+  private viewMode: ViewMode = '3d';
+  private planHalfHeightM = 10;
+  private lastBounds: SceneBoundingBoxM | null = null;
+  private perspectiveNeedsFrame = false;
+  private planNeedsFrame = false;
+  private measurement: MeasurementController | null = null;
+  private readonly measurementListeners = new Set<(state: MeasurementState) => void>();
+  private readonly viewModeListeners = new Set<(mode: ViewMode) => void>();
   private animationFrameId: number | null = null;
   private isDestroyed = false;
   private isAvailable = true;
@@ -42,7 +63,20 @@ export class Viewport {
       this.renderer = this.createRenderer();
       this.scene = this.createScene();
       this.camera = this.createCamera();
+      this.planCamera = this.createPlanCamera();
+      this.activeCamera = this.camera;
       this.controls = this.createControls();
+      this.planControls = this.createPlanControls();
+      this.planControls.enabled = false;
+      this.activeControls = this.controls;
+      this.measurement = new MeasurementController({
+        canvas: this.renderer.domElement,
+        getCamera: () => this.activeCamera,
+        getViewMode: () => this.viewMode,
+        addObject: (object) => this.addObject(object),
+        removeObject: (object) => this.removeObject(object),
+        onChange: (state) => this.emitMeasurementChange(state),
+      });
 
       this.setupResizeHandler();
       this.renderer.domElement.addEventListener('webglcontextlost', this.webGLContextLostHandler);
@@ -95,11 +129,43 @@ export class Viewport {
   }
 
   private createCamera(): THREE.PerspectiveCamera {
-    const aspect = this.container.clientWidth / this.container.clientHeight;
+    const aspect = normalizeViewportAspect(this.container.clientWidth / this.container.clientHeight);
     const camera = new THREE.PerspectiveCamera(60, aspect, 0.1, 10000);
     camera.position.set(50, 50, 50);
     camera.lookAt(0, 0, 0);
     return camera;
+  }
+
+  private createPlanCamera(): THREE.OrthographicCamera {
+    const aspect = this.getViewportAspect();
+    const halfHeight = this.planHalfHeightM;
+    const camera = new THREE.OrthographicCamera(
+      -halfHeight * aspect,
+      halfHeight * aspect,
+      halfHeight,
+      -halfHeight,
+      PLAN_NEAR_M,
+      10000,
+    );
+    camera.position.set(0, 100, 0);
+    camera.up.set(0, 0, -1);
+    camera.lookAt(0, 0, 0);
+    return camera;
+  }
+
+  private getViewportAspect(): number {
+    return normalizeViewportAspect(this.container.clientWidth / this.container.clientHeight);
+  }
+
+  private getViewportCssHeight(): number {
+    const containerHeight = this.container.clientHeight;
+    if (Number.isFinite(containerHeight) && containerHeight > 0) return containerHeight;
+    return this.renderer.domElement.getBoundingClientRect().height;
+  }
+
+  private syncMeasurementMarkerScale(viewportHeightCss = this.getViewportCssHeight()): void {
+    if (this.isDestroyed || this.viewMode !== 'plan' || !this.measurement) return;
+    this.measurement.updatePlanMarkerScale(this.planCamera, viewportHeightCss);
   }
 
   private createControls(): OrbitControls {
@@ -122,6 +188,37 @@ export class Viewport {
       controls.addEventListener('change', () => {
         if (!this.isDestroyed && this.camera.position.y < MIN_CAMERA_Y) {
           this.camera.position.y = MIN_CAMERA_Y;
+        }
+      });
+
+      return controls;
+    } catch (error) {
+      this.attemptCleanup(() => controls.dispose());
+      throw error;
+    }
+  }
+
+  private createPlanControls(): OrbitControls {
+    const controls = new OrbitControls(this.planCamera, this.renderer.domElement);
+    try {
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.05;
+      controls.enablePan = true;
+      controls.panSpeed = 1.0;
+      controls.enableZoom = true;
+      controls.zoomSpeed = 1.0;
+      controls.enableRotate = false;
+      controls.screenSpacePanning = true;
+      controls.mouseButtons.LEFT = THREE.MOUSE.PAN;
+      controls.touches.ONE = THREE.TOUCH.PAN;
+      controls.minPolarAngle = Math.PI / 2;
+      controls.maxPolarAngle = Math.PI / 2;
+      controls.target.set(0, 0, 0);
+      controls.update();
+
+      controls.addEventListener('change', () => {
+        if (!this.isDestroyed && this.viewMode === 'plan') {
+          this.syncMeasurementMarkerScale();
         }
       });
 
@@ -231,6 +328,20 @@ export class Viewport {
   }
 
   public frameBounds(bounds: SceneBoundingBoxM): void {
+    // A new authoritative bounds set means a new site; the old measurement is stale.
+    this.clearMeasurement();
+    this.lastBounds = bounds;
+
+    if (this.viewMode === 'plan') {
+      this.applyPlanFrame(bounds);
+      this.perspectiveNeedsFrame = true;
+    } else {
+      this.framePerspectiveCamera(bounds);
+      this.planNeedsFrame = true;
+    }
+  }
+
+  private framePerspectiveCamera(bounds: SceneBoundingBoxM): void {
     const center = appToThree({
       x: (bounds.min.x + bounds.max.x) / 2,
       y: (bounds.min.y + bounds.max.y) / 2,
@@ -250,6 +361,96 @@ export class Viewport {
     this.controls.update();
   }
 
+  private applyPlanFrame(bounds: SceneBoundingBoxM): void {
+    const fit = configurePlanCamera(this.planCamera, bounds, this.getViewportAspect());
+    this.planHalfHeightM = fit.halfHeightM;
+    this.planControls.target.set(fit.target.x, fit.target.y, fit.target.z);
+    this.planControls.update();
+    this.syncMeasurementMarkerScale();
+  }
+
+  public getViewMode(): ViewMode {
+    return this.viewMode;
+  }
+
+  /**
+   * Switches the active camera without recreating the scene or renderer.
+   * Each camera and its controls keep their own state across switches. If a new
+   * site was framed while the other mode was active, that camera is reframed
+   * from the latest bounds the first time it becomes active again.
+   */
+  public setViewMode(mode: ViewMode): void {
+    if (mode === this.viewMode) return;
+
+    if (mode === 'plan') {
+      if (this.planNeedsFrame && this.lastBounds) {
+        this.applyPlanFrame(this.lastBounds);
+      }
+      this.planNeedsFrame = false;
+      this.viewMode = 'plan';
+      this.activeCamera = this.planCamera;
+      this.activeControls = this.planControls;
+      this.controls.enabled = false;
+      this.planControls.enabled = true;
+      this.planControls.update();
+    } else {
+      if (this.perspectiveNeedsFrame && this.lastBounds) {
+        this.framePerspectiveCamera(this.lastBounds);
+      }
+      this.perspectiveNeedsFrame = false;
+      this.viewMode = '3d';
+      this.activeCamera = this.camera;
+      this.activeControls = this.controls;
+      this.planControls.enabled = false;
+      this.controls.enabled = true;
+      this.controls.update();
+    }
+
+    // Leaving plan mode must never leave a measurement armed or visible.
+    this.measurement?.handleViewModeChange(mode);
+    this.syncMeasurementMarkerScale();
+    this.emitViewModeChange(mode);
+  }
+
+  public getMeasurement(): MeasurementState {
+    return this.measurement?.getState() ?? IDLE_MEASUREMENT_STATE;
+  }
+
+  /** Starts a fresh plan measurement. Returns false outside plan mode. */
+  public beginMeasurement(): boolean {
+    if (this.isDestroyed || !this.isAvailable) return false;
+    return this.measurement?.begin() ?? false;
+  }
+
+  /** Removes a partial or completed measurement and its overlay. */
+  public clearMeasurement(): void {
+    if (this.isDestroyed) return;
+    this.measurement?.clear();
+  }
+
+  public onMeasurementChange(listener: (state: MeasurementState) => void): () => void {
+    this.measurementListeners.add(listener);
+    return () => {
+      this.measurementListeners.delete(listener);
+    };
+  }
+
+  public onViewModeChange(listener: (mode: ViewMode) => void): () => void {
+    this.viewModeListeners.add(listener);
+    return () => {
+      this.viewModeListeners.delete(listener);
+    };
+  }
+
+  private emitMeasurementChange(state: MeasurementState): void {
+    const snapshot = cloneMeasurementState(state);
+    for (const listener of [...this.measurementListeners]) listener(snapshot);
+  }
+
+  private emitViewModeChange(mode: ViewMode): void {
+    for (const listener of [...this.viewModeListeners]) listener(mode);
+  }
+
   public removeReferenceObject(): void {
     const references = this.scene.children.filter((child) => child.userData.isReferenceObject === true);
     references.forEach((object) => {
@@ -266,22 +467,36 @@ export class Viewport {
       const height = this.container.clientHeight;
 
       if (width === this.lastWidth && height === this.lastHeight) return;
+      if (width <= 0 || height <= 0) return;
 
       this.lastWidth = width;
       this.lastHeight = height;
 
-      this.camera.aspect = width / height;
+      const aspect = normalizeViewportAspect(width / height);
+      this.camera.aspect = aspect;
       this.camera.updateProjectionMatrix();
+
+      this.planCamera.left = -this.planHalfHeightM * aspect;
+      this.planCamera.right = this.planHalfHeightM * aspect;
+      this.planCamera.top = this.planHalfHeightM;
+      this.planCamera.bottom = -this.planHalfHeightM;
+      this.planCamera.updateProjectionMatrix();
 
       this.renderer.setSize(width, height);
       this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      this.syncMeasurementMarkerScale(height);
     };
 
     window.addEventListener('resize', handleResize);
     this.resizeHandler = handleResize;
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resizeObserver = new ResizeObserver(handleResize);
+      this.resizeObserver.observe(this.container);
+    }
   }
 
   private resizeHandler: (() => void) | null = null;
+  private resizeObserver: ResizeObserver | null = null;
 
   private startRenderLoop(): void {
     const animate = (): void => {
@@ -292,9 +507,10 @@ export class Viewport {
 
       this.animationFrameId = requestAnimationFrame(animate);
 
-      this.controls.update();
+      this.activeControls.update();
+      this.syncMeasurementMarkerScale();
 
-      this.renderer.render(this.scene, this.camera);
+      this.renderer.render(this.scene, this.activeCamera);
     };
 
     animate();
@@ -336,8 +552,14 @@ export class Viewport {
     return this.camera;
   }
 
+  /** Returns the camera currently used for rendering. */
+  public getActiveCamera(): THREE.PerspectiveCamera | THREE.OrthographicCamera {
+    return this.activeCamera;
+  }
+
+  /** Returns the controls attached to the active camera. */
   public getControls(): OrbitControls {
-    return this.controls;
+    return this.activeControls;
   }
 
   public getRenderer(): THREE.WebGLRenderer {
@@ -400,14 +622,32 @@ export class Viewport {
 
     this.stopRenderLoop();
 
+    const measurement = this.measurement;
+    this.measurement = null;
+    if (measurement) {
+      this.attemptCleanup(() => measurement.destroy());
+    }
+    this.measurementListeners.clear();
+    this.viewModeListeners.clear();
+
     if (this.resizeHandler) {
       const resizeHandler = this.resizeHandler;
       this.resizeHandler = null;
       this.attemptCleanup(() => window.removeEventListener('resize', resizeHandler));
     }
 
+    if (this.resizeObserver) {
+      const resizeObserver = this.resizeObserver;
+      this.resizeObserver = null;
+      this.attemptCleanup(() => resizeObserver.disconnect());
+    }
+
     if (this.controls) {
       this.attemptCleanup(() => this.controls.dispose());
+    }
+
+    if (this.planControls) {
+      this.attemptCleanup(() => this.planControls.dispose());
     }
 
     if (this.scene) {

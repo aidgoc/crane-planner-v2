@@ -479,6 +479,47 @@ a:focus-visible {
     letter-spacing: 0;
 }
 
+.viewport-topbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.view-mode-toggle {
+    display: inline-flex;
+    padding: 1px;
+    border: 1px solid #e1e6ed;
+    border-radius: 6px;
+    background: #f3f6f9;
+}
+
+.view-mode-button {
+    display: inline-flex;
+    min-width: 24px;
+    min-height: 24px;
+    align-items: center;
+    justify-content: center;
+    padding: 2px 9px;
+    border: 0;
+    border-radius: 4px;
+    color: var(--ink-700);
+    background: transparent;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+    cursor: pointer;
+}
+
+.view-mode-button.is-active {
+    color: #fff;
+    background: var(--navy-900);
+}
+
+.view-mode-button:focus-visible {
+    outline: 2px solid #6aa9da;
+    outline-offset: 1px;
+}
+
 .viewport-canvas {
     position: relative;
     display: grid;
@@ -493,6 +534,61 @@ a:focus-visible {
     background-position: center center;
     background-size: 27px 27px;
     box-shadow: 0 2px 8px #26384d08;
+}
+
+.viewport-measurement {
+    display: flex;
+    min-height: 34px;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 3px 0;
+}
+
+.measurement-actions {
+    display: flex;
+    flex: 0 0 auto;
+    gap: 5px;
+}
+
+.measurement-button {
+    min-height: 24px;
+    padding: 3px 10px;
+    border: 1px solid #cbd3de;
+    border-radius: 5px;
+    color: #526176;
+    background: #fff;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.3px;
+    cursor: pointer;
+}
+
+.measurement-button:hover:not(:disabled) {
+    border-color: #9eabba;
+    background: #f8fafc;
+}
+
+.measurement-button[aria-pressed="true"] {
+    border-color: var(--navy-900);
+    color: #fff;
+    background: var(--navy-900);
+}
+
+.measurement-button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.measurement-status {
+    min-width: 0;
+    color: #7a8796;
+    font-size: 9px;
+}
+
+.measurement-status[data-status="completed"] {
+    color: #7a5716;
+    font-weight: 700;
 }
 
 .viewport-footer {
@@ -719,6 +815,25 @@ a:focus-visible {
 
     .viewport {
         min-height: 0;
+        flex: 1 1 auto;
+    }
+
+    .viewport-canvas {
+        min-height: 0;
+    }
+
+    .viewport-measurement {
+        min-height: 0;
+        flex-wrap: wrap;
+        gap: 4px 8px;
+        padding-top: 4px;
+    }
+
+    .viewport-measurement[data-mode="3d"] {
+        display: none;
+    }
+
+    .measurement-status {
         flex: 1 1 auto;
     }
 
