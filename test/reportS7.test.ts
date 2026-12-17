@@ -140,6 +140,71 @@ describe("S7 — Shared A4 print-ready HTML report helper", () => {
         ).toThrow(RangeError);
     });
 
+    test("rejects empty reports and verdicts more optimistic than the worst metric row", () => {
+        expect(() =>
+            generateReportHtml(
+                makeBaseReport({
+                    verdict: "PASS",
+                    sections: [{ heading: "Empty", rows: [] }],
+                }),
+            ),
+        ).toThrow(RangeError);
+
+        expect(() =>
+            generateReportHtml(
+                makeBaseReport({
+                    verdict: "PASS",
+                }),
+            ),
+        ).toThrow(RangeError);
+
+        expect(() =>
+            generateReportHtml(
+                makeBaseReport({
+                    verdict: "PASS",
+                    sections: [
+                        {
+                            heading: "Failing Check",
+                            rows: [
+                                {
+                                    label: "Bearing",
+                                    value: 35,
+                                    unit: "t/m^2",
+                                    status: "FAIL",
+                                    source: "M4 statics",
+                                    sourceStatus: "SOURCED",
+                                },
+                            ],
+                        },
+                    ],
+                }),
+            ),
+        ).toThrow(RangeError);
+
+        expect(() =>
+            generateReportHtml(
+                makeBaseReport({
+                    verdict: "NOT_CHECKED",
+                    sections: [
+                        {
+                            heading: "Failing Check",
+                            rows: [
+                                {
+                                    label: "Clearance",
+                                    value: 0,
+                                    unit: "m",
+                                    status: "FAIL",
+                                    source: "M5",
+                                    sourceStatus: "SOURCED",
+                                },
+                            ],
+                        },
+                    ],
+                }),
+            ),
+        ).toThrow(RangeError);
+    });
+
     test("openReportPrintWindow writes HTML to opened popup and returns null when blocked", () => {
         const write = vi.fn();
         const open = vi.fn();

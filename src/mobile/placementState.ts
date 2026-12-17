@@ -1,7 +1,10 @@
+import { cloneAndFreeze } from "../document/utils";
 import { type Cylinder, distanceCylinderBox } from "../geometry/distance";
 import type { SiteScene } from "../scene/sceneModel";
 import type { SceneStore } from "../scene/sceneStore";
 import { degToRad, distance2DM, PLANNING_DISCLAIMER, type Point2DM } from "../scene/units";
+import { lookupMobileCraneCapacity, type MobileCraneConfiguration } from "./capacity";
+import { evaluateGroundBearing } from "./groundBearing";
 import {
     calculatePadReactions,
     getOutriggerFootprint,
@@ -10,7 +13,10 @@ import {
 } from "./outriggers";
 import { adaptSiteSceneToMobileObstacles, type MobileSiteObstacles } from "./siteObstacleAdapter";
 
-/** Legacy-verified GMK5250L-1 boom pivot offset behind slew centre (metres), per `data/mobile/SOURCES.md`. */
+/**
+ * Pivot offset from crane slew centre along the boom direction (metres, ahead when positive),
+ * per `data/mobile/SOURCES.md` and M6 `buildMobileBoomGeometry`.
+ */
 export const MOBILE_PIVOT_OFFSET_M = 0.8;
 
 export type MobileCheckStatus = "PASS" | "FAIL" | "REVIEW" | "NOT_CHECKED";
@@ -27,13 +33,18 @@ export interface MobilePlacementInput {
     readonly allowableBearingTM2: number | null;
     readonly boomLengthM: number;
     readonly boomElevationDeg: number;
+    /** World-frame slew angle in degrees (0 deg = +X East, 90 deg = +Y North, CCW), independent of chassis heading. */
     readonly slewDeg: number;
     /** Boom cylinder radius parameter (metres), per `data/mobile/SOURCES.md`. */
     readonly boomRadiusM: number;
     /** Height of boom foot pivot above ground (metres); must be explicitly supplied by caller. */
     readonly boomPivotHeightM: number;
-    /** Boom pivot offset (metres); defaults to `MOBILE_PIVOT_OFFSET_M` (0.8 m). */
+    /** Boom pivot offset along boom direction (metres, >= 0); defaults to `MOBILE_PIVOT_OFFSET_M` (0.8 m). */
     readonly pivotOffsetM?: number;
+    /** Optional suspended load (tonnes, >= 0) for automatic M1 load-chart lookup. */
+    readonly loadT?: number;
+    /** Optional M1 chart configuration override (defaults to GMK5250L-1 p. 17). */
+    readonly craneConfiguration?: MobileCraneConfiguration;
     /** Required horizontal clearance to buildings (metres); user/project parameter. */
     readonly buildingClearanceM: number;
     /** Optional user-supplied power-line clearance requirement (metres) when DXF omits it. */
@@ -125,6 +136,19 @@ function assertFiniteInput(input: MobilePlacementInput): void {
     if (input.boomLengthM <= 0) throw new RangeError("boomLengthM must be greater than 0.");
     if (input.boomRadiusM <= 0) throw new RangeError("boomRadiusM must be greater than 0.");
     if (input.boomPivotHeightM < 0) throw new RangeError("boomPivotHeightM must be 0 or greater.");
+    if (input.padAreaM2 <= 0) throw new RangeError("padAreaM2 must be greater than 0.");
+    if (input.totalWeightT < 0) throw new RangeError("totalWeightT must be 0 or greater.");
+    if (input.lengthSpreadM <= 0) throw new RangeError("lengthSpreadM must be greater than 0.");
+    if (input.widthSpreadM <= 0) throw new RangeError("widthSpreadM must be greater than 0.");
+    if (
+        input.pivotOffsetM !== undefined &&
+        (!Number.isFinite(input.pivotOffsetM) || input.pivotOffsetM < 0)
+    ) {
+        throw new RangeError("pivotOffsetM must be a finite number that is 0 or greater.");
+    }
+    if (input.loadT !== undefined && (!Number.isFinite(input.loadT) || input.loadT < 0)) {
+        throw new RangeError("loadT must be a finite number that is 0 or greater.");
+    }
     if (input.boomElevationDeg < 0 || input.boomElevationDeg > 90) {
         throw new RangeError("boomElevationDeg must be between 0 and 90 degrees.");
     }
@@ -233,10 +257,24 @@ function assessOutriggerSiteHazards(
     }
 
     if (obstacles.road) {
-        for (const pad of Object.values(footprint.pads)) {
-            if (pad.position.y >= obstacles.road.yFromM && pad.position.y <= obstacles.road.yToM) {
-                hasFailure = true;
+        const yMinBand = Math.min(obstacles.road.yFromM, obstacles.road.yToM);
+        const yMaxBand = Math.max(obstacles.road.yFromM, obstacles.road.yToM);
+        const pads = Object.values(footprint.pads);
+        const overlappingPads = pads.filter(
+            (pad) => pad.position.y >= yMinBand && pad.position.y <= yMaxBand,
+        );
+        if (overlappingPads.length > 0) {
+            hasFailure = true;
+            for (const pad of overlappingPads) {
                 notes.push(`Outrigger pad ${pad.id} lies inside road corridor (${obstacles.road.note}).`);
+            }
+        } else {
+            const padYs = pads.map((pad) => pad.position.y);
+            const footprintMinY = Math.min(...padYs, footprint.center.y);
+            const footprintMaxY = Math.max(...padYs, footprint.center.y);
+            if (footprintMaxY >= yMinBand && footprintMinY <= yMaxBand) {
+                hasFailure = true;
+                notes.push(`Outrigger footprint overlaps road corridor (${obstacles.road.note}).`);
             }
         }
     }
@@ -348,19 +386,53 @@ export function evaluateMobilePlacement(
 
     const groundBearing: ExternalCheckSummary = calculators.assessGroundBearing
         ? calculators.assessGroundBearing(input, padReactions)
-        : padReactions.hasUplift
-          ? { status: "FAIL", detail: "Negative pad reaction detected (uplift / tipping)." }
-          : {
-                status: "NOT_CHECKED",
-                detail: "Ground bearing calculator (M4) not connected.",
-            };
+        : input.allowableBearingTM2 !== null
+          ? (() => {
+                const gb = evaluateGroundBearing({
+                    reactions: padReactions.reactions,
+                    padAreaM2: input.padAreaM2,
+                    allowableBearingTM2: input.allowableBearingTM2,
+                });
+                return {
+                    status: gb.verdict,
+                    detail:
+                        gb.verdict === "PASS"
+                            ? `Max bearing ${gb.maxPressureTM2.toFixed(2)} t/m^2 <= ${gb.allowableBearingTM2} t/m^2.`
+                            : gb.reasons.join(" "),
+                };
+            })()
+          : padReactions.hasUplift
+            ? { status: "FAIL", detail: "Negative pad reaction detected (uplift / tipping)." }
+            : {
+                  status: "NOT_CHECKED",
+                  detail: "Allowable soil bearing capacity not supplied.",
+              };
 
     const liftCapacity: ExternalCheckSummary = calculators.assessLiftCapacity
         ? calculators.assessLiftCapacity(input, boom.reachFromPivotM)
-        : {
-              status: "NOT_CHECKED",
-              detail: "Mobile capacity/lift calculator (M1/M2) not connected.",
-          };
+        : input.loadT !== undefined
+          ? (() => {
+                const lookup = lookupMobileCraneCapacity({
+                    boomLengthM: input.boomLengthM,
+                    radiusM: boom.reachFromPivotM,
+                    configuration: input.craneConfiguration,
+                });
+                if (lookup.status !== "available") {
+                    return {
+                        status: "NOT_CHECKED",
+                        detail: lookup.message,
+                    };
+                }
+                const passes = input.loadT <= lookup.capacityT;
+                return {
+                    status: passes ? "PASS" : "FAIL",
+                    detail: `${input.loadT.toFixed(2)} t vs ${lookup.capacityT.toFixed(2)} t chart capacity at ${boom.reachFromPivotM.toFixed(2)} m.`,
+                };
+            })()
+          : {
+                status: "NOT_CHECKED",
+                detail: "Suspended load not supplied for M1 chart capacity lookup.",
+            };
 
     const allStatuses: MobileCheckStatus[] = [
         outriggerHazard.status,
@@ -370,7 +442,7 @@ export function evaluateMobilePlacement(
         liftCapacity.status,
     ];
 
-    return {
+    return cloneAndFreeze({
         disclaimer: PLANNING_DISCLAIMER,
         siteName: scene ? scene.name : null,
         input: { ...input, craneCenterM: { ...input.craneCenterM } },
@@ -386,7 +458,7 @@ export function evaluateMobilePlacement(
         outriggerHazardStatus: outriggerHazard.status,
         outriggerHazardNotes: outriggerHazard.notes,
         overallStatus: combineOverallStatus(allStatuses),
-    };
+    });
 }
 
 /**
@@ -406,12 +478,16 @@ export function createMobilePlacementStore(
     let disposed = false;
     const listeners = new Set<MobilePlacementListener>();
 
-    const recomputeAndNotify = (): void => {
-        if (disposed) return;
-        state = evaluateMobilePlacement(currentInput, sceneStore.getScene(), calculators);
+    const notifyListeners = (): void => {
         for (const listener of [...listeners]) {
             listener(state);
         }
+    };
+
+    const recomputeAndNotify = (): void => {
+        if (disposed) return;
+        state = evaluateMobilePlacement(currentInput, sceneStore.getScene(), calculators);
+        notifyListeners();
     };
 
     const unsubscribeScene = sceneStore.subscribe(() => {
@@ -425,14 +501,18 @@ export function createMobilePlacementStore(
             if (disposed) {
                 throw new Error("Cannot update disposed MobilePlacementStore.");
             }
-            currentInput = {
+            const candidateInput: MobilePlacementInput = {
                 ...currentInput,
                 ...patch,
                 craneCenterM: patch.craneCenterM
                     ? { ...patch.craneCenterM }
                     : { ...currentInput.craneCenterM },
             };
-            recomputeAndNotify();
+            // Validate and compute before committing so rejected patches never poison subsequent scene updates.
+            const nextState = evaluateMobilePlacement(candidateInput, sceneStore.getScene(), calculators);
+            currentInput = candidateInput;
+            state = nextState;
+            notifyListeners();
             return state;
         },
 

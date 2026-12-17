@@ -68,9 +68,15 @@ const PURPOSES = new Set(["tower_erection", "tower_dismantling", "site_lift"]);
 const MASS_BASES = new Set(["payload_only", "total_suspended"]);
 const SOURCE_KINDS = new Set(["sourced", "indicative", "synthetic_example"]);
 const SEVERITIES = new Set(["info", "warning", "blocking"]);
+const ISO_DATE_TIME_REGEX =
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
-    return typeof value === "object" && value !== null && !Array.isArray(value);
+    if (typeof value !== "object" || value === null || Array.isArray(value)) {
+        return false;
+    }
+    const proto = Object.getPrototypeOf(value) as object | null;
+    return proto === Object.prototype || proto === null;
 }
 
 function isNonEmptyString(value: unknown): value is string {
@@ -82,7 +88,15 @@ function isFiniteNumber(value: unknown): value is number {
 }
 
 function isPoint2D(value: unknown): value is Point2DM {
-    return isRecord(value) && isFiniteNumber(value.x) && isFiniteNumber(value.y);
+    if (!isRecord(value)) return false;
+    for (const key of Object.keys(value)) {
+        if (key !== "x" && key !== "y") return false;
+    }
+    return isFiniteNumber(value.x) && isFiniteNumber(value.y);
+}
+
+function isIsoDateTime(value: unknown): value is string {
+    return typeof value === "string" && ISO_DATE_TIME_REGEX.test(value) && !Number.isNaN(Date.parse(value));
 }
 
 function checkAllowedKeys(
@@ -132,8 +146,8 @@ export function validateTowerToMobileHandoff(data: unknown): HandoffValidationRe
     if (!isNonEmptyString(data.handoff_id)) {
         errors.push("handoff_id must be a non-empty string.");
     }
-    if (!isNonEmptyString(data.created_at) || Number.isNaN(Date.parse(data.created_at))) {
-        errors.push("created_at must be a valid ISO 8601 date-time string.");
+    if (!isIsoDateTime(data.created_at)) {
+        errors.push("created_at must be a valid RFC 3339 / ISO 8601 date-time string.");
     }
 
     if (!isRecord(data.units)) {
@@ -156,6 +170,12 @@ export function validateTowerToMobileHandoff(data: unknown): HandoffValidationRe
         );
         if (!isNonEmptyString(data.coordinate_frame.id)) {
             errors.push("coordinate_frame.id must be a non-empty string.");
+        }
+        if (
+            data.coordinate_frame.origin_description !== undefined &&
+            !isNonEmptyString(data.coordinate_frame.origin_description)
+        ) {
+            errors.push("coordinate_frame.origin_description must be a non-empty string when provided.");
         }
         if (data.coordinate_frame.x_axis !== "east") errors.push('coordinate_frame.x_axis must be "east".');
         if (data.coordinate_frame.y_axis !== "north") errors.push('coordinate_frame.y_axis must be "north".');
@@ -249,6 +269,12 @@ export function validateTowerToMobileHandoff(data: unknown): HandoffValidationRe
                 ) {
                     errors.push(`${prefix}.mass_source.page must be a positive integer.`);
                 }
+                if (
+                    rawLift.mass_source.note !== undefined &&
+                    typeof rawLift.mass_source.note !== "string"
+                ) {
+                    errors.push(`${prefix}.mass_source.note must be a string when provided.`);
+                }
             }
             if (
                 rawLift.rigging_mass_t !== null &&
@@ -276,6 +302,9 @@ export function validateTowerToMobileHandoff(data: unknown): HandoffValidationRe
             }
             if (!isNonEmptyString(rawIssue.code)) errors.push(`${prefix}.code must be non-empty.`);
             if (!isNonEmptyString(rawIssue.message)) errors.push(`${prefix}.message must be non-empty.`);
+            if (rawIssue.field !== undefined && typeof rawIssue.field !== "string") {
+                errors.push(`${prefix}.field must be a string when provided.`);
+            }
         });
     }
 

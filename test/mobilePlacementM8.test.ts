@@ -165,4 +165,53 @@ describe("M8 — Mobile placement shared state wiring & obstacle adaptation", ()
         expect(count).toBe(0);
         expect(() => store.updateInput({ totalWeightT: 50 })).toThrow(/disposed/i);
     });
+
+    test("validates input before mutating state, freezes snapshots, flags road straddle, and wires M1/M4", () => {
+        const sceneA = importSiteFromDxf(sampleDxf, { name: "Site A" });
+        const sceneB = importSiteFromDxf(sampleDxf, { name: "Site B" });
+        const sceneStore = createSceneStore(sceneA);
+
+        const degFor15m = (Math.acos((15 - MOBILE_PIVOT_OFFSET_M) / 23.6) * 180) / Math.PI;
+        const store = createMobilePlacementStore(
+            sceneStore,
+            makeDefaultInput({
+                craneCenterM: { x: 25, y: 60 },
+                boomLengthM: 23.6,
+                boomElevationDeg: degFor15m,
+                loadT: 40,
+                allowableBearingTM2: 25,
+                padAreaM2: 2,
+            }),
+        );
+
+        // Frozen immutable snapshot
+        const snap = store.getState();
+        expect(Object.isFrozen(snap)).toBe(true);
+        // M4 wired automatically: 40 t / 4 pads = 10 t -> / 2 m^2 = 5 t/m^2 <= 25 t/m^2 => PASS
+        expect(snap.groundBearing.status).toBe("PASS");
+
+        // M1 exact GMK5250L-1 lookup: 23.6 m boom, reach = 15.0 m => 45.0 t (SOURCES.md p.17)
+        const m1Snap = store.getState();
+        expect(m1Snap.boomReachFromPivotM).toBeCloseTo(15.0, 5);
+        expect(m1Snap.liftCapacity.status).toBe("PASS");
+        const m1Fail = store.updateInput({ loadT: 46 });
+        expect(m1Fail.liftCapacity.status).toBe("FAIL");
+
+        // Invalid updateInput must throw BEFORE corrupting currentInput so later scene updates keep working
+        expect(() => store.updateInput({ boomLengthM: -1 })).toThrow(RangeError);
+        expect(() => store.updateInput({ pivotOffsetM: -50 })).toThrow(RangeError);
+        expect(() => sceneStore.setScene(sceneB)).not.toThrow();
+        expect(store.getState().siteName).toBe("Site B");
+        expect(store.getState().input.boomLengthM).toBe(23.6);
+
+        // Road corridor straddle test: y in [-20, -2], pads at y=-21 and y=-1 with spread 24?
+        // Better: spread 6 m at y = -2.5 puts FL/FR inside road [-20, -2], whereas spread 40 m centered at y = -11 puts pads at -31 & +9 while footprint spans road!
+        const straddleRoad = store.updateInput({
+            craneCenterM: { x: 45, y: -11 },
+            widthSpreadM: 40,
+            lengthSpreadM: 40,
+        });
+        expect(straddleRoad.outriggerHazardStatus).toBe("FAIL");
+        expect(straddleRoad.outriggerHazardNotes.some((n) => n.toLowerCase().includes("road"))).toBe(true);
+    });
 });

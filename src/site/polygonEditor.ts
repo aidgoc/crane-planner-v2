@@ -20,9 +20,11 @@ export interface CreateBuildingFeatureOptions {
     readonly oversailRule?: OversailRule;
 }
 
+type UndoStepResult = boolean | { readonly applied: boolean };
+
 interface StructuralUndoableStore extends SceneStore {
-    undo(): boolean;
-    redo(): boolean;
+    undo(): UndoStepResult;
+    redo(): UndoStepResult;
     canUndo(): boolean;
     canRedo(): boolean;
 }
@@ -37,6 +39,68 @@ function isUndoableStore(store: SceneStore): store is StructuralUndoableStore {
     );
 }
 
+function toAppliedBoolean(result: UndoStepResult): boolean {
+    return typeof result === "boolean" ? result : result.applied;
+}
+
+const GEOMETRY_EPSILON = 1e-9;
+
+function pointOnSegment(a: Point2DM, b: Point2DM, p: Point2DM): boolean {
+    const cross = (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+    if (Math.abs(cross) > GEOMETRY_EPSILON) return false;
+    return (
+        p.x >= Math.min(a.x, b.x) - GEOMETRY_EPSILON &&
+        p.x <= Math.max(a.x, b.x) + GEOMETRY_EPSILON &&
+        p.y >= Math.min(a.y, b.y) - GEOMETRY_EPSILON &&
+        p.y <= Math.max(a.y, b.y) + GEOMETRY_EPSILON
+    );
+}
+
+function segmentsIntersect(a: Point2DM, b: Point2DM, c: Point2DM, d: Point2DM): boolean {
+    const orient = (p: Point2DM, q: Point2DM, r: Point2DM): number =>
+        (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+
+    const o1 = orient(a, b, c);
+    const o2 = orient(a, b, d);
+    const o3 = orient(c, d, a);
+    const o4 = orient(c, d, b);
+
+    if (((o1 > GEOMETRY_EPSILON && o2 < -GEOMETRY_EPSILON) || (o1 < -GEOMETRY_EPSILON && o2 > GEOMETRY_EPSILON)) &&
+        ((o3 > GEOMETRY_EPSILON && o4 < -GEOMETRY_EPSILON) || (o3 < -GEOMETRY_EPSILON && o4 > GEOMETRY_EPSILON))) {
+        return true;
+    }
+
+    return (
+        pointOnSegment(a, b, c) ||
+        pointOnSegment(a, b, d) ||
+        pointOnSegment(c, d, a) ||
+        pointOnSegment(c, d, b)
+    );
+}
+
+function hasSelfIntersection(polygonM: readonly Point2DM[]): boolean {
+    const n = polygonM.length;
+    for (let i = 0; i < n; i++) {
+        const a = polygonM[i];
+        const b = polygonM[(i + 1) % n];
+        if (!a || !b) continue;
+        if (Math.hypot(b.x - a.x, b.y - a.y) <= GEOMETRY_EPSILON) {
+            return true;
+        }
+        for (let j = i + 1; j < n; j++) {
+            // Skip identical edge and adjacent edges sharing a vertex
+            if (j === i || j === (i + 1) % n || (i === 0 && j === n - 1)) continue;
+            const c = polygonM[j];
+            const d = polygonM[(j + 1) % n];
+            if (!c || !d) continue;
+            if (segmentsIntersect(a, b, c, d)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 function assertValidPoint(point: Point2DM, context: string): void {
     if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) {
         throw new RangeError(`${context}: point coordinates must be finite numbers.`);
@@ -49,6 +113,9 @@ function assertValidPolygon(polygonM: readonly Point2DM[], context: string): num
     }
     for (const pt of polygonM) {
         assertValidPoint(pt, context);
+    }
+    if (hasSelfIntersection(polygonM)) {
+        throw new RangeError(`${context}: polygon must not self-intersect or contain zero-length edges.`);
     }
     const areaM2 = computePolygonAreaM2(polygonM);
     if (!Number.isFinite(areaM2) || areaM2 <= 0) {
@@ -78,8 +145,18 @@ export function createBuildingFeature(options: CreateBuildingFeatureOptions): {
     const kind = options.kind ?? "proposed";
     const provenance: DataProvenance =
         options.provenance ?? (options.heightM === null ? "UNKNOWN" : "INDICATIVE");
+
+    if (options.citation !== undefined && options.citation.trim().length === 0) {
+        throw new RangeError(`Building "${id}" citation must not be blank.`);
+    }
+    if (provenance === "SOURCED" && (!options.citation || options.citation.trim().length === 0)) {
+        throw new RangeError(
+            `Building "${id}" with provenance "SOURCED" requires an explicit non-empty citation.`,
+        );
+    }
+
     const citation =
-        options.citation ??
+        options.citation?.trim() ??
         (options.heightM === null
             ? "Height unknown — entered via polygon editor"
             : "User-entered polygon feature (INDICATIVE)");
@@ -271,7 +348,7 @@ export function createPolygonEditor(store: SceneStore): PolygonEditor {
         },
 
         undo: () => {
-            if (isUndoableStore(store)) return store.undo();
+            if (externalUndo) return toAppliedBoolean(store.undo());
             if (undoStack.length === 0) return false;
             const previous = undoStack.pop();
             if (previous === undefined) return false;
@@ -281,7 +358,7 @@ export function createPolygonEditor(store: SceneStore): PolygonEditor {
         },
 
         redo: () => {
-            if (isUndoableStore(store)) return store.redo();
+            if (externalUndo) return toAppliedBoolean(store.redo());
             if (redoStack.length === 0) return false;
             const next = redoStack.pop();
             if (next === undefined) return false;
@@ -290,8 +367,8 @@ export function createPolygonEditor(store: SceneStore): PolygonEditor {
             return true;
         },
 
-        canUndo: () => (isUndoableStore(store) ? store.canUndo() : undoStack.length > 0),
+        canUndo: () => (externalUndo ? store.canUndo() : undoStack.length > 0),
 
-        canRedo: () => (isUndoableStore(store) ? store.canRedo() : redoStack.length > 0),
+        canRedo: () => (externalUndo ? store.canRedo() : redoStack.length > 0),
     };
 }

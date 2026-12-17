@@ -19,7 +19,7 @@
     "properties": {
         "schema_version": { "const": "1.0.0" },
         "disclaimer": { "const": "Planning aid, not a certified lift plan." },
-        "handoff_id": { "type": "string", "minLength": 1 },
+        "handoff_id": { "type": "string", "minLength": 1, "pattern": "\\S" },
         "created_at": { "type": "string", "format": "date-time" },
         "units": {
             "type": "object",
@@ -36,8 +36,8 @@
             "additionalProperties": false,
             "required": ["id", "x_axis", "y_axis", "z_axis"],
             "properties": {
-                "id": { "type": "string", "minLength": 1 },
-                "origin_description": { "type": "string", "minLength": 1 },
+                "id": { "type": "string", "minLength": 1, "pattern": "\\S" },
+                "origin_description": { "type": "string", "minLength": 1, "pattern": "\\S" },
                 "x_axis": { "const": "east" },
                 "y_axis": { "const": "north" },
                 "z_axis": { "const": "up" }
@@ -48,8 +48,8 @@
             "additionalProperties": false,
             "required": ["site_id", "name"],
             "properties": {
-                "site_id": { "type": "string", "minLength": 1 },
-                "name": { "type": "string", "minLength": 1 }
+                "site_id": { "type": "string", "minLength": 1, "pattern": "\\S" },
+                "name": { "type": "string", "minLength": 1, "pattern": "\\S" }
             }
         },
         "tower_crane": {
@@ -57,8 +57,8 @@
             "additionalProperties": false,
             "required": ["crane_id", "name", "jib_length_m", "mast_position_m"],
             "properties": {
-                "crane_id": { "type": "string", "minLength": 1 },
-                "name": { "type": "string", "minLength": 1 },
+                "crane_id": { "type": "string", "minLength": 1, "pattern": "\\S" },
+                "name": { "type": "string", "minLength": 1, "pattern": "\\S" },
                 "jib_length_m": { "type": "number", "exclusiveMinimum": 0 },
                 "mast_position_m": { "$ref": "#/$defs/point2d" }
             }
@@ -81,9 +81,9 @@
                     "set_xy_m"
                 ],
                 "properties": {
-                    "lift_id": { "type": "string", "minLength": 1 },
+                    "lift_id": { "type": "string", "minLength": 1, "pattern": "\\S" },
                     "purpose": { "enum": ["tower_erection", "tower_dismantling", "site_lift"] },
-                    "component_name": { "type": "string", "minLength": 1 },
+                    "component_name": { "type": "string", "minLength": 1, "pattern": "\\S" },
                     "mass_t": { "type": "number", "exclusiveMinimum": 0 },
                     "mass_basis": { "enum": ["payload_only", "total_suspended"] },
                     "mass_source": {
@@ -92,7 +92,7 @@
                         "required": ["kind", "document", "page"],
                         "properties": {
                             "kind": { "enum": ["sourced", "indicative", "synthetic_example"] },
-                            "document": { "type": "string", "minLength": 1 },
+                            "document": { "type": "string", "minLength": 1, "pattern": "\\S" },
                             "page": { "type": "integer", "minimum": 1 },
                             "note": { "type": "string" }
                         }
@@ -114,8 +114,8 @@
                 "required": ["severity", "code", "message"],
                 "properties": {
                     "severity": { "enum": ["info", "warning", "blocking"] },
-                    "code": { "type": "string", "minLength": 1 },
-                    "message": { "type": "string", "minLength": 1 },
+                    "code": { "type": "string", "minLength": 1, "pattern": "\\S" },
+                    "message": { "type": "string", "minLength": 1, "pattern": "\\S" },
                     "field": { "type": "string" }
                 }
             }

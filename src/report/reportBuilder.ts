@@ -25,6 +25,19 @@ const VALID_STATUSES = new Set<ReportStatus>([
     "INCOMPLETE",
 ]);
 
+const STATUS_SEVERITY: Readonly<Record<ReportStatus, number>> = {
+    PASS: 0,
+    INFO: 0,
+    NOT_CHECKED: 1,
+    INCOMPLETE: 1,
+    REVIEW: 2,
+    WARN: 2,
+    OUT_OF_RANGE: 3,
+    UNSUPPORTED: 3,
+    FAIL: 4,
+    INVALID: 4,
+};
+
 const VALID_SOURCE_STATUSES = new Set<ReportSourceStatus>([
     "SOURCED",
     "INDICATIVE",
@@ -122,8 +135,14 @@ function validateReportData(data: ReportData): void {
     if (!VALID_STATUSES.has(data.verdict)) {
         throw new RangeError(`Invalid report verdict: "${String(data.verdict)}".`);
     }
+
+    let totalRows = 0;
+    let worstRowStatus: ReportStatus | null = null;
+    let worstSeverity = -1;
+
     for (const section of data.sections) {
         for (const row of section.rows) {
+            totalRows += 1;
             if (!VALID_STATUSES.has(row.status)) {
                 throw new RangeError(`Invalid row status on "${row.label}": "${String(row.status)}".`);
             }
@@ -132,7 +151,21 @@ function validateReportData(data: ReportData): void {
                     `Invalid source status on "${row.label}": "${String(row.sourceStatus)}".`,
                 );
             }
+            const severity = STATUS_SEVERITY[row.status];
+            if (severity > worstSeverity) {
+                worstSeverity = severity;
+                worstRowStatus = row.status;
+            }
         }
+    }
+
+    if (totalRows === 0) {
+        throw new RangeError("Report must contain at least one metric row.");
+    }
+    if (worstRowStatus !== null && STATUS_SEVERITY[data.verdict] < worstSeverity) {
+        throw new RangeError(
+            `Report verdict "${data.verdict}" cannot be more optimistic than worst metric row ("${worstRowStatus}").`,
+        );
     }
 }
 

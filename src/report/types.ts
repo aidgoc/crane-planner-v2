@@ -46,6 +46,9 @@ export interface ReportPlanView {
     readonly svgContent?: string;
 }
 
+/**
+ * PROVISIONAL shared S7 report payload contract until final T10 & B5 sign-off.
+ */
 export interface ReportData {
     readonly metadata: ReportMetadata;
     readonly verdict: ReportStatus;
