@@ -43,7 +43,7 @@ describe("tower planning composition", () => {
         // Residential nb_east's nearest polygon point is ~51.788 m away, leaving ~21.788 m.
         // Power line x=-9 is 54 m away, leaving 24 m after the 30 m slew radius.
         // HAND CHECK (T9): Tower A top is 75 m (sample building height, not podium + tower). Required hook height = 75 m + 5 m INDICATIVE clearance = 80 m.
-        // MCT 88 selected config: height under hook 43.1 m (sourced), freestanding height 36.6 m (sourced). 43.1 < 80 => hook height FAIL.
+        // MCT 88 selected config: heightUnderHookM = 43.1 m (sourced, MCT 88 P12D table), freestandingHeightM not stated (do not infer). 43.1 < 80 => hook height FAIL.
         const result = plan();
         expect(result.pick.status).toBe("PASS");
         expect(check(result, "oversail:nb_north").status).toBe("FAIL");
