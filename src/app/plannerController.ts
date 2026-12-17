@@ -324,10 +324,12 @@ export function createPlannerController({
     const interactionHint = requireElement<HTMLElement>(root, "#viewport-interaction-hint");
     const measureButton = requireElement<HTMLButtonElement>(root, "#measure-distance");
     const measurementClearButton = requireElement<HTMLButtonElement>(root, "#measurement-clear");
+    const measurementPanel = requireElement<HTMLElement>(root, ".viewport-measurement");
     const measurementStatus = requireElement<HTMLElement>(root, "#measurement-status");
 
     const syncMeasurementUi = (state: MeasurementState = viewport.getMeasurement()): void => {
         const isPlan = viewport.getViewMode() === "plan";
+        measurementPanel.dataset.mode = isPlan ? "plan" : "3d";
         const awaitingPoint =
             state.status === "awaiting-first" || state.status === "awaiting-second";
 
@@ -354,10 +356,10 @@ export function createPlannerController({
                 measurementStatus.textContent = "Select Measure to measure a distance.";
                 break;
             case "awaiting-first":
-                measurementStatus.textContent = "Select the first point.";
+                measurementStatus.textContent = "Select the first point. Esc to cancel.";
                 break;
             case "awaiting-second":
-                measurementStatus.textContent = "Select the second point.";
+                measurementStatus.textContent = "Select the second point. Esc to cancel.";
                 break;
             case "completed": {
                 const formatted = formatMeasurementDistance(state.distanceM);
@@ -378,7 +380,9 @@ export function createPlannerController({
         }
         const isPlan = mode === "plan";
         viewportHeading.textContent = isPlan ? "Plan Viewport" : "3D Viewport";
-        interactionHint.textContent = isPlan ? "Pan · zoom" : "Orbit · pan · zoom";
+        interactionHint.textContent = isPlan
+            ? "Drag to pan; scroll or pinch to zoom."
+            : "Orbit · pan · zoom";
         syncMeasurementUi();
     };
 

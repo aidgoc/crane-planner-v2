@@ -102,6 +102,8 @@ function MockOrbitControls(this: any) {
   this.zoomSpeed = 1.0;
   this.enableRotate = true;
   this.screenSpacePanning = false;
+  this.mouseButtons = { LEFT: 0, MIDDLE: 1, RIGHT: 2 };
+  this.touches = { ONE: 0, TWO: 2 };
   this.minZoom = 0;
   this.maxZoom = Infinity;
   this.minDistance = 1;
@@ -191,6 +193,17 @@ function MockFloat32BufferAttribute(this: any, array: number[], itemSize: number
 
 function MockMesh(this: any, geometry?: any, material?: any) {
   this.position = MockVector3(0, 0, 0);
+  this.scale = {
+    x: 1,
+    y: 1,
+    z: 1,
+    setScalar: vi.fn((value: number) => {
+      this.scale.x = value;
+      this.scale.y = value;
+      this.scale.z = value;
+      return this.scale;
+    }),
+  };
   this.castShadow = false;
   this.receiveShadow = false;
   this.renderOrder = 0;
@@ -403,6 +416,8 @@ vi.mock('three', () => ({
   SpriteMaterial: MockSpriteMaterial,
   Color: MockColor,
   Vector3: MockVector3,
+  MOUSE: { LEFT: 0, MIDDLE: 1, RIGHT: 2, ROTATE: 0, DOLLY: 1, PAN: 2 },
+  TOUCH: { ROTATE: 0, PAN: 1, DOLLY_PAN: 2, DOLLY_ROTATE: 3 },
   MathUtils: { degToRad: (degrees: number) => (degrees * Math.PI) / 180 },
   PCFShadowMap: 1,
   SRGBColorSpace: 'srgb',
@@ -416,16 +431,20 @@ vi.mock('three/examples/jsm/controls/OrbitControls.js', () => ({
 const CANVAS_WIDTH = 800;
 const CANVAS_HEIGHT = 600;
 
-function stubCanvasRect(canvas: HTMLCanvasElement): void {
+function stubCanvasRect(
+  canvas: HTMLCanvasElement,
+  width = CANVAS_WIDTH,
+  height = CANVAS_HEIGHT,
+): void {
   vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({
     x: 0,
     y: 0,
     left: 0,
     top: 0,
-    width: CANVAS_WIDTH,
-    height: CANVAS_HEIGHT,
-    right: CANVAS_WIDTH,
-    bottom: CANVAS_HEIGHT,
+    width,
+    height,
+    right: width,
+    bottom: height,
     toJSON: () => ({}),
   } as DOMRect);
 }
@@ -436,6 +455,7 @@ function pointerEvent(
   clientY: number,
   pointerId = 1,
   button = 0,
+  pointerType = 'mouse',
 ): MouseEvent {
   const event = new MouseEvent(type, {
     bubbles: true,
@@ -445,6 +465,7 @@ function pointerEvent(
     button,
   });
   Object.defineProperty(event, 'pointerId', { value: pointerId });
+  Object.defineProperty(event, 'pointerType', { value: pointerType });
   return event;
 }
 
@@ -1110,15 +1131,113 @@ describe('Viewport Behavior', () => {
       const perspectiveCamera = viewport.getCamera();
       const renderer = viewport.getRenderer();
 
+      // HAND CHECK: initial 400x200 resize starts with plan half-height 10 m
+      // (the constructor default). Resizing to 1024x512 keeps aspect 2, so the
+      // expected frustum is left=-10*2=-20, right=20, top=10, bottom=-10.
       Object.defineProperty(container, 'clientWidth', { value: 1024, configurable: true });
       Object.defineProperty(container, 'clientHeight', { value: 512, configurable: true });
       window.dispatchEvent(new Event('resize'));
 
       expect(renderer.setSize).toHaveBeenCalledWith(1024, 512);
       expect(planCamera.updateProjectionMatrix).toHaveBeenCalled();
+      expect(planCamera.left).toBeCloseTo(-20);
+      expect(planCamera.right).toBeCloseTo(20);
+      expect(planCamera.top).toBeCloseTo(10);
+      expect(planCamera.bottom).toBeCloseTo(-10);
+      expect(planCamera.left).toBeCloseTo(-planCamera.right);
+      expect(planCamera.top).toBeCloseTo(-planCamera.bottom);
       expect(planCamera.right / planCamera.top).toBeCloseTo(2);
       expect(planCamera.top).toBeCloseTo(10);
       expect(perspectiveCamera.aspect).toBeCloseTo(2);
+    });
+
+    it('updates all four frustum bounds for a meaningful aspect-ratio change while preserving zoom and target', () => {
+      Object.defineProperty(container, 'clientWidth', { value: 400, configurable: true });
+      Object.defineProperty(container, 'clientHeight', { value: 200, configurable: true });
+      viewport = new Viewport({ container });
+      viewport.setViewMode('plan');
+      const planCamera = viewport.getActiveCamera() as any;
+      const planControls = viewport.getControls();
+      const renderer = viewport.getRenderer();
+
+      // HAND CHECK: bounds 40x20 m at aspect 2 -> fit extent max(20, 40/2) = 20 m,
+      // half-height = (20/2) * 1.15 = 11.5 m, half-width = 11.5 * 2 = 23 m,
+      // so the initial frustum is left=-23, right=23, top=11.5, bottom=-11.5.
+      viewport.frameBounds({ min: { x: 0, y: 0, z: 0 }, max: { x: 40, y: 20, z: 0 } });
+      expect(planCamera.left).toBeCloseTo(-23);
+      expect(planCamera.right).toBeCloseTo(23);
+      expect(planCamera.top).toBeCloseTo(11.5);
+      expect(planCamera.bottom).toBeCloseTo(-11.5);
+
+      planCamera.zoom = 1.75;
+      planControls.target.set(12, 0, -34);
+      planCamera.updateProjectionMatrix.mockClear();
+      vi.mocked(renderer.setSize).mockClear();
+
+      // Resize to 300x600 -> aspect 0.5. Vertical half-height stays 11.5 m and
+      // the horizontal half-width becomes 11.5 * 0.5 = 5.75 m:
+      // left=-5.75, right=5.75, top=11.5, bottom=-11.5.
+      Object.defineProperty(container, 'clientWidth', { value: 300, configurable: true });
+      Object.defineProperty(container, 'clientHeight', { value: 600, configurable: true });
+      window.dispatchEvent(new Event('resize'));
+
+      expect(renderer.setSize).toHaveBeenCalledWith(300, 600);
+      expect(planCamera.updateProjectionMatrix).toHaveBeenCalledTimes(1);
+      expect(planCamera.left).toBeCloseTo(-5.75);
+      expect(planCamera.right).toBeCloseTo(5.75);
+      expect(planCamera.top).toBeCloseTo(11.5);
+      expect(planCamera.bottom).toBeCloseTo(-11.5);
+      expect(planCamera.left).toBeCloseTo(-planCamera.right);
+      expect(planCamera.top).toBeCloseTo(-planCamera.bottom);
+      expect(planCamera.right - planCamera.left).toBeCloseTo(11.5);
+      expect(planCamera.top - planCamera.bottom).toBeCloseTo(23);
+      expect(planCamera.right / planCamera.top).toBeCloseTo(0.5);
+      expect(planCamera.zoom).toBe(1.75);
+      expect(planControls.target.x).toBeCloseTo(12);
+      expect(planControls.target.y).toBe(0);
+      expect(planControls.target.z).toBeCloseTo(-34);
+    });
+
+    it('resizes the renderer and plan frustum when the container changes without a window resize', () => {
+      const callbacks: ResizeObserverCallback[] = [];
+      class FakeResizeObserver {
+        constructor(callback: ResizeObserverCallback) { callbacks.push(callback); }
+        observe = vi.fn();
+        unobserve = vi.fn();
+        disconnect = vi.fn();
+      }
+      vi.stubGlobal('ResizeObserver', FakeResizeObserver as unknown as typeof ResizeObserver);
+      try {
+        Object.defineProperty(container, 'clientWidth', { value: 400, configurable: true });
+        Object.defineProperty(container, 'clientHeight', { value: 200, configurable: true });
+        viewport = new Viewport({ container });
+        viewport.setViewMode('plan');
+        const planCamera = viewport.getActiveCamera() as any;
+        const renderer = viewport.getRenderer();
+        viewport.frameBounds({ min: { x: 0, y: 0, z: 0 }, max: { x: 40, y: 20, z: 0 } });
+        expect(callbacks).toHaveLength(1);
+        expect(callbacks[0]).toBeTypeOf('function');
+        planCamera.updateProjectionMatrix.mockClear();
+        vi.mocked(renderer.setSize).mockClear();
+
+        // HAND CHECK: mobile toolbar visibility changes the container to 300x600
+        // (aspect 0.5) without a window resize. The half-height stays 11.5 m and
+        // half-width becomes 11.5 * 0.5 = 5.75 m: left=-5.75, right=5.75.
+        Object.defineProperty(container, 'clientWidth', { value: 300, configurable: true });
+        Object.defineProperty(container, 'clientHeight', { value: 600, configurable: true });
+        callbacks[0]?.([], {} as ResizeObserver);
+
+        expect(renderer.setSize).toHaveBeenCalledWith(300, 600);
+        expect(planCamera.updateProjectionMatrix).toHaveBeenCalledTimes(1);
+        expect(planCamera.left).toBeCloseTo(-5.75);
+        expect(planCamera.right).toBeCloseTo(5.75);
+        expect(planCamera.top).toBeCloseTo(11.5);
+        expect(planCamera.bottom).toBeCloseTo(-11.5);
+      } finally {
+        viewport?.destroy();
+        viewport = undefined as unknown as Viewport;
+        vi.unstubAllGlobals();
+      }
     });
 
     it('ignores zero-sized resize events instead of producing an invalid frustum', () => {
@@ -1139,6 +1258,43 @@ describe('Viewport Behavior', () => {
   });
 
   describe('Plan controls lifecycle', () => {
+    it('configures Plan mouse and touch panning without changing 3D mappings', () => {
+      viewport = new Viewport({ container });
+      const perspectiveControls = viewport.getControls();
+
+      expect(perspectiveControls.mouseButtons).toEqual({
+        LEFT: THREE.MOUSE.ROTATE,
+        MIDDLE: THREE.MOUSE.DOLLY,
+        RIGHT: THREE.MOUSE.PAN,
+      });
+      expect(perspectiveControls.touches).toEqual({
+        ONE: THREE.TOUCH.ROTATE,
+        TWO: THREE.TOUCH.DOLLY_PAN,
+      });
+
+      viewport.setViewMode('plan');
+      const planControls = viewport.getControls();
+
+      expect(planControls.mouseButtons.LEFT).toBe(THREE.MOUSE.PAN);
+      expect(planControls.mouseButtons.MIDDLE).toBe(THREE.MOUSE.DOLLY);
+      expect(planControls.mouseButtons.RIGHT).toBe(THREE.MOUSE.PAN);
+      expect(planControls.touches.ONE).toBe(THREE.TOUCH.PAN);
+      expect(planControls.touches.TWO).toBe(THREE.TOUCH.DOLLY_PAN);
+      expect(planControls.enableRotate).toBe(false);
+      expect(planControls.enablePan).toBe(true);
+      expect(planControls.enableZoom).toBe(true);
+      expect(planControls.screenSpacePanning).toBe(true);
+      expect(planControls.minPolarAngle).toBeCloseTo(Math.PI / 2);
+      expect(planControls.maxPolarAngle).toBeCloseTo(Math.PI / 2);
+
+      viewport.setViewMode('3d');
+
+      expect(perspectiveControls.mouseButtons.LEFT).toBe(THREE.MOUSE.ROTATE);
+      expect(perspectiveControls.touches.ONE).toBe(THREE.TOUCH.ROTATE);
+      expect(planControls.mouseButtons.LEFT).toBe(THREE.MOUSE.PAN);
+      expect(planControls.touches.ONE).toBe(THREE.TOUCH.PAN);
+    });
+
     it('disposes both controls instances on destroy', () => {
       viewport = new Viewport({ container });
       const perspectiveControls = viewport.getControls();
@@ -1215,6 +1371,30 @@ describe('Viewport Behavior', () => {
       expect(viewport.getMeasurement()).toEqual(completed);
       expect(measurementOverlays(scene)).toHaveLength(2);
       expect(states).toEqual(['awaiting-first', 'awaiting-second', 'completed']);
+    });
+
+    it('selects one point for a touch tap but ignores a touch swipe', () => {
+      viewport = new Viewport({ container });
+      const canvas = viewport.getRenderer().domElement;
+      const scene = viewport.getScene();
+      stubCanvasRect(canvas);
+      viewport.setViewMode('plan');
+      viewport.beginMeasurement();
+
+      canvas.dispatchEvent(pointerEvent('pointerdown', 400, 300, 7, 0, 'touch'));
+      canvas.dispatchEvent(pointerEvent('pointerup', 400, 300, 7, 0, 'touch'));
+
+      expect(viewport.getMeasurement().status).toBe('awaiting-second');
+      expect(measurementOverlays(scene)).toHaveLength(1);
+
+      viewport.clearMeasurement();
+      viewport.beginMeasurement();
+      canvas.dispatchEvent(pointerEvent('pointerdown', 400, 300, 8, 0, 'touch'));
+      canvas.dispatchEvent(pointerEvent('pointermove', 440, 300, 8, 0, 'touch'));
+      canvas.dispatchEvent(pointerEvent('pointerup', 440, 300, 8, 0, 'touch'));
+
+      expect(viewport.getMeasurement().status).toBe('awaiting-first');
+      expect(measurementOverlays(scene)).toHaveLength(1);
     });
 
     it('ignores pan drags, right clicks, multi-pointer gestures and wheel events', () => {
@@ -1365,6 +1545,239 @@ describe('Viewport Behavior', () => {
       expect(viewport.getControls()).toBe(controls);
     });
 
+    it('keeps marker diameter at 10 CSS px across Plan frustum, zoom, resize and control changes', () => {
+      const frames: FrameRequestCallback[] = [];
+      vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((callback) => {
+        frames.push(callback);
+        return frames.length;
+      });
+      vi.spyOn(globalThis, 'cancelAnimationFrame').mockImplementation(() => undefined);
+      Object.defineProperty(container, 'clientWidth', { value: 800, configurable: true });
+      Object.defineProperty(container, 'clientHeight', { value: 500, configurable: true });
+      viewport = new Viewport({ container });
+      const canvas = viewport.getRenderer().domElement;
+      const scene = viewport.getScene();
+      stubCanvasRect(canvas, 800, 500);
+      viewport.setViewMode('plan');
+      const planCamera = viewport.getActiveCamera() as any;
+      const planControls = viewport.getControls();
+      viewport.frameBounds({
+        min: { x: 0, y: 0, z: 0 },
+        max: { x: 160, y: 100, z: 0 },
+      });
+
+      // HAND-WORKED: container 800x500 has aspect 1.6. Bounds 160x100 fit
+      // extent max(100, 160 / 1.6) = 100 m, so half-height is (100 / 2) * 1.15
+      // = 57.5 m and the frustum spans 115 m. At zoom 1 and 500 CSS px height,
+      // units per CSS px = 115 / 500 = 0.23 m and the 10 CSS px target is
+      // 2.3 m in world space.
+      expect(planCamera.top).toBeCloseTo(57.5);
+      expect(planCamera.bottom).toBeCloseTo(-57.5);
+
+      viewport.beginMeasurement();
+      clickCanvas(canvas, 400, 250);
+      clickCanvas(canvas, 600, 250);
+      const completed = viewport.getMeasurement();
+      expect(completed.status).toBe('completed');
+      if (completed.status !== 'completed') throw new Error('Expected completion');
+      expect(completed.distanceM).toBeCloseTo(10);
+
+      const overlays = measurementOverlays(scene);
+      expect(overlays).toHaveLength(2);
+      const overlay = overlays.at(-1);
+      expect(overlay.children).toHaveLength(3);
+      const firstMarker = overlay.children[0];
+      const secondMarker = overlay.children[1];
+      const line = overlay.children[2];
+      const firstGeometry = firstMarker.geometry;
+      const firstMaterial = firstMarker.material;
+      const secondGeometry = secondMarker.geometry;
+      const secondMaterial = secondMarker.material;
+      const lineGeometry = line.geometry;
+      const lineMaterial = line.material;
+      const linePositions = line.geometry.getAttribute('position');
+      const lineStart = {
+        x: linePositions.getX(0),
+        y: linePositions.getY(0),
+        z: linePositions.getZ(0),
+      };
+      const lineEnd = {
+        x: linePositions.getX(1),
+        y: linePositions.getY(1),
+        z: linePositions.getZ(1),
+      };
+      const markerDiameter = (marker: any): number =>
+        marker.geometry.parameters.radius * 2 * marker.scale.x;
+      const projectedCssPx = (marker: any): number =>
+        markerDiameter(marker) /
+        ((planCamera.top - planCamera.bottom) / planCamera.zoom / container.clientHeight);
+
+      expect(markerDiameter(firstMarker)).toBeCloseTo(2.3);
+      expect(markerDiameter(secondMarker)).toBeCloseTo(2.3);
+      expect(projectedCssPx(firstMarker)).toBeCloseTo(10);
+      expect(projectedCssPx(secondMarker)).toBeCloseTo(10);
+
+      // Zoom 2 through a Plan controls change event: visible world height is
+      // 115 / 2 = 57.5 m, so 10 CSS px = 10 * (57.5 / 500) = 1.15 m.
+      planCamera.zoom = 2;
+      planCamera.updateProjectionMatrix();
+      planControls.dispatchEvent({ type: 'change' });
+      expect(markerDiameter(firstMarker)).toBeCloseTo(1.15);
+      expect(markerDiameter(secondMarker)).toBeCloseTo(1.15);
+      expect(projectedCssPx(firstMarker)).toBeCloseTo(10);
+
+      // Programmatic camera change picked up by the existing render loop:
+      // zoom 1.5 -> visible height 115 / 1.5 = 76.666... m, 10 CSS px = 1.5333... m.
+      planCamera.zoom = 1.5;
+      const frame = frames.at(-1);
+      expect(frame).toBeDefined();
+      frame?.(0);
+      expect(markerDiameter(firstMarker)).toBeCloseTo((115 / 1.5 / 500) * 10);
+      expect(projectedCssPx(firstMarker)).toBeCloseTo(10);
+
+      // Resize to 400x250 keeps vertical half-height 57.5 m (aspect stays 1.6)
+      // and zoom 1.5, but halves CSS height: visible height 76.666... m over
+      // 250 CSS px -> 10 CSS px = 10 * (76.666... / 250) = 3.0666... m.
+      Object.defineProperty(container, 'clientWidth', { value: 400, configurable: true });
+      Object.defineProperty(container, 'clientHeight', { value: 250, configurable: true });
+      stubCanvasRect(canvas, 400, 250);
+      window.dispatchEvent(new Event('resize'));
+      expect(planCamera.top).toBeCloseTo(57.5);
+      expect(planCamera.bottom).toBeCloseTo(-57.5);
+      expect(planCamera.zoom).toBe(1.5);
+      expect(markerDiameter(firstMarker)).toBeCloseTo((115 / 1.5 / 250) * 10);
+      expect(markerDiameter(secondMarker)).toBeCloseTo((115 / 1.5 / 250) * 10);
+      expect(projectedCssPx(firstMarker)).toBeCloseTo(10);
+      expect(projectedCssPx(secondMarker)).toBeCloseTo(10);
+
+      expect(viewport.getMeasurement()).toEqual(completed);
+      expect(measurementOverlays(scene)).toHaveLength(2);
+      expect(overlay.children[0]).toBe(firstMarker);
+      expect(overlay.children[1]).toBe(secondMarker);
+      expect(firstMarker.geometry).toBe(firstGeometry);
+      expect(firstMarker.material).toBe(firstMaterial);
+      expect(secondMarker.geometry).toBe(secondGeometry);
+      expect(secondMarker.material).toBe(secondMaterial);
+      expect(line.geometry).toBe(lineGeometry);
+      expect(line.material).toBe(lineMaterial);
+      expect(linePositions.getX(0)).toBe(lineStart.x);
+      expect(linePositions.getY(0)).toBe(lineStart.y);
+      expect(linePositions.getZ(0)).toBe(lineStart.z);
+      expect(linePositions.getX(1)).toBe(lineEnd.x);
+      expect(linePositions.getY(1)).toBe(lineEnd.y);
+      expect(linePositions.getZ(1)).toBe(lineEnd.z);
+
+      viewport.clearMeasurement();
+      expect(removedObjects(scene)).toContain(overlay);
+      const addCallsBeforeFrame = (scene.add as ReturnType<typeof vi.fn>).mock.calls.length;
+      frame?.(0);
+      expect((scene.add as ReturnType<typeof vi.fn>).mock.calls.length).toBe(addCallsBeforeFrame);
+    });
+
+    it('keeps CSS marker size unchanged when devicePixelRatio changes', () => {
+      const descriptor = Object.getOwnPropertyDescriptor(window, 'devicePixelRatio');
+      try {
+        Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: 1 });
+        Object.defineProperty(container, 'clientWidth', { value: 800, configurable: true });
+        Object.defineProperty(container, 'clientHeight', { value: 500, configurable: true });
+        viewport = new Viewport({ container });
+        const canvas = viewport.getRenderer().domElement;
+        const scene = viewport.getScene();
+        stubCanvasRect(canvas, 800, 500);
+        viewport.setViewMode('plan');
+        viewport.frameBounds({
+          min: { x: 0, y: 0, z: 0 },
+          max: { x: 160, y: 100, z: 0 },
+        });
+        viewport.beginMeasurement();
+        clickCanvas(canvas, 400, 250);
+        const overlay = measurementOverlays(scene).at(-1);
+        const marker = overlay.children[0];
+        const scaleBefore = marker.scale.x;
+        expect(marker.geometry.parameters.radius * 2 * scaleBefore).toBeCloseTo(2.3);
+
+        Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: 4 });
+        viewport.getControls().dispatchEvent({ type: 'change' });
+        window.dispatchEvent(new Event('resize'));
+
+        expect(marker.scale.x).toBe(scaleBefore);
+        expect(marker.geometry.parameters.radius * 2 * marker.scale.x).toBeCloseTo(2.3);
+      } finally {
+        if (descriptor) Object.defineProperty(window, 'devicePixelRatio', descriptor);
+      }
+    });
+
+    it('cancels armed measurements with Escape while preserving camera state and completed results', () => {
+      Object.defineProperty(container, 'clientWidth', { value: 800, configurable: true });
+      Object.defineProperty(container, 'clientHeight', { value: 600, configurable: true });
+      viewport = new Viewport({ container });
+      const canvas = viewport.getRenderer().domElement;
+      const scene = viewport.getScene();
+      stubCanvasRect(canvas);
+      viewport.setViewMode('plan');
+      const planCamera = viewport.getActiveCamera() as any;
+      const planControls = viewport.getControls();
+      viewport.frameBounds({
+        min: { x: 0, y: 0, z: 0 },
+        max: { x: 40, y: 20, z: 0 },
+      });
+      planCamera.position.set(12, 80, -34);
+      planCamera.zoom = 1.75;
+      planCamera.updateProjectionMatrix();
+      planControls.target.set(12, 0, -34);
+      const cameraState = {
+        x: planCamera.position.x,
+        y: planCamera.position.y,
+        z: planCamera.position.z,
+        zoom: planCamera.zoom,
+        targetX: planControls.target.x,
+        targetY: planControls.target.y,
+        targetZ: planControls.target.z,
+      };
+
+      viewport.beginMeasurement();
+      clickCanvas(canvas, 400, 300);
+      const firstOverlay = measurementOverlays(scene).at(-1);
+      expect(viewport.getMeasurement().status).toBe('awaiting-second');
+
+      const button = document.createElement('button');
+      button.id = 'measure-distance';
+      document.body.appendChild(button);
+      button.focus();
+      button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      button.remove();
+
+      expect(viewport.getMeasurement().status).toBe('idle');
+      expect(removedObjects(scene)).toContain(firstOverlay);
+      expect(planCamera.position.x).toBe(cameraState.x);
+      expect(planCamera.position.y).toBe(cameraState.y);
+      expect(planCamera.position.z).toBe(cameraState.z);
+      expect(planCamera.zoom).toBe(cameraState.zoom);
+      expect(planControls.target.x).toBe(cameraState.targetX);
+      expect(planControls.target.y).toBe(cameraState.targetY);
+      expect(planControls.target.z).toBe(cameraState.targetZ);
+
+      viewport.beginMeasurement();
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      expect(viewport.getMeasurement().status).toBe('idle');
+
+      viewport.beginMeasurement();
+      clickCanvas(canvas, 400, 300);
+      clickCanvas(canvas, 600, 300);
+      const completed = viewport.getMeasurement();
+      const completedOverlay = measurementOverlays(scene).at(-1);
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      expect(viewport.getMeasurement()).toEqual(completed);
+      expect(measurementOverlays(scene).at(-1)).toBe(completedOverlay);
+      expect(removedObjects(scene)).not.toContain(completedOverlay);
+
+      const removeDocumentListener = vi.spyOn(document, 'removeEventListener');
+      viewport.destroy();
+      expect(removeDocumentListener).toHaveBeenCalledWith('keydown', expect.any(Function));
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      expect(viewport.getMeasurement().status).toBe('idle');
+    });
+
     it('removes measurement listeners and overlays on destroy', () => {
       viewport = new Viewport({ container });
       const canvas = viewport.getRenderer().domElement;
@@ -1375,6 +1788,7 @@ describe('Viewport Behavior', () => {
       clickCanvas(canvas, 400, 300);
       const overlay = measurementOverlays(scene)[0];
       const removeListener = vi.spyOn(canvas, 'removeEventListener');
+      const removeDocumentListener = vi.spyOn(document, 'removeEventListener');
 
       viewport.destroy();
 
@@ -1384,9 +1798,11 @@ describe('Viewport Behavior', () => {
         'pointerup',
         'pointercancel',
         'pointerleave',
+        'wheel',
       ]) {
         expect(removeListener).toHaveBeenCalledWith(type, expect.any(Function));
       }
+      expect(removeDocumentListener).toHaveBeenCalledWith('keydown', expect.any(Function));
       expect(viewport.getMeasurement().status).toBe('idle');
       expect(removedObjects(scene)).toContain(overlay);
 

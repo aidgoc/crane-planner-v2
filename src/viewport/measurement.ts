@@ -36,6 +36,15 @@ export const MEASUREMENT_DRAG_THRESHOLD_PX = 5;
 /** Drawing-only marker radius in metres. It never changes measured coordinates. */
 export const MEASUREMENT_MARKER_RADIUS_M = 0.45;
 
+/**
+ * Drawing-only presentation target for marker diameter in CSS pixels.
+ * This is a UI styling constant, not a physical site dimension or crane parameter.
+ */
+export const MEASUREMENT_MARKER_TARGET_DIAMETER_CSS_PX = 10;
+
+/** Actual diameter of the marker sphere geometry at scale 1, in metres. */
+export const MEASUREMENT_MARKER_GEOMETRY_DIAMETER_M = MEASUREMENT_MARKER_RADIUS_M * 2;
+
 /** Drawing-only elevation above the ground plane to keep overlays clear of site geometry. */
 export const MEASUREMENT_VISUAL_OFFSET_M = 0.12;
 
@@ -168,10 +177,55 @@ export function pointerToGroundPlaneApp(
     }
 }
 
+export interface PlanMarkerCamera {
+    readonly top: number;
+    readonly bottom: number;
+    readonly zoom: number;
+}
+
+/**
+ * Computes the marker mesh scale that keeps its diameter constant in CSS pixels
+ * for the orthographic Plan camera. Returns null for invalid camera, zoom,
+ * target diameter or viewport dimensions so callers can retain the previous scale.
+ */
+export function computePlanMarkerScale(
+    camera: PlanMarkerCamera | null | undefined,
+    viewportCssHeight: number,
+    targetMarkerDiameterCssPx: number = MEASUREMENT_MARKER_TARGET_DIAMETER_CSS_PX,
+): number | null {
+    if (!camera) return null;
+    if (!Number.isFinite(camera.top) || !Number.isFinite(camera.bottom) || !Number.isFinite(camera.zoom)) {
+        return null;
+    }
+    if (!(camera.top > camera.bottom) || camera.zoom <= 0) return null;
+    if (!Number.isFinite(viewportCssHeight) || viewportCssHeight <= 0) return null;
+    if (!Number.isFinite(targetMarkerDiameterCssPx) || targetMarkerDiameterCssPx <= 0) return null;
+
+    const visibleWorldHeight = (camera.top - camera.bottom) / camera.zoom;
+    if (!Number.isFinite(visibleWorldHeight) || visibleWorldHeight <= 0) return null;
+
+    const worldUnitsPerCssPixel = visibleWorldHeight / viewportCssHeight;
+    const desiredWorldDiameter = targetMarkerDiameterCssPx * worldUnitsPerCssPixel;
+    const scale = desiredWorldDiameter / MEASUREMENT_MARKER_GEOMETRY_DIAMETER_M;
+    return Number.isFinite(scale) && scale > 0 ? scale : null;
+}
+
+/** Applies a presentation scale to measurement marker meshes without touching the line geometry. */
+export function applyPlanMarkerScale(overlay: THREE.Group, scale: number): void {
+    if (!Number.isFinite(scale) || scale <= 0) return;
+    for (const child of overlay.children) {
+        if (child.userData.isMeasurementMarker === true) {
+            (child as THREE.Mesh).scale.setScalar(scale);
+        }
+    }
+}
+
 function createMarker(point: Point2DM): THREE.Mesh {
     const geometry = new THREE.SphereGeometry(MEASUREMENT_MARKER_RADIUS_M, 16, 12);
     const material = new THREE.MeshBasicMaterial({
         color: MEASUREMENT_COLOR,
+        transparent: true,
+        opacity: 1,
         depthTest: false,
         depthWrite: false,
     });
@@ -179,7 +233,7 @@ function createMarker(point: Point2DM): THREE.Mesh {
     const position = appToThree({ x: point.x, y: point.y, z: MEASUREMENT_VISUAL_OFFSET_M });
     marker.position.set(position.x, position.y, position.z);
     marker.renderOrder = 1000;
-    marker.userData = { isMeasurement: true };
+    marker.userData = { isMeasurement: true, isMeasurementMarker: true };
     return marker;
 }
 
@@ -193,6 +247,8 @@ function createMeasurementLine(first: Point2DM, second: Point2DM): THREE.LineSeg
     );
     const material = new THREE.LineBasicMaterial({
         color: MEASUREMENT_COLOR,
+        transparent: true,
+        opacity: 1,
         depthTest: false,
         depthWrite: false,
     });
@@ -238,21 +294,41 @@ interface PointerCandidate {
     moved: boolean;
 }
 
+function isEscapeBlockedTarget(target: EventTarget | null): boolean {
+    if (typeof Element === "undefined" || !(target instanceof Element)) return false;
+    if (target.closest('input, textarea, select, dialog, [role="dialog"], [aria-modal="true"]')) {
+        return true;
+    }
+    const editable = target.closest("[contenteditable]");
+    if (editable && editable.getAttribute("contenteditable")?.toLowerCase() !== "false") {
+        return true;
+    }
+    return false;
+}
+
 /**
  * Owns transient plan-measurement interaction state and pointer handling.
  * Listeners are attached once and removed on destroy; navigation remains handled by OrbitControls.
  */
 export class MeasurementController {
     private readonly options: MeasurementControllerOptions;
+    private readonly ownerDocument: Document;
     private state: MeasurementState = IDLE_MEASUREMENT_STATE;
     private overlay: THREE.Group | null = null;
+    private appliedMarkerScale: number | null = null;
     private candidate: PointerCandidate | null = null;
     private readonly activePointers = new Set<number>();
     private isDestroyed = false;
 
     private readonly handlePointerDown = (event: PointerEvent): void => {
-        if (this.isDestroyed || this.options.getViewMode() !== "plan") return;
-        if (event.button !== 0) return;
+        if (this.isDestroyed) return;
+        if (event.button !== 0) {
+            // Secondary input (for example right-drag pan) cancels a pending primary click
+            // without clearing the existing measurement or interfering with navigation.
+            if (this.options.getViewMode() === "plan") this.candidate = null;
+            return;
+        }
+        if (this.options.getViewMode() !== "plan") return;
         if (this.state.status !== "awaiting-first" && this.state.status !== "awaiting-second") return;
 
         if (this.activePointers.size > 0) {
@@ -274,6 +350,12 @@ export class MeasurementController {
     private readonly handlePointerMove = (event: PointerEvent): void => {
         const candidate = this.candidate;
         if (this.isDestroyed || !candidate || candidate.pointerId !== event.pointerId) return;
+        if ((event.buttons & ~1) !== 0) {
+            // Browsers report a secondary-button press while the primary button is held
+            // as pointermove button bits (not pointerdown); cancel only the click candidate.
+            this.candidate = null;
+            return;
+        }
 
         if (
             Math.hypot(event.clientX - candidate.startX, event.clientY - candidate.startY) >
@@ -327,13 +409,33 @@ export class MeasurementController {
         if (this.candidate?.pointerId === event.pointerId) this.candidate = null;
     };
 
+    private readonly handleWheel = (): void => {
+        if (this.isDestroyed || this.options.getViewMode() !== "plan") return;
+        // Wheel zoom during a held primary pointer cancels that click candidate only.
+        this.candidate = null;
+    };
+
+    private readonly handleKeyDown = (event: KeyboardEvent): void => {
+        if (this.isDestroyed || event.defaultPrevented) return;
+        if (event.key !== "Escape" || event.ctrlKey || event.metaKey || event.altKey) return;
+        if (event.isComposing === true) return;
+        if (this.options.getViewMode() !== "plan") return;
+        if (this.state.status !== "awaiting-first" && this.state.status !== "awaiting-second") return;
+        if (isEscapeBlockedTarget(event.target)) return;
+        if (this.ownerDocument.querySelector('dialog[open], [aria-modal="true"]')) return;
+        this.cancel();
+    };
+
     constructor(options: MeasurementControllerOptions) {
         this.options = options;
+        this.ownerDocument = options.canvas.ownerDocument;
         options.canvas.addEventListener("pointerdown", this.handlePointerDown);
         options.canvas.addEventListener("pointermove", this.handlePointerMove);
         options.canvas.addEventListener("pointerup", this.handlePointerUp);
         options.canvas.addEventListener("pointercancel", this.handlePointerCancel);
         options.canvas.addEventListener("pointerleave", this.handlePointerLeave);
+        options.canvas.addEventListener("wheel", this.handleWheel, { passive: true });
+        this.ownerDocument.addEventListener("keydown", this.handleKeyDown);
     }
 
     public getState(): MeasurementState {
@@ -343,9 +445,19 @@ export class MeasurementController {
     /** Starts a fresh measurement. Rejected outside Plan mode. */
     public begin(): boolean {
         if (this.isDestroyed || this.options.getViewMode() !== "plan") return false;
-        this.candidate = null;
-        this.activePointers.clear();
+        this.clearPendingPointer();
         this.setState(beginMeasurementState());
+        return true;
+    }
+
+    /** Cancels an armed measurement without affecting the camera or completed states. */
+    public cancel(): boolean {
+        if (this.isDestroyed || this.options.getViewMode() !== "plan") return false;
+        if (this.state.status !== "awaiting-first" && this.state.status !== "awaiting-second") {
+            return false;
+        }
+        this.clearPendingPointer();
+        this.setState(IDLE_MEASUREMENT_STATE);
         return true;
     }
 
@@ -353,9 +465,20 @@ export class MeasurementController {
     public clear(): void {
         if (this.isDestroyed) return;
         if (this.state.status === "idle" && !this.overlay) return;
-        this.candidate = null;
-        this.activePointers.clear();
+        this.clearPendingPointer();
         this.setState(IDLE_MEASUREMENT_STATE);
+    }
+
+    /** Keeps marker diameter constant in CSS pixels for the orthographic Plan camera. */
+    public updatePlanMarkerScale(
+        camera: PlanMarkerCamera | null | undefined,
+        viewportCssHeight: number,
+    ): void {
+        if (this.isDestroyed || !this.overlay || this.options.getViewMode() !== "plan") return;
+        const scale = computePlanMarkerScale(camera, viewportCssHeight);
+        if (scale === null || scale === this.appliedMarkerScale) return;
+        this.appliedMarkerScale = scale;
+        applyPlanMarkerScale(this.overlay, scale);
     }
 
     /** Clears any measurement when the viewport leaves plan mode. */
@@ -371,10 +494,16 @@ export class MeasurementController {
         this.options.canvas.removeEventListener("pointerup", this.handlePointerUp);
         this.options.canvas.removeEventListener("pointercancel", this.handlePointerCancel);
         this.options.canvas.removeEventListener("pointerleave", this.handlePointerLeave);
-        this.candidate = null;
-        this.activePointers.clear();
+        this.options.canvas.removeEventListener("wheel", this.handleWheel);
+        this.ownerDocument.removeEventListener("keydown", this.handleKeyDown);
+        this.clearPendingPointer();
         this.removeOverlay();
         this.state = IDLE_MEASUREMENT_STATE;
+    }
+
+    private clearPendingPointer(): void {
+        this.candidate = null;
+        this.activePointers.clear();
     }
 
     private setState(state: MeasurementState): void {
@@ -388,13 +517,17 @@ export class MeasurementController {
         const overlay = buildMeasurementOverlay(this.state);
         if (!overlay || this.options.getViewMode() !== "plan") return;
         this.overlay = overlay;
+        this.appliedMarkerScale = null;
         this.options.addObject(overlay);
+        const rect = this.options.canvas.getBoundingClientRect();
+        this.updatePlanMarkerScale(this.options.getCamera() as THREE.OrthographicCamera, rect.height);
     }
 
     private removeOverlay(): void {
         if (!this.overlay) return;
         const overlay = this.overlay;
         this.overlay = null;
+        this.appliedMarkerScale = null;
         this.options.removeObject(overlay);
     }
 }

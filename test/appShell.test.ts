@@ -67,8 +67,10 @@ describe("B5 application shell", () => {
 
         const measure = root.querySelector<HTMLButtonElement>("#measure-distance");
         const clear = root.querySelector<HTMLButtonElement>("#measurement-clear");
+        const panel = root.querySelector<HTMLElement>(".viewport-measurement");
         const status = root.querySelector<HTMLElement>("#measurement-status");
 
+        expect(panel?.dataset.mode).toBe("3d");
         expect(measure?.tagName).toBe("BUTTON");
         expect(measure?.type).toBe("button");
         expect(measure?.disabled).toBe(true);

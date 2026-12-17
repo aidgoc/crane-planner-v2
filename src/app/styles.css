@@ -487,18 +487,22 @@ a:focus-visible {
 
 .view-mode-toggle {
     display: inline-flex;
-    padding: 2px;
+    padding: 1px;
     border: 1px solid #e1e6ed;
     border-radius: 6px;
     background: #f3f6f9;
 }
 
 .view-mode-button {
-    min-height: 22px;
+    display: inline-flex;
+    min-width: 24px;
+    min-height: 24px;
+    align-items: center;
+    justify-content: center;
     padding: 2px 9px;
     border: 0;
     border-radius: 4px;
-    color: #69798c;
+    color: var(--ink-700);
     background: transparent;
     font-size: 9px;
     font-weight: 700;
@@ -814,14 +818,23 @@ a:focus-visible {
         flex: 1 1 auto;
     }
 
+    .viewport-canvas {
+        min-height: 0;
+    }
+
     .viewport-measurement {
         min-height: 0;
         flex-wrap: wrap;
-        gap: 5px 8px;
+        gap: 4px 8px;
+        padding-top: 4px;
+    }
+
+    .viewport-measurement[data-mode="3d"] {
+        display: none;
     }
 
     .measurement-status {
-        flex: 1 1 100%;
+        flex: 1 1 auto;
     }
 
     .status-bar {

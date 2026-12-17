@@ -157,6 +157,17 @@ export class Viewport {
     return normalizeViewportAspect(this.container.clientWidth / this.container.clientHeight);
   }
 
+  private getViewportCssHeight(): number {
+    const containerHeight = this.container.clientHeight;
+    if (Number.isFinite(containerHeight) && containerHeight > 0) return containerHeight;
+    return this.renderer.domElement.getBoundingClientRect().height;
+  }
+
+  private syncMeasurementMarkerScale(viewportHeightCss = this.getViewportCssHeight()): void {
+    if (this.isDestroyed || this.viewMode !== 'plan' || !this.measurement) return;
+    this.measurement.updatePlanMarkerScale(this.planCamera, viewportHeightCss);
+  }
+
   private createControls(): OrbitControls {
     const controls = new OrbitControls(this.camera, this.renderer.domElement);
     try {
@@ -198,10 +209,18 @@ export class Viewport {
       controls.zoomSpeed = 1.0;
       controls.enableRotate = false;
       controls.screenSpacePanning = true;
+      controls.mouseButtons.LEFT = THREE.MOUSE.PAN;
+      controls.touches.ONE = THREE.TOUCH.PAN;
       controls.minPolarAngle = Math.PI / 2;
       controls.maxPolarAngle = Math.PI / 2;
       controls.target.set(0, 0, 0);
       controls.update();
+
+      controls.addEventListener('change', () => {
+        if (!this.isDestroyed && this.viewMode === 'plan') {
+          this.syncMeasurementMarkerScale();
+        }
+      });
 
       return controls;
     } catch (error) {
@@ -347,6 +366,7 @@ export class Viewport {
     this.planHalfHeightM = fit.halfHeightM;
     this.planControls.target.set(fit.target.x, fit.target.y, fit.target.z);
     this.planControls.update();
+    this.syncMeasurementMarkerScale();
   }
 
   public getViewMode(): ViewMode {
@@ -388,6 +408,7 @@ export class Viewport {
 
     // Leaving plan mode must never leave a measurement armed or visible.
     this.measurement?.handleViewModeChange(mode);
+    this.syncMeasurementMarkerScale();
     this.emitViewModeChange(mode);
   }
 
@@ -463,13 +484,19 @@ export class Viewport {
 
       this.renderer.setSize(width, height);
       this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      this.syncMeasurementMarkerScale(height);
     };
 
     window.addEventListener('resize', handleResize);
     this.resizeHandler = handleResize;
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resizeObserver = new ResizeObserver(handleResize);
+      this.resizeObserver.observe(this.container);
+    }
   }
 
   private resizeHandler: (() => void) | null = null;
+  private resizeObserver: ResizeObserver | null = null;
 
   private startRenderLoop(): void {
     const animate = (): void => {
@@ -481,6 +508,7 @@ export class Viewport {
       this.animationFrameId = requestAnimationFrame(animate);
 
       this.activeControls.update();
+      this.syncMeasurementMarkerScale();
 
       this.renderer.render(this.scene, this.activeCamera);
     };
@@ -606,6 +634,12 @@ export class Viewport {
       const resizeHandler = this.resizeHandler;
       this.resizeHandler = null;
       this.attemptCleanup(() => window.removeEventListener('resize', resizeHandler));
+    }
+
+    if (this.resizeObserver) {
+      const resizeObserver = this.resizeObserver;
+      this.resizeObserver = null;
+      this.attemptCleanup(() => resizeObserver.disconnect());
     }
 
     if (this.controls) {

@@ -81,7 +81,7 @@ export function createAppShellMarkup(): string {
                         </div>
                     </div>
                     <div class="viewport-canvas" id="viewport-container"></div>
-                    <div class="viewport-measurement" role="group" aria-label="Plan view measurement">
+                    <div class="viewport-measurement" role="group" aria-label="Plan view measurement" data-mode="3d">
                         <div class="measurement-actions">
                             <button class="measurement-button" id="measure-distance" type="button" aria-pressed="false" disabled>Measure</button>
                             <button class="measurement-button measurement-button-secondary" id="measurement-clear" type="button" disabled>Clear</button>
