@@ -204,7 +204,249 @@ describe("T5 — New issues reproduction", () => {
             expect(Math.abs(step.state.slewVelocityRadPerS - (-0.05)) / dt).toBeLessThanOrEqual(maxAccel + 1e-10);
             // Velocity magnitude should DECREASE during braking (not increase)
             expect(Math.abs(step.state.slewVelocityRadPerS)).toBeLessThanOrEqual(0.05 + 1e-10);
-            expect(step.slewComplete).toBe(false);
+        expect(step.slewComplete).toBe(false);
+    });
+});
+
+describe("Issue D: Hard travel boundary velocity defect", () => {
+    describe("Reviewer reproduction: Trolley at minimum radius with outward velocity", () => {
+        test("should reject or produce valid state with no outward velocity at min boundary", () => {
+            // Reviewer reproduction:
+            // Initial trolley radius: 2.7 m (minimum)
+            // Initial trolley velocity: -0.5 m/s (outward, negative)
+            // Target radius: 5 m (inward)
+            // Timestep: 0.5 s
+            // Expected: Should NOT return OK with position=2.7 and velocity=-0.35 (outward)
+            const current: CraneSimulationState = {
+                pose: { slewRad: 0, trolleyRadiusM: 2.7, hookHeightM: 0, timestampS: 0 },
+                slewVelocityRadPerS: 0,
+                trolleyVelocityMPerS: -0.5,
+                hoistVelocityMPerS: 0,
+            };
+            const target: CranePose = { slewRad: 0, trolleyRadiusM: 5, hookHeightM: 0, timestampS: 0 };
+
+            const inputResult = createSimulationInput(mct88, current, target, 0.5, 30);
+            const input = expectInputSuccess(inputResult);
+
+            const result = stepSimulation(input);
+
+            console.log("=== Boundary Issue: Trolley at min with outward velocity ===");
+            console.log("Input: pos=2.7 (min), vel=-0.5 (outward), target=5, dt=0.5");
+            console.log("Output status:", result.status);
+
+            if (result.status === "OK") {
+                const step = result as { status: "OK"; state: any; trolleyComplete: boolean };
+                console.log("  position:", step.state.pose.trolleyRadiusM);
+                console.log("  velocity:", step.state.trolleyVelocityMPerS);
+                console.log("  complete:", step.trolleyComplete);
+
+                // The result should either be INVALID (rejecting the impossible state)
+                // OR if OK, velocity must be >= 0 at minPos
+                expect(step.state.pose.trolleyRadiusM).toBeCloseTo(2.7, 6);
+                expect(step.state.trolleyVelocityMPerS).toBeGreaterThanOrEqual(-1e-10); // No outward velocity
+                // Acceleration constraint: |Δv|/dt = |(-0.35) - (-0.5)|/0.5 = 0.3 <= 0.3
+                expect(Math.abs(step.state.trolleyVelocityMPerS - (-0.5)) / 0.5).toBeLessThanOrEqual(0.3 + 1e-10);
+            } else {
+                console.log("  error:", result.message);
+                // If rejected, should be INVALID
+                expect(result.status).toBe("INVALID");
+            }
         });
     });
+
+    describe("Trolley at maximum radius with outward velocity", () => {
+        test("should reject state with positive velocity at max boundary", () => {
+            // Trolley at max radius (30m), moving outward (+0.5 m/s), target further out
+            const current: CraneSimulationState = {
+                pose: { slewRad: 0, trolleyRadiusM: 30, hookHeightM: 0, timestampS: 0 },
+                slewVelocityRadPerS: 0,
+                trolleyVelocityMPerS: 0.5,
+                hoistVelocityMPerS: 0,
+            };
+            const target: CranePose = { slewRad: 0, trolleyRadiusM: 35, hookHeightM: 0, timestampS: 0 };
+
+            const inputResult = createSimulationInput(mct88, current, target, 0.5, 30);
+            const input = expectInputSuccess(inputResult);
+
+            const result = stepSimulation(input);
+
+            console.log("=== Boundary Issue: Trolley at max with outward velocity ===");
+            console.log("Input: pos=30 (max), vel=+0.5 (outward), target=35, dt=0.5");
+            console.log("Output status:", result.status);
+
+            if (result.status === "OK") {
+                const step = result as { status: "OK"; state: any; trolleyComplete: boolean };
+                expect(step.state.pose.trolleyRadiusM).toBeCloseTo(30, 6);
+                expect(step.state.trolleyVelocityMPerS).toBeLessThanOrEqual(1e-10); // No outward velocity
+                expect(Math.abs(step.state.trolleyVelocityMPerS - 0.5) / 0.5).toBeLessThanOrEqual(0.3 + 1e-10);
+            } else {
+                expect(result.status).toBe("INVALID");
+            }
+        });
+    });
+
+    describe("Hoist at minimum height with outward velocity", () => {
+        test("should reject state with negative velocity at min boundary", () => {
+            // Hoist at min height (0m), moving down (-0.667 m/s), target further down
+            const current: CraneSimulationState = {
+                pose: { slewRad: 0, trolleyRadiusM: 2.7, hookHeightM: 0, timestampS: 0 },
+                slewVelocityRadPerS: 0,
+                trolleyVelocityMPerS: 0,
+                hoistVelocityMPerS: -0.667,
+            };
+            const target: CranePose = { slewRad: 0, trolleyRadiusM: 2.7, hookHeightM: -5, timestampS: 0 };
+
+            const inputResult = createSimulationInput(mct88, current, target, 0.5, 30);
+            const input = expectInputSuccess(inputResult);
+
+            const result = stepSimulation(input);
+
+            console.log("=== Boundary Issue: Hoist at min with outward velocity ===");
+            console.log("Input: pos=0 (min), vel=-0.667 (outward), target=-5, dt=0.5");
+            console.log("Output status:", result.status);
+
+            if (result.status === "OK") {
+                const step = result as { status: "OK"; state: any; hoistComplete: boolean };
+                expect(step.state.pose.hookHeightM).toBeCloseTo(0, 6);
+                expect(step.state.hoistVelocityMPerS).toBeGreaterThanOrEqual(-1e-10); // No outward velocity
+                expect(Math.abs(step.state.hoistVelocityMPerS - (-0.667)) / 0.5).toBeLessThanOrEqual(0.4 + 1e-10);
+            } else {
+                expect(result.status).toBe("INVALID");
+            }
+        });
+    });
+
+    describe("Hoist at maximum height with outward velocity", () => {
+        test("should reject state with positive velocity at max boundary", () => {
+            // Hoist at max height (43.1m for MCT 88), moving up (+0.667 m/s), target further up
+            const current: CraneSimulationState = {
+                pose: { slewRad: 0, trolleyRadiusM: 2.7, hookHeightM: 43.1, timestampS: 0 },
+                slewVelocityRadPerS: 0,
+                trolleyVelocityMPerS: 0,
+                hoistVelocityMPerS: 0.667,
+            };
+            const target: CranePose = { slewRad: 0, trolleyRadiusM: 2.7, hookHeightM: 50, timestampS: 0 };
+
+            const inputResult = createSimulationInput(mct88, current, target, 0.5, 30);
+            const input = expectInputSuccess(inputResult);
+
+            const result = stepSimulation(input);
+
+            console.log("=== Boundary Issue: Hoist at max with outward velocity ===");
+            console.log("Input: pos=43.1 (max), vel=+0.667 (outward), target=50, dt=0.5");
+            console.log("Output status:", result.status);
+
+            if (result.status === "OK") {
+                const step = result as { status: "OK"; state: any; hoistComplete: boolean };
+                expect(step.state.pose.hookHeightM).toBeCloseTo(43.1, 6);
+                expect(step.state.hoistVelocityMPerS).toBeLessThanOrEqual(1e-10); // No outward velocity
+                expect(Math.abs(step.state.hoistVelocityMPerS - 0.667) / 0.5).toBeLessThanOrEqual(0.4 + 1e-10);
+            } else {
+                expect(result.status).toBe("INVALID");
+            }
+        });
+    });
+
+    describe("Valid inward motion from boundary", () => {
+        test("should allow inward motion from min trolley radius", () => {
+            // Trolley at min (2.7m), moving INWARD (+0.5 m/s) toward target at 5m
+            const current: CraneSimulationState = {
+                pose: { slewRad: 0, trolleyRadiusM: 2.7, hookHeightM: 0, timestampS: 0 },
+                slewVelocityRadPerS: 0,
+                trolleyVelocityMPerS: 0.5, // Positive = inward
+                hoistVelocityMPerS: 0,
+            };
+            const target: CranePose = { slewRad: 0, trolleyRadiusM: 5, hookHeightM: 0, timestampS: 0 };
+
+            const inputResult = createSimulationInput(mct88, current, target, 0.5, 30);
+            const input = expectInputSuccess(inputResult);
+
+            const result = stepSimulation(input);
+
+            console.log("=== Valid Inward Motion: Trolley from min ===");
+            console.log("Input: pos=2.7 (min), vel=+0.5 (inward), target=5, dt=0.5");
+            console.log("Output status:", result.status);
+
+            const step = expectStepSuccess(result);
+            expect(step.state.pose.trolleyRadiusM).toBeGreaterThan(2.7);
+            expect(step.state.trolleyVelocityMPerS).toBeGreaterThan(0);
+            expect(Math.abs(step.state.trolleyVelocityMPerS - 0.5) / 0.5).toBeLessThanOrEqual(0.3 + 1e-10);
+        });
+
+        test("should allow inward motion from max trolley radius", () => {
+            // Trolley at max (30m), moving INWARD (-0.5 m/s) toward target at 25m
+            const current: CraneSimulationState = {
+                pose: { slewRad: 0, trolleyRadiusM: 30, hookHeightM: 0, timestampS: 0 },
+                slewVelocityRadPerS: 0,
+                trolleyVelocityMPerS: -0.5, // Negative = inward
+                hoistVelocityMPerS: 0,
+            };
+            const target: CranePose = { slewRad: 0, trolleyRadiusM: 25, hookHeightM: 0, timestampS: 0 };
+
+            const inputResult = createSimulationInput(mct88, current, target, 0.5, 30);
+            const input = expectInputSuccess(inputResult);
+
+            const result = stepSimulation(input);
+
+            console.log("=== Valid Inward Motion: Trolley from max ===");
+            console.log("Input: pos=30 (max), vel=-0.5 (inward), target=25, dt=0.5");
+            console.log("Output status:", result.status);
+
+            const step = expectStepSuccess(result);
+            expect(step.state.pose.trolleyRadiusM).toBeLessThan(30);
+            expect(step.state.trolleyVelocityMPerS).toBeLessThan(0);
+            expect(Math.abs(step.state.trolleyVelocityMPerS - (-0.5)) / 0.5).toBeLessThanOrEqual(0.3 + 1e-10);
+        });
+
+        test("should allow inward motion from min hoist height", () => {
+            // Hoist at min (0m), moving UP (+0.667 m/s) toward target at 10m
+            const current: CraneSimulationState = {
+                pose: { slewRad: 0, trolleyRadiusM: 2.7, hookHeightM: 0, timestampS: 0 },
+                slewVelocityRadPerS: 0,
+                trolleyVelocityMPerS: 0,
+                hoistVelocityMPerS: 0.667, // Positive = up
+            };
+            const target: CranePose = { slewRad: 0, trolleyRadiusM: 2.7, hookHeightM: 10, timestampS: 0 };
+
+            const inputResult = createSimulationInput(mct88, current, target, 0.5, 30);
+            const input = expectInputSuccess(inputResult);
+
+            const result = stepSimulation(input);
+
+            console.log("=== Valid Inward Motion: Hoist from min ===");
+            console.log("Input: pos=0 (min), vel=+0.667 (up), target=10, dt=0.5");
+            console.log("Output status:", result.status);
+
+            const step = expectStepSuccess(result);
+            expect(step.state.pose.hookHeightM).toBeGreaterThan(0);
+            expect(step.state.hoistVelocityMPerS).toBeGreaterThan(0);
+            expect(Math.abs(step.state.hoistVelocityMPerS - 0.667) / 0.5).toBeLessThanOrEqual(0.4 + 1e-10);
+        });
+
+        test("should allow inward motion from max hoist height", () => {
+            // Hoist at max (43.1m), moving DOWN (-0.667 m/s) toward target at 35m
+            const current: CraneSimulationState = {
+                pose: { slewRad: 0, trolleyRadiusM: 2.7, hookHeightM: 43.1, timestampS: 0 },
+                slewVelocityRadPerS: 0,
+                trolleyVelocityMPerS: 0,
+                hoistVelocityMPerS: -0.667, // Negative = down
+            };
+            const target: CranePose = { slewRad: 0, trolleyRadiusM: 2.7, hookHeightM: 35, timestampS: 0 };
+
+            const inputResult = createSimulationInput(mct88, current, target, 0.5, 30);
+            const input = expectInputSuccess(inputResult);
+
+            const result = stepSimulation(input);
+
+            console.log("=== Valid Inward Motion: Hoist from max ===");
+            console.log("Input: pos=43.1 (max), vel=-0.667 (down), target=35, dt=0.5");
+            console.log("Output status:", result.status);
+
+            const step = expectStepSuccess(result);
+            expect(step.state.pose.hookHeightM).toBeLessThan(43.1);
+            expect(step.state.hoistVelocityMPerS).toBeLessThan(0);
+            expect(Math.abs(step.state.hoistVelocityMPerS - (-0.667)) / 0.5).toBeLessThanOrEqual(0.4 + 1e-10);
+        });
+    });
+});
 });

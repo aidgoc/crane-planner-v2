@@ -316,11 +316,22 @@ function stepLinearAxis(
             // Determine the direction of the velocity (sign of velocity)
             const velDir = Math.sign(currentVel) || 0;
 
-            if (remainingTime > 0) {
+            // Check if target is strictly ahead in the direction of motion and within braking distance.
+            // Target is within braking distance if it lies strictly beyond currentPos in the direction of motion
+            // and not beyond the zero-velocity point.
+            const posAfterBraking = currentPos + velDir * distToZero;
+            const targetStrictlyAhead = velDir > 0
+                ? (targetPos > currentPos && targetPos <= posAfterBraking)
+                : (targetPos < currentPos && targetPos >= posAfterBraking);
+
+            // If target is strictly ahead in the direction of motion and within braking distance,
+            // we can stop exactly at target with zero velocity.
+            if (targetStrictlyAhead) {
+                finalVel = 0;
+                newPos = targetPos;
+            } else if (remainingTime > 0) {
                 // Accelerate in target direction for remaining time
-                // The position after braking to zero is currentPos + velDir * distToZero
                 // Re-evaluate direction to target from the new position
-                const posAfterBraking = currentPos + velDir * distToZero;
                 const directionToTarget = targetPos >= posAfterBraking ? 1 : -1;
                 const accelMagnitude = limits.maxAcceleration;
 
@@ -442,7 +453,18 @@ function stepLinearAxis(
                 const newAbsDist = Math.abs(targetPos - newPos);
                 if (newAbsDist <= POSITION_TOLERANCE || (newPos - targetPos) * dir > 0) {
                     // We've reached or passed the target while decelerating.
-                    // Cannot instantly stop - return actual state without reporting completion.
+                    // If we've reached target with zero velocity, we can complete.
+                    if (newAbsDist <= POSITION_TOLERANCE && Math.abs(newVel) <= POSITION_TOLERANCE) {
+                        return {
+                            newPos: clamp(targetPos, minPos, maxPos),
+                            newVel: 0,
+                            complete: true,
+                            distance: totalDistance + (targetPos - pos),
+                            averageVelocity: (targetPos - pos) / dt,
+                        };
+                    }
+                    // We've reached or passed the target while decelerating but cannot instantly stop.
+                    // Return actual state without reporting completion.
                     // The next timestep will handle deceleration to zero and potential reversal.
                     return {
                         newPos: clamp(newPos, minPos, maxPos),
@@ -470,15 +492,32 @@ function stepLinearAxis(
                 // If moving away (vel * dir < 0), braking moves us further from target,
                 // so distAfterStop calculation is invalid.
                 const velTowardTarget = vel * dir >= 0;
-                if (velTowardTarget && Math.abs(distAfterStop) <= POSITION_TOLERANCE) {
-                    // Will stop exactly at target
-                    return {
-                        newPos: targetPos,
-                        newVel: 0,
-                        complete: true,
-                        distance: totalDistance + dir * absDistToTarget,
-                        averageVelocity: dir * absDistToTarget / dt,
-                    };
+                if (velTowardTarget && distAfterStop <= POSITION_TOLERANCE) {
+                    // Target is at or within the braking distance.
+                    // We can brake to zero exactly at the target.
+                    // Solve for time to reach target: d = v*t + 0.5*a*t^2, where a = -a_max*sign(v)
+                    // d = absDistToTarget, v = vel, a = -maxAcceleration*sign(vel)
+                    // 0.5*(-a_max*sign(vel))*t^2 + vel*t - absDistToTarget = 0
+                    // Since vel*sign(vel) = |vel|, this is: -0.5*a_max*t^2 + |vel|*t - absDistToTarget = 0
+                    // 0.5*a_max*t^2 - |vel|*t + absDistToTarget = 0
+                    const vAbs = Math.abs(vel);
+                    const a = limits.maxAcceleration;
+                    const discriminant = vAbs * vAbs - 2 * a * absDistToTarget;
+                    if (discriminant >= 0) {
+                        const tToTarget = (vAbs - Math.sqrt(discriminant)) / a;
+                        if (tToTarget <= remainingTime + POSITION_TOLERANCE) {
+                            // Can reach target and stop within remaining time
+                            return {
+                                newPos: targetPos,
+                                newVel: 0,
+                                complete: true,
+                                distance: totalDistance + dir * absDistToTarget,
+                                averageVelocity: dir * absDistToTarget / dt,
+                            };
+                        }
+                    }
+                    // If discriminant < 0 or tToTarget > remainingTime, fall through to normal logic
+                    // (will overshoot target, handled by overshoot checks below)
                 }
 
                 // Time to stop
@@ -942,6 +981,47 @@ export function stepSimulation(input: SimulationStepInput): SimulationStepOutcom
         trolleyVelocityMPerS: trolleyResult.newVel,
         hoistVelocityMPerS: hoistResult.newVel,
     };
+
+    // Validate hard travel boundaries: velocity must not point outward at min/max limits
+    // A state at minPos must not have negative velocity; at maxPos must not have positive velocity.
+    // Use POSITION_TOLERANCE for both position and velocity to allow for numerical noise.
+    const boundaryTol = POSITION_TOLERANCE;
+    if (Math.abs(newState.pose.trolleyRadiusM - input.trolleyRangeM[0]) <= boundaryTol) {
+        if (newState.trolleyVelocityMPerS < -boundaryTol) {
+            return {
+                status: "INVALID",
+                issue: "invalid-current-pose",
+                message: `Trolley at minimum radius ${input.trolleyRangeM[0]} with outward velocity ${newState.trolleyVelocityMPerS}.`,
+            };
+        }
+    }
+    if (Math.abs(newState.pose.trolleyRadiusM - input.trolleyRangeM[1]) <= boundaryTol) {
+        if (newState.trolleyVelocityMPerS > boundaryTol) {
+            return {
+                status: "INVALID",
+                issue: "invalid-current-pose",
+                message: `Trolley at maximum radius ${input.trolleyRangeM[1]} with outward velocity ${newState.trolleyVelocityMPerS}.`,
+            };
+        }
+    }
+    if (Math.abs(newState.pose.hookHeightM - input.hookHeightRangeM[0]) <= boundaryTol) {
+        if (newState.hoistVelocityMPerS < -boundaryTol) {
+            return {
+                status: "INVALID",
+                issue: "invalid-current-pose",
+                message: `Hook at minimum height ${input.hookHeightRangeM[0]} with outward velocity ${newState.hoistVelocityMPerS}.`,
+            };
+        }
+    }
+    if (Math.abs(newState.pose.hookHeightM - input.hookHeightRangeM[1]) <= boundaryTol) {
+        if (newState.hoistVelocityMPerS > boundaryTol) {
+            return {
+                status: "INVALID",
+                issue: "invalid-current-pose",
+                message: `Hook at maximum height ${input.hookHeightRangeM[1]} with outward velocity ${newState.hoistVelocityMPerS}.`,
+            };
+        }
+    }
 
     return {
         status: "OK",
