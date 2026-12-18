@@ -241,8 +241,8 @@ After deceleration phases complete:
 This hand case can be reproduced using the implemented TypeScript module:
 
 ```typescript
-import { loadTowerCatalogue } from "../src/tower/catalogue";
-import { stepSimulation, createSimulationInput, createDefaultState, withState } from "../src/tower/simulation";
+import { loadTowerCatalogue } from "../../src/tower/catalogue";
+import { stepSimulation, createSimulationInput, createDefaultState, withState } from "../../src/tower/simulation";
 
 const catalogue = loadTowerCatalogue();
 if (!catalogue.ok) throw new Error("Catalogue validation failed");

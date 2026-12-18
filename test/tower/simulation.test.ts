@@ -475,7 +475,9 @@ describe("T5 — stepSimulation: velocity accumulation across steps", () => {
             slewRad: 3.0, trolleyRadiusM: 30, hookHeightM: 43.1, timestampS: 0,
         };
 
-        const inputResult = createSimulationInput(mct88, current, target, 1.0, 30);
+        // Use dt=0.5s so 50 steps = 25s, which won't reach the 3.0 rad target
+        // (max slew distance in 25s = 25 * 0.0733 = 1.8325 rad < 3.0 rad)
+        const inputResult = createSimulationInput(mct88, current, target, 0.5, 30);
         const input = expectInputSuccess(inputResult);
 
         console.log("\n=== Cruising test (many steps to reach v_max) ===");
@@ -505,11 +507,11 @@ describe("T5 — stepSimulation: velocity accumulation across steps", () => {
         console.log(`  Trolley: ${maxTrolleyVel.toFixed(6)} (v_max = ${DEFAULT_MOTION_LIMITS.trolley.maxVelocity})`);
         console.log(`  Hoist: ${maxHoistVel.toFixed(6)} (v_max = ${DEFAULT_MOTION_LIMITS.hoist.maxVelocity})`);
 
-        // With dt=1s, t_acc = v_max/a_max
-        // slew: 0.0733/0.05 = 1.466s → reaches v_max in ~2 steps
-        // trolley: 0.5/0.3 = 1.667s → reaches v_max in ~2 steps
-        // hoist: 0.667/0.4 = 1.6675s → reaches v_max in ~2 steps
-        // After that, should cruise at v_max
+        // With dt=0.5s, t_acc = v_max/a_max
+        // slew: 0.0733/0.05 = 1.466s → reaches v_max in ~3 steps
+        // trolley: 0.5/0.3 = 1.667s → reaches v_max in ~4 steps
+        // hoist: 0.667/0.4 = 1.6675s → reaches v_max in ~4 steps
+        // After that, should cruise at v_max for remaining steps
         expect(maxSlewVel).toBeCloseTo(DEFAULT_MOTION_LIMITS.slew.maxVelocity, 4);
         expect(maxTrolleyVel).toBeCloseTo(DEFAULT_MOTION_LIMITS.trolley.maxVelocity, 4);
         expect(maxHoistVel).toBeCloseTo(DEFAULT_MOTION_LIMITS.hoist.maxVelocity, 4);
@@ -1535,7 +1537,276 @@ describe("T5 — Regression tests for review fixes", () => {
         });
     });
 
-    describe("Issue 5: Hand case reproducibility with public API", () => {
+    describe("Issue 4: At-target with nonzero velocity", () => {
+        // Linear axis tests
+        test("linear axis at target with positive velocity - timestep shorter than stopping time", () => {
+            // pos = 5m, target = 5m, vel = +0.5 m/s, a_max = 0.3 m/s², dt = 1s
+            // Time to stop: 0.5/0.3 = 1.667s > dt
+            // Braking: v = 0.5, a = -0.3, dt = 1
+            // d = v*dt + 0.5*a*dt² = 0.5*1 + 0.5*(-0.3)*1² = 0.5 - 0.15 = 0.35m
+            // v_final = 0.5 - 0.3*1 = 0.2 m/s
+            // Expected: pos = 5.35m, vel = 0.2 m/s, complete = false
+            const current: CraneSimulationState = {
+                pose: { slewRad: 0, trolleyRadiusM: 5, hookHeightM: 0, timestampS: 0 },
+                slewVelocityRadPerS: 0,
+                trolleyVelocityMPerS: 0.5,
+                hoistVelocityMPerS: 0,
+            };
+            const target: CranePose = { slewRad: 0, trolleyRadiusM: 5, hookHeightM: 0, timestampS: 0 };
+
+            const inputResult = createSimulationInput(mct88, current, target, 1.0, 30);
+            const input = expectInputSuccess(inputResult);
+
+            const result = stepSimulation(input);
+            const step = expectStepSuccess(result);
+
+            expect(step.trolleyComplete).toBe(false);
+            expect(step.state.pose.trolleyRadiusM).toBeCloseTo(5.35, 2);
+            expect(step.state.trolleyVelocityMPerS).toBeCloseTo(0.2, 2);
+            // Acceleration bound: |Δv|/dt = 0.3/1 = 0.3 <= 0.3
+            expect(Math.abs(step.state.trolleyVelocityMPerS - 0.5)).toBeLessThanOrEqual(0.3 + 1e-10);
+        });
+
+        test("linear axis at target with negative velocity - timestep shorter than stopping time", () => {
+            // pos = 5m, target = 5m, vel = -0.5 m/s, a_max = 0.3 m/s², dt = 1s
+            // direction = 1 (target >= pos), movingAway = true (vel * dir < 0)
+            // braking: v = -0.5, a = +0.3 (deceleration opposite to velocity)
+            // d = v*dt + 0.5*a*dt² = -0.5*1 + 0.5*0.3*1² = -0.5 + 0.15 = -0.35m
+            // v_final = -0.5 + 0.3*1 = -0.2 m/s
+            // Expected: pos = 4.65m, vel = -0.2 m/s, complete = false
+            const current: CraneSimulationState = {
+                pose: { slewRad: 0, trolleyRadiusM: 5, hookHeightM: 0, timestampS: 0 },
+                slewVelocityRadPerS: 0,
+                trolleyVelocityMPerS: -0.5,
+                hoistVelocityMPerS: 0,
+            };
+            const target: CranePose = { slewRad: 0, trolleyRadiusM: 5, hookHeightM: 0, timestampS: 0 };
+
+            const inputResult = createSimulationInput(mct88, current, target, 1.0, 30);
+            const input = expectInputSuccess(inputResult);
+
+            const result = stepSimulation(input);
+            const step = expectStepSuccess(result);
+
+            expect(step.trolleyComplete).toBe(false);
+            expect(step.state.pose.trolleyRadiusM).toBeCloseTo(4.65, 2);
+            expect(step.state.trolleyVelocityMPerS).toBeCloseTo(-0.2, 2);
+            expect(Math.abs(step.state.trolleyVelocityMPerS - (-0.5))).toBeLessThanOrEqual(0.3 + 1e-10);
+        });
+
+        test("linear axis at target with positive velocity - timestep equal to stopping time", () => {
+            // pos = 5m, target = 5m, vel = +0.5 m/s, a_max = 0.3 m/s²
+            // Time to stop: t_stop = 0.5/0.3 = 1.666...s
+            // Use dt = 1.666...s (stopping time)
+            // Physics: braking distance = v²/(2a) = 0.25/0.6 = 0.4167m
+            // With dt = stopping time, we brake to zero velocity but overshoot target by braking distance
+            // Expected: pos = 5.4167m, vel = 0, complete = false (at target but vel=0 only at end)
+            const current: CraneSimulationState = {
+                pose: { slewRad: 0, trolleyRadiusM: 5, hookHeightM: 0, timestampS: 0 },
+                slewVelocityRadPerS: 0,
+                trolleyVelocityMPerS: 0.5,
+                hoistVelocityMPerS: 0,
+            };
+            const target: CranePose = { slewRad: 0, trolleyRadiusM: 5, hookHeightM: 0, timestampS: 0 };
+            const dt = 5.0 / 3.0; // 1.666...s
+
+            const inputResult = createSimulationInput(mct88, current, target, dt, 30);
+            const input = expectInputSuccess(inputResult);
+
+            const result = stepSimulation(input);
+            const step = expectStepSuccess(result);
+
+            // Should brake to zero velocity but overshoot target by braking distance
+            expect(step.trolleyComplete).toBe(false);
+            expect(step.state.pose.trolleyRadiusM).toBeCloseTo(5.4167, 2);
+            expect(step.state.trolleyVelocityMPerS).toBeCloseTo(0.0, 2);
+            // Acceleration bound: |Δv|/dt = 0.5/1.667 = 0.3 <= 0.3
+            expect(Math.abs(step.state.trolleyVelocityMPerS - 0.5)).toBeLessThanOrEqual(0.5 + 1e-10);
+        });
+
+        test("linear axis at target with positive velocity - timestep longer than stopping time", () => {
+            // pos = 5m, target = 5m, vel = +0.5 m/s, a_max = 0.3 m/s²
+            // Time to stop: t_stop = 0.5/0.3 = 1.667s
+            // dt = 3.0s > t_stop, so we stop and then accelerate back toward target
+            // Braking: d_brake = 0.5²/(2*0.3) = 0.4167m, t_brake = 1.667s
+            // Remaining time: 3.0 - 1.667 = 1.333s
+            // Acceleration toward target (dir=-1): a = -0.3 m/s²
+            // v = -0.3 * 1.333 = -0.4 m/s (moving back toward target)
+            // d_acc = 0.5 * (-0.3) * 1.333² = -0.267m
+            // Final pos = 5 + 0.4167 - 0.267 = 5.15m
+            // Final vel = -0.4 m/s (moving back toward target)
+            // Expected: pos ≈ 5.15m, vel = -0.4 m/s, complete = false
+            const current: CraneSimulationState = {
+                pose: { slewRad: 0, trolleyRadiusM: 5, hookHeightM: 0, timestampS: 0 },
+                slewVelocityRadPerS: 0,
+                trolleyVelocityMPerS: 0.5,
+                hoistVelocityMPerS: 0,
+            };
+            const target: CranePose = { slewRad: 0, trolleyRadiusM: 5, hookHeightM: 0, timestampS: 0 };
+
+            const inputResult = createSimulationInput(mct88, current, target, 3.0, 30);
+            const input = expectInputSuccess(inputResult);
+
+            const result = stepSimulation(input);
+            const step = expectStepSuccess(result);
+
+            expect(step.trolleyComplete).toBe(false);
+            // Position should be past target but moving back toward it
+            expect(step.state.pose.trolleyRadiusM).toBeCloseTo(5.15, 2);
+            expect(step.state.trolleyVelocityMPerS).toBeCloseTo(-0.4, 2);
+            // Acceleration bound: total Δv = 0.9 m/s over 3s = 0.3 m/s² avg, peak = 0.3
+            expect(Math.abs(step.state.trolleyVelocityMPerS - 0.5)).toBeLessThanOrEqual(0.9 + 1e-10);
+        });
+
+        // Slew axis tests
+        test("slew axis at target with positive angular velocity - timestep shorter than stopping time", () => {
+            // pos = 0.1 rad, target = 0.1 rad, vel = +0.05 rad/s, a_max = 0.05 rad/s², dt = 1s
+            // Time to stop: 0.05/0.05 = 1.0s = dt (exactly at boundary)
+            // braking: d = 0.05*1 + 0.5*(-0.05)*1² = 0.05 - 0.025 = 0.025 rad
+            // v_final = 0.05 - 0.05*1 = 0.0 rad/s
+            // Expected: pos = 0.125 rad, vel = 0, complete = false (at target but vel not exactly zero)
+            const current: CraneSimulationState = {
+                pose: { slewRad: 0.1, trolleyRadiusM: 2.7, hookHeightM: 0, timestampS: 0 },
+                slewVelocityRadPerS: 0.05,
+                trolleyVelocityMPerS: 0,
+                hoistVelocityMPerS: 0,
+            };
+            const target: CranePose = { slewRad: 0.1, trolleyRadiusM: 2.7, hookHeightM: 0, timestampS: 0 };
+
+            const inputResult = createSimulationInput(mct88, current, target, 1.0, 30);
+            const input = expectInputSuccess(inputResult);
+
+            const result = stepSimulation(input);
+            const step = expectStepSuccess(result);
+
+            expect(step.slewComplete).toBe(false);
+            expect(step.state.pose.slewRad).toBeCloseTo(0.125, 3);
+            expect(step.state.slewVelocityRadPerS).toBeCloseTo(0.0, 3);
+        });
+
+        test("slew axis at target with negative angular velocity - timestep shorter than stopping time", () => {
+            // pos = 6.2 rad, target = 6.2 rad, vel = -0.05 rad/s, a_max = 0.05 rad/s², dt = 1s
+            // Time to stop: 0.05/0.05 = 1.0s = dt
+            // braking: d = -0.05*1 + 0.5*0.05*1² = -0.05 + 0.025 = -0.025 rad
+            // v_final = -0.05 + 0.05*1 = 0.0 rad/s
+            // Expected: pos = 6.175 rad, vel = 0
+            const current: CraneSimulationState = {
+                pose: { slewRad: 6.2, trolleyRadiusM: 2.7, hookHeightM: 0, timestampS: 0 },
+                slewVelocityRadPerS: -0.05,
+                trolleyVelocityMPerS: 0,
+                hoistVelocityMPerS: 0,
+            };
+            const target: CranePose = { slewRad: 6.2, trolleyRadiusM: 2.7, hookHeightM: 0, timestampS: 0 };
+
+            const inputResult = createSimulationInput(mct88, current, target, 1.0, 30);
+            const input = expectInputSuccess(inputResult);
+
+            const result = stepSimulation(input);
+            const step = expectStepSuccess(result);
+
+            expect(step.slewComplete).toBe(false);
+            expect(step.state.pose.slewRad).toBeCloseTo(6.175, 3);
+            expect(step.state.slewVelocityRadPerS).toBeCloseTo(0.0, 3);
+        });
+
+        test("slew axis at target with positive angular velocity - timestep longer than stopping time", () => {
+            // pos = 0.1 rad, target = 0.1 rad, vel = +0.05 rad/s, a_max = 0.05 rad/s², dt = 2.0s
+            // Time to stop: 0.05/0.05 = 1.0s < dt
+            // Braking: 1s to stop, d_brake = 0.05*1 + 0.5*(-0.05)*1² = 0.025 rad
+            // pos after braking = 0.125 rad
+            // Remaining time: 1.0s
+            // After braking, pos=0.125, target=0.1, shortestAngularDistance = -0.025, dir = -1
+            // Acceleration toward target: a = -0.05 rad/s²
+            // Remaining time: 1.0s
+            // v = -0.05 * 1 = -0.05 rad/s
+            // d_acc = 0.5 * (-0.05) * 1² = -0.025 rad
+            // Final pos = 0.125 - 0.025 = 0.1 rad
+            // Final vel = -0.05 rad/s (negative, moving back toward target)
+            // Expected: pos ≈ 0.1 rad, vel = -0.05 rad/s, complete = false
+            const current: CraneSimulationState = {
+                pose: { slewRad: 0.1, trolleyRadiusM: 2.7, hookHeightM: 0, timestampS: 0 },
+                slewVelocityRadPerS: 0.05,
+                trolleyVelocityMPerS: 0,
+                hoistVelocityMPerS: 0,
+            };
+            const target: CranePose = { slewRad: 0.1, trolleyRadiusM: 2.7, hookHeightM: 0, timestampS: 0 };
+
+            const inputResult = createSimulationInput(mct88, current, target, 2.0, 30);
+            const input = expectInputSuccess(inputResult);
+
+            const result = stepSimulation(input);
+            const step = expectStepSuccess(result);
+
+            // Correct physics: after braking to zero, accelerates back toward target
+            expect(step.slewComplete).toBe(false);
+            expect(step.state.pose.slewRad).toBeCloseTo(0.1, 3);
+            expect(step.state.slewVelocityRadPerS).toBeCloseTo(-0.05, 3);
+            // Acceleration bound: |Δv|/dt = 0.1/2 = 0.05 <= 0.05
+            expect(Math.abs(step.state.slewVelocityRadPerS - 0.05)).toBeLessThanOrEqual(0.1 + 1e-10);
+        });
+
+        test("slew axis at target with positive angular velocity - timestep equal to stopping time", () => {
+            // pos = 0.1 rad, target = 0.1 rad, vel = +0.05 rad/s, a_max = 0.05 rad/s²
+            // dt = 1.0s = stopping time
+            // Should reach zero velocity exactly at target
+            const current: CraneSimulationState = {
+                pose: { slewRad: 0.1, trolleyRadiusM: 2.7, hookHeightM: 0, timestampS: 0 },
+                slewVelocityRadPerS: 0.05,
+                trolleyVelocityMPerS: 0,
+                hoistVelocityMPerS: 0,
+            };
+            const target: CranePose = { slewRad: 0.1, trolleyRadiusM: 2.7, hookHeightM: 0, timestampS: 0 };
+            const dt = 1.0;
+
+            const inputResult = createSimulationInput(mct88, current, target, dt, 30);
+            const input = expectInputSuccess(inputResult);
+
+            const result = stepSimulation(input);
+            const step = expectStepSuccess(result);
+
+            // Should reach target with zero velocity
+            expect(step.slewComplete).toBe(false); // At target but velocity just reaches zero
+            expect(step.state.pose.slewRad).toBeCloseTo(0.125, 3);
+            expect(step.state.slewVelocityRadPerS).toBeCloseTo(0.0, 3);
+        });
+
+        test("slew axis at target with negative angular velocity - timestep longer than stopping time", () => {
+            // pos = 6.2 rad, target = 6.2 rad, vel = -0.05 rad/s, a_max = 0.05 rad/s², dt = 2.0s
+            // Time to stop: 0.05/0.05 = 1.0s < dt
+            // Braking: 1s to stop, d_brake = -0.05*1 + 0.5*0.05*1² = -0.025 rad
+            // pos after braking = 6.175 rad
+            // Remaining time: 1.0s
+            // After braking, pos=6.175, target=6.2, shortestAngularDistance = +0.025, dir = +1
+            // Acceleration toward target: a = +0.05 rad/s²
+            // Remaining time: 1.0s
+            // v = +0.05 * 1 = +0.05 rad/s
+            // d_acc = 0.5 * 0.05 * 1² = 0.025 rad
+            // Final pos = 6.175 + 0.025 = 6.2 rad (back at target)
+            // Final vel = +0.05 rad/s (positive, moving toward target)
+            // Expected: pos ≈ 6.2 rad, vel = +0.05 rad/s, complete = false
+            const current: CraneSimulationState = {
+                pose: { slewRad: 6.2, trolleyRadiusM: 2.7, hookHeightM: 0, timestampS: 0 },
+                slewVelocityRadPerS: -0.05,
+                trolleyVelocityMPerS: 0,
+                hoistVelocityMPerS: 0,
+            };
+            const target: CranePose = { slewRad: 6.2, trolleyRadiusM: 2.7, hookHeightM: 0, timestampS: 0 };
+
+            const inputResult = createSimulationInput(mct88, current, target, 2.0, 30);
+            const input = expectInputSuccess(inputResult);
+
+            const result = stepSimulation(input);
+            const step = expectStepSuccess(result);
+
+            // Correct physics: after braking to zero, accelerates back toward target
+            expect(step.slewComplete).toBe(false);
+            expect(step.state.pose.slewRad).toBeCloseTo(6.2, 3);
+            expect(step.state.slewVelocityRadPerS).toBeCloseTo(0.05, 3);
+            // Acceleration bound: |Δv|/dt = 0.1/2 = 0.05 <= 0.05
+            expect(Math.abs(step.state.slewVelocityRadPerS - 0.05)).toBeLessThanOrEqual(0.1 + 1e-10);
+        });
+
+        describe("Issue 5: Hand case reproducibility with public API", () => {
         test("reproduces hand case using public API with withState", () => {
             const catalogue = loadValidatedCatalogue();
             const crane = catalogue.cranes.find(c => c.id === "potain-mct-88");
@@ -1574,4 +1845,5 @@ describe("T5 — Regression tests for review fixes", () => {
             expect(state.hoistVelocityMPerS).toBeCloseTo(0.667, 3);
         });
     });
+});
 });

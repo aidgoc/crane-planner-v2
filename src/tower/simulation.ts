@@ -250,14 +250,6 @@ function stoppingDistance(velocity: number, maxAcceleration: number): number {
 }
 
 /**
- * Checks if a velocity can be brought to zero within the given time and acceleration limit.
- * Returns true if |velocity| <= maxAcceleration * time (i.e., can stop within the time).
- */
-function canStopInTime(velocity: number, maxAcceleration: number, time: number): boolean {
-    return Math.abs(velocity) <= maxAcceleration * time + 1e-12;
-}
-
-/**
  * Steps a single linear axis (trolley or hoist) using event-based integration.
  * Handles acceleration, cruising, deceleration, and direction reversal within a timestep.
  *
@@ -292,8 +284,8 @@ function stepLinearAxis(
     // If we're moving away from target, we must decelerate to stop and reverse
     const movingAway = currentVel * direction < 0;
 
-    // If already at target (within tolerance), not moving away, and can stop in time dt, stop
-    if (absDistanceToTarget <= POSITION_TOLERANCE && !movingAway && canStopInTime(currentVel, limits.maxAcceleration, dt)) {
+    // If already at target (within tolerance), not moving away, and velocity is zero, stop
+    if (absDistanceToTarget <= POSITION_TOLERANCE && !movingAway && Math.abs(currentVel) <= POSITION_TOLERANCE) {
         return {
             newPos: targetPos,
             newVel: 0,
@@ -326,13 +318,19 @@ function stepLinearAxis(
 
             if (remainingTime > 0) {
                 // Accelerate in target direction for remaining time
-                const accel = limits.maxAcceleration * direction;
+                // The position after braking to zero is currentPos + velDir * distToZero
+                // Re-evaluate direction to target from the new position
+                const posAfterBraking = currentPos + velDir * distToZero;
+                const directionToTarget = targetPos >= posAfterBraking ? 1 : -1;
+                const accelMagnitude = limits.maxAcceleration;
+                const accel = accelMagnitude * directionToTarget;
                 finalVel = accel * remainingTime;
-                const distAccel = 0.5 * accel * remainingTime * remainingTime;
+                // Displacement during acceleration: use magnitude for distance, then apply direction
+                const distAccel = 0.5 * accelMagnitude * remainingTime * remainingTime;
                 // Deceleration was in direction opposite to velocity (velDir)
                 // So distToZero is in direction velDir
-                // Then acceleration is in targetDir
-                newPos = currentPos + velDir * distToZero + direction * distAccel;
+                // Then acceleration is in target direction
+                newPos = currentPos + velDir * distToZero + directionToTarget * distAccel;
             } else {
                 // Just stopped at zero velocity
                 finalVel = 0;
@@ -398,9 +396,12 @@ function stepLinearAxis(
         const dir = distanceToTarget >= 0 ? 1 : -1;
         const absDistToTarget = Math.abs(distanceToTarget);
 
-        // Check if we've reached target (and not moving away) and can stop in remaining time
+        // Check if we've reached target (and not moving away) and velocity is zero
+        // If at target but moving, we must decelerate first before reporting completion
         const movingAwayNow = vel * dir < 0;
-        if (absDistToTarget <= POSITION_TOLERANCE && !movingAwayNow && canStopInTime(vel, limits.maxAcceleration, remainingTime)) {
+        const atTarget = absDistToTarget <= POSITION_TOLERANCE;
+        const canComplete = atTarget && !movingAwayNow && Math.abs(vel) <= POSITION_TOLERANCE;
+        if (canComplete) {
             return {
                 newPos: targetPos,
                 newVel: 0,
@@ -453,7 +454,7 @@ function stepLinearAxis(
                 const distToStop = stoppingDistance(vel, limits.maxAcceleration);
                 const distAfterStop = absDistToTarget - distToStop;
 
-                if (distAfterStop <= POSITION_TOLERANCE) {
+                if (Math.abs(distAfterStop) <= POSITION_TOLERANCE) {
                     // Will stop exactly at target
                     return {
                         newPos: targetPos,
@@ -474,46 +475,53 @@ function stepLinearAxis(
                 let finalVel: number;
                 let distAccel: number;
 
+                // Position after braking to zero
+                const posAfterBraking = pos + dir * distToStop;
+                // Re-evaluate direction to target from the new position
+                const directionToTarget = targetPos >= posAfterBraking ? 1 : -1;
+
                 // Now accelerate from zero toward target
                 const timeToMaxVel = limits.maxVelocity / limits.maxAcceleration;
 
                 if (remainingAfterStop <= timeToMaxVel) {
                     // Won't reach max velocity before timestep ends
-                    const accel = limits.maxAcceleration * dir;
+                    const accel = limits.maxAcceleration * directionToTarget;
                     finalVel = accel * remainingAfterStop;
                     distAccel = 0.5 * accel * remainingAfterStop * remainingAfterStop;
-                    newPos = pos + dir * distToStop + distAccel;
+                    newPos = posAfterBraking + directionToTarget * distAccel;
 
                     return {
                         newPos: clamp(newPos, minPos, maxPos),
                         newVel: finalVel,
                         complete: false,
-                        distance: totalDistance + dir * distToStop + distAccel,
-                        averageVelocity: (totalDistance + dir * distToStop + distAccel) / dt,
+                        distance: totalDistance + dir * distToStop + directionToTarget * distAccel,
+                        averageVelocity: (totalDistance + dir * distToStop + directionToTarget * distAccel) / dt,
                     };
                 } else {
                     // Will reach max velocity, then cruise
                     distAccel = 0.5 * limits.maxAcceleration * timeToMaxVel * timeToMaxVel;
                     const cruiseTime = remainingAfterStop - timeToMaxVel;
-                    const cruiseDist = limits.maxVelocity * cruiseTime;
-                    const newPos = pos + dir * distToStop + distAccel + cruiseDist;
-                    finalVel = limits.maxVelocity * dir;
+                    const cruiseDist = limits.maxVelocity * cruiseTime * directionToTarget;
+                    const newPos = posAfterBraking + directionToTarget * (distAccel + cruiseDist);
+                    finalVel = limits.maxVelocity * directionToTarget;
 
                     return {
                         newPos: clamp(newPos, minPos, maxPos),
                         newVel: finalVel,
                         complete: false,
-                        distance: totalDistance + dir * distToStop + distAccel + cruiseDist,
-                        averageVelocity: (totalDistance + dir * distToStop + distAccel + cruiseDist) / dt,
+                        distance: totalDistance + dir * distToStop + directionToTarget * (distAccel + cruiseDist),
+                        averageVelocity: (totalDistance + dir * distToStop + directionToTarget * (distAccel + cruiseDist)) / dt,
                     };
                 }
             }
         }
         // Not yet in deceleration zone - accelerate or cruise
-        // Time to reach max velocity in target direction: (v_max * dir - vel) / (a_max * dir)
-        // Since dir is ±1, this simplifies to (v_max * dir - vel) / (a_max * dir)
-        // = (v_max - vel * dir) / a_max
-        const timeToMaxVel = (limits.maxVelocity * dir - vel) / limits.maxAcceleration;
+        // Time to reach max velocity in target direction: (v_max - vel * dir) / a_max
+        // Derivation: we want to reach vel = maxVelocity * dir
+        // vel + a * dir * t = maxVelocity * dir
+        // a * dir * t = maxVelocity * dir - vel
+        // t = (maxVelocity * dir - vel) / (a * dir) = (maxVelocity - vel * dir) / a
+        const timeToMaxVel = (limits.maxVelocity - vel * dir) / limits.maxAcceleration;
 
         if (timeToMaxVel >= remainingTime) {
             // Won't reach max velocity in remaining time - just accelerate
@@ -599,9 +607,9 @@ function stepSlewAxis(
     const absDistanceToTarget = Math.abs(angularDistance);
     const initialDir = angularDistance >= 0 ? 1 : -1;
 
-    // If already at target (within tolerance), not moving away, and can stop in time dt, stop
+    // If already at target (within tolerance), not moving away, and velocity is zero, stop
     const movingAwayInitially = currentVel * initialDir < 0;
-    if (absDistanceToTarget <= POSITION_TOLERANCE && !movingAwayInitially && canStopInTime(currentVel, limits.maxAcceleration, dt)) {
+    if (absDistanceToTarget <= POSITION_TOLERANCE && !movingAwayInitially && Math.abs(currentVel) <= POSITION_TOLERANCE) {
         return {
             newRad: targetRad,
             newVel: 0,
@@ -633,9 +641,12 @@ function stepSlewAxis(
         dir = angularDistance >= 0 ? 1 : -1;
         const absDistToTarget = Math.abs(angularDistance);
 
-        // Check if we've reached target (and not moving away) and can stop in remaining time
+        // Check if we've reached target (and not moving away) and velocity is zero (or can stop in remaining time)
+        // If at target but moving, we must decelerate first before reporting completion
         const movingAwayNow = vel * dir < 0;
-        if (absDistToTarget <= POSITION_TOLERANCE && !movingAwayNow && canStopInTime(vel, limits.maxAcceleration, remainingTime)) {
+        const atTarget = absDistToTarget <= POSITION_TOLERANCE;
+        const canComplete = atTarget && !movingAwayNow && Math.abs(vel) <= POSITION_TOLERANCE;
+        if (canComplete) {
             return {
                 newRad: targetRad,
                 newVel: 0,
@@ -664,7 +675,19 @@ function stepSlewAxis(
                 const newAbsDist = Math.abs(shortestAngularDistance(newRad, targetRad));
                 if (newAbsDist <= POSITION_TOLERANCE) {
                     // Reached target while decelerating but cannot instantly stop.
-                    // Return actual state without reporting completion.
+                    // Check if we're moving away from target
+                    const movingAwayNow = newVel * dir < 0;
+                    if (!movingAwayNow && Math.abs(newVel) <= POSITION_TOLERANCE) {
+                        // At target and can stop - complete
+                        return {
+                            newRad: targetRad,
+                            newVel: 0,
+                            complete: true,
+                            distance: totalDistance + angularDistance,
+                            averageVelocity: angularDistance / dt,
+                        };
+                    }
+                    // Cannot instantly stop - return actual state without reporting completion
                     return {
                         newRad,
                         newVel,
@@ -686,8 +709,8 @@ function stepSlewAxis(
                 const distToStop = stoppingDistance(vel, limits.maxAcceleration);
                 const distAfterStop = absDistToTarget - distToStop;
 
-                if (distAfterStop <= POSITION_TOLERANCE) {
-                    // Will stop exactly at target
+                if (Math.abs(distAfterStop) <= POSITION_TOLERANCE) {
+                    // Will stop exactly at target - can complete
                     return {
                         newRad: targetRad,
                         newVel: 0,
@@ -704,21 +727,22 @@ function stepSlewAxis(
 
                 // Determine direction of velocity (sign of velocity)
                 const velDir = Math.sign(vel) || 0;
-                // Direction toward target
-                const targetDir = dir;
+                // Position after braking to zero
+                const posAfterBraking = normalizeAngle(pos + velDir * distToStop);
+                // Direction toward target from the new position
+                const targetDir = shortestAngularDistance(posAfterBraking, targetRad) >= 0 ? 1 : -1;
 
                 // Now accelerate from zero toward target
-                const accel = limits.maxAcceleration * dir;
                 const timeToMaxVel = limits.maxVelocity / limits.maxAcceleration;
 
                 if (remainingAfterStop <= timeToMaxVel) {
                 // Won't reach max velocity before timestep ends
-                const finalVel = accel * remainingAfterStop;
-                const distAccel = 0.5 * accel * remainingAfterStop * remainingAfterStop;
+                const finalVel = limits.maxAcceleration * targetDir * remainingAfterStop;
+                const distAccel = 0.5 * limits.maxAcceleration * remainingAfterStop * remainingAfterStop;
                 // Deceleration was in direction opposite to velocity (velDir)
                 // So distToStop is in direction velDir
                 // Then acceleration is in targetDir
-                newRad = normalizeAngle(pos + velDir * distToStop + targetDir * distAccel);
+                newRad = normalizeAngle(posAfterBraking + targetDir * distAccel);
 
                 return {
                     newRad,
@@ -731,9 +755,9 @@ function stepSlewAxis(
                 // Will reach max velocity, then cruise
                 const distAccel = 0.5 * limits.maxAcceleration * timeToMaxVel * timeToMaxVel;
                 const cruiseTime = remainingAfterStop - timeToMaxVel;
-                const cruiseDist = limits.maxVelocity * cruiseTime * dir;
-                const newRad = normalizeAngle(pos + velDir * distToStop + targetDir * (distAccel + cruiseDist));
-                const finalVel = limits.maxVelocity * dir;
+                const cruiseDist = limits.maxVelocity * cruiseTime * targetDir;
+                const newRad = normalizeAngle(posAfterBraking + targetDir * (distAccel + cruiseDist));
+                const finalVel = limits.maxVelocity * targetDir;
 
                 return {
                     newRad,
