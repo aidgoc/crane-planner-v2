@@ -22,6 +22,8 @@ import type { PickEvaluationResult } from "../tower/pick";
 import type { CraneCatalogueEntry } from "../tower/types";
 import { buildMobileBoomGroup } from "../viewport/mobileLayer";
 import { buildCraneGroup, buildSiteGroup } from "../viewport/siteLayer";
+import type { ViewMode } from "../viewport/Viewport";
+import { formatMeasurementDistance, type MeasurementState } from "../viewport/measurement";
 import { PLANNING_DISCLAIMER } from "./app-shell";
 import { createProjectPanelMarkup, createPropertiesPanelMarkup } from "./planner-panels";
 
@@ -30,6 +32,13 @@ export interface PlannerViewport {
     removeObject(object: THREE.Object3D): void;
     frameBounds(bounds: SceneBoundingBoxM): void;
     removeReferenceObject(): void;
+    getViewMode(): ViewMode;
+    setViewMode(mode: ViewMode): void;
+    getMeasurement(): MeasurementState;
+    beginMeasurement(): boolean;
+    clearMeasurement(): void;
+    onMeasurementChange(listener: (state: MeasurementState) => void): () => void;
+    onViewModeChange(listener: (mode: ViewMode) => void): () => void;
 }
 
 export interface PlannerControllerOptions {
@@ -400,6 +409,8 @@ export function createPlannerController({
         const nextSite = buildSiteGroup(scene);
         nextSite.name = "Site";
 
+        // A replacement site invalidates any measurement on the previous ground plane.
+        viewport.clearMeasurement();
         viewport.removeReferenceObject();
         if (siteObject) viewport.removeObject(siteObject);
         siteObject = nextSite;
@@ -462,6 +473,95 @@ export function createPlannerController({
         if (sequence !== loadSequence) return;
         tryLoadSite(() => loadSite(text, file.name.replace(/\.dxf$/i, ""), false, unit || undefined));
     };
+
+    const viewModeButtons = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-view-mode]"));
+    const viewportHeading = requireElement<HTMLElement>(root, "#viewport-heading");
+    const interactionHint = requireElement<HTMLElement>(root, "#viewport-interaction-hint");
+    const measureButton = requireElement<HTMLButtonElement>(root, "#measure-distance");
+    const measurementClearButton = requireElement<HTMLButtonElement>(root, "#measurement-clear");
+    const measurementPanel = requireElement<HTMLElement>(root, ".viewport-measurement");
+    const measurementStatus = requireElement<HTMLElement>(root, "#measurement-status");
+
+    const syncMeasurementUi = (state: MeasurementState = viewport.getMeasurement()): void => {
+        const isPlan = viewport.getViewMode() === "plan";
+        measurementPanel.dataset.mode = isPlan ? "plan" : "3d";
+        const awaitingPoint =
+            state.status === "awaiting-first" || state.status === "awaiting-second";
+
+        measureButton.disabled = !isPlan;
+        measureButton.setAttribute("aria-pressed", awaitingPoint ? "true" : "false");
+        measureButton.title = isPlan
+            ? "Measure a horizontal distance"
+            : "Switch to Plan view to measure a distance";
+        measurementClearButton.disabled = state.status === "idle";
+        measurementClearButton.textContent = awaitingPoint ? "Cancel" : "Clear";
+        measurementClearButton.setAttribute(
+            "aria-label",
+            awaitingPoint ? "Cancel measurement" : "Clear measurement",
+        );
+        measurementStatus.dataset.status = state.status;
+
+        if (!isPlan) {
+            measurementStatus.textContent = "Switch to Plan view to measure a distance.";
+            return;
+        }
+
+        switch (state.status) {
+            case "idle":
+                measurementStatus.textContent = "Select Measure to measure a distance.";
+                break;
+            case "awaiting-first":
+                measurementStatus.textContent = "Select the first point. Esc to cancel.";
+                break;
+            case "awaiting-second":
+                measurementStatus.textContent = "Select the second point. Esc to cancel.";
+                break;
+            case "completed": {
+                const formatted = formatMeasurementDistance(state.distanceM);
+                measurementStatus.textContent = formatted
+                    ? `Horizontal distance: ${formatted}`
+                    : "Measurement unavailable.";
+                break;
+            }
+        }
+    };
+
+    const syncViewModeUi = (): void => {
+        const mode = viewport.getViewMode();
+        for (const button of viewModeButtons) {
+            const isActive = button.dataset.viewMode === mode;
+            button.classList.toggle("is-active", isActive);
+            button.setAttribute("aria-pressed", isActive ? "true" : "false");
+        }
+        const isPlan = mode === "plan";
+        viewportHeading.textContent = isPlan ? "Plan Viewport" : "3D Viewport";
+        interactionHint.textContent = isPlan
+            ? "Drag to pan; scroll or pinch to zoom."
+            : "Orbit · pan · zoom";
+        syncMeasurementUi();
+    };
+
+    for (const button of viewModeButtons) {
+        button.addEventListener("click", () => {
+            const mode = button.dataset.viewMode;
+            if (mode !== "3d" && mode !== "plan") return;
+            viewport.setViewMode(mode);
+            syncViewModeUi();
+        });
+    }
+
+    measureButton.addEventListener("click", () => {
+        viewport.beginMeasurement();
+        syncMeasurementUi();
+    });
+    measurementClearButton.addEventListener("click", () => {
+        viewport.clearMeasurement();
+        syncMeasurementUi();
+    });
+
+    viewport.onMeasurementChange((state) => syncMeasurementUi(state));
+    viewport.onViewModeChange(() => syncViewModeUi());
+    syncViewModeUi();
 
     if (catalogue.ok) {
         craneSelect.append(...cranes.map((crane) => optionElement(crane.name, crane.id)));
