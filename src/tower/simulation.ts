@@ -316,17 +316,17 @@ function stepLinearAxis(
             // Determine the direction of the velocity (sign of velocity)
             const velDir = Math.sign(currentVel) || 0;
 
-            // Check if target is strictly ahead in the direction of motion and within braking distance.
-            // Target is within braking distance if it lies strictly beyond currentPos in the direction of motion
-            // and not beyond the zero-velocity point.
+            // Check if target is at or beyond the zero-velocity point (posAfterBraking).
+            // Only then can we brake to exactly zero velocity at the target.
+            // If target is inside the stopping distance (closer than posAfterBraking),
+            // we will overshoot while braking and must continue physically.
             const posAfterBraking = currentPos + velDir * distToZero;
-            const targetStrictlyAhead = velDir > 0
-                ? (targetPos > currentPos && targetPos <= posAfterBraking)
-                : (targetPos < currentPos && targetPos >= posAfterBraking);
+            const targetAtOrBeyondBrakingPoint = velDir > 0
+                ? (targetPos >= posAfterBraking)
+                : (targetPos <= posAfterBraking);
 
-            // If target is strictly ahead in the direction of motion and within braking distance,
-            // we can stop exactly at target with zero velocity.
-            if (targetStrictlyAhead) {
+            // If target is at or beyond the braking point, we can stop exactly at target with zero velocity.
+            if (targetAtOrBeyondBrakingPoint) {
                 finalVel = 0;
                 newPos = targetPos;
             } else if (remainingTime > 0) {
@@ -491,9 +491,11 @@ function stepLinearAxis(
                 // Only apply exact-stop shortcut when velocity is toward the target (or zero).
                 // If moving away (vel * dir < 0), braking moves us further from target,
                 // so distAfterStop calculation is invalid.
+                // Target must be exactly at the stopping point (distAfterStop ≈ 0).
+                // If distAfterStop < 0, target is inside stopping distance and we will overshoot.
                 const velTowardTarget = vel * dir >= 0;
-                if (velTowardTarget && distAfterStop <= POSITION_TOLERANCE) {
-                    // Target is at or within the braking distance.
+                if (velTowardTarget && Math.abs(distAfterStop) <= POSITION_TOLERANCE) {
+                    // Target is exactly at the braking distance.
                     // We can brake to zero exactly at the target.
                     // Solve for time to reach target: d = v*t + 0.5*a*t^2, where a = -a_max*sign(v)
                     // d = absDistToTarget, v = vel, a = -maxAcceleration*sign(vel)
