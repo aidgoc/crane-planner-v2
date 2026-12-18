@@ -22,7 +22,8 @@ bundled with this project.
 | --- | --- | --- | --- |
 | Grove GMK5250L-1 | Crane name | Grove GMK5250L-1 load chart, page 17 | VERIFIED |
 | 2025-02-11_KB_MTW_PG_GMK5250L-1_V2.indd | PDF title | Manufacturer PDF metadata, page 17 | VERIFIED |
-| 0.8 m | Pivot offset | Legacy Cycle 3 `craneModel.js` KIT; not used in M1 | INDICATIVE, not used in M1 |
+| 0.8 m | Pivot offset (horizontal distance from slew centre to boom foot; not used in M1) | Legacy Cycle 3 `craneModel.js` KIT; default in M6 | INDICATIVE, not used in M1 |
+| 2.5 m | Boom pivot height above ground `z = 0` (carrier chassis height; not a manufacturer dimension) | Assumed carrier chassis height, not from a manufacturer data sheet or other cited document; default in M6 (`INDICATIVE_BOOM_PIVOT_HEIGHT_M`) | INDICATIVE / ASSUMPTION |
 | 1e-9 m (`MOBILE_CRANE_RADIUS_MATCH_TOLERANCE_M`) | Solver floating-point matching tolerance only; not a manufacturer chart value or engineering allowance; not for interpolation or general radius rounding | M1 exact chart-radius matching | INDICATIVE |
 | 13.3 m, 23.6 m, 38.0 m, 52.4 m, 70.0 m | Boom length rows | Grove GMK5250L-1 load chart, p. 17 | VERIFIED |
 | 5 m, 8 m, 10 m, 11 m, 12 m, 15 m, 20 m, 30 m | Radius columns | Grove GMK5250L-1 load chart, p. 17 | VERIFIED |
@@ -41,7 +42,9 @@ bundled with this project.
 | Tipping: any pad reaction < 0 | Uplift / stability detection (M4) | Classical statics: negative reaction = loss of contact = incipient overturning | STANDARD STATICS |
 | Tower A: [25,20]..[65,42], 75 m; Tower B: [50,54]..[70,68], 45 m; Podium: [15,12]..[75,50], 9 m | Site building obstacles | public/sample-site/sample-site.json | SYNTHETIC / SAMPLE SITE |
 | Power line at x = -9.0 m, 22 kV, clearance limit 6.0 m | Overhead power line hazard | public/sample-site/sample-site.json, "clearance_note" | INDICATIVE |
-| Power line vertical wall extents (Y ±200 m, Z 0–200 m) | Geometric model for power line hazard | Conservative large bounding extent (wire height not in sample data) | INDICATIVE / ASSUMPTION |
+| Power line vertical wall extents (Y ±200 m about the crane slew centre, Z 0–200 m) | Geometric model for power line hazard | Conservative large bounding extent (wire height not in sample data) | INDICATIVE / ASSUMPTION |
+| Building solid = bounding box of the footprint, z 0 to `heightM` | Geometric model for buildings in M6/M7 | Simplification: conservative for L-shaped or rotated buildings (a boom in the empty notch of an L reports a gap to the box, so a FAIL there may not be a real collision) | ASSUMPTION |
+| Only the boom (a flat-ended cylinder) is checked | Scope of M6/M7 | Carrier body, counterweight and load are not modelled | ASSUMPTION |
 | Building clearance limit (default 2.0 m in tests) | Minimum safe distance to buildings | User-supplied parameter / test input (not from standard) | USER INPUT / PARAMETER |
 | Boom radius (e.g. 0.5 m in tests) | Boom cylinder geometry | User-supplied parameter (not in crane load chart) | USER INPUT / PARAMETER |
 | Swing sweep step 2 deg to 5 deg; 10 cm tolerance between steps | M7 sampling step and acceptance tolerance | BACKLOG.md, item M7 | PROJECT REQUIREMENT |

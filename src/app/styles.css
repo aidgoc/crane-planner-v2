@@ -1033,6 +1033,89 @@ button.ribbon-tab {
     background: #fde2e5;
 }
 
+.planner-mode-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+
+.planner-mode-row h3 {
+    margin: 0;
+}
+
+.planner-mode-toggle {
+    display: inline-flex;
+    padding: 2px;
+    border: 1px solid #d7dfe8;
+    border-radius: 6px;
+    background: #f3f6f9;
+}
+
+.planner-mode-button {
+    min-height: 24px;
+    padding: 2px 9px;
+    border: 0;
+    border-radius: 4px;
+    color: #4b5a6b;
+    background: transparent;
+    font-size: 10px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.planner-mode-button.is-active {
+    color: #fff;
+    background: var(--navy-900);
+}
+
+.clearance-readout {
+    padding: 10px;
+    margin-bottom: 8px;
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    background: #f8fafc;
+}
+
+.clearance-readout[data-status="FAIL"] {
+    border-color: #e49aa4;
+    background: #fff3f4;
+}
+
+.clearance-readout[data-status="PASS"] {
+    border-color: #9dd4b5;
+    background: #f2fbf6;
+}
+
+.clearance-readout-label {
+    margin: 0 0 4px;
+    color: var(--ink-700);
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.clearance-readout-value {
+    color: var(--ink-900);
+    font-size: 16px;
+    font-weight: 700;
+}
+
+.clearance-readout[data-status="FAIL"] .check-status {
+    color: #8f1f30;
+    background: #fde2e5;
+}
+
+.clearance-readout[data-status="PASS"] .check-status {
+    color: #14603a;
+    background: #dff3e7;
+}
+
+.clearance-readout[data-status="FAIL"] .clearance-readout-value {
+    color: #8f1f30;
+}
+
 .planner-section .results-disclaimer {
     margin-top: 12px;
     color: var(--ink-900);
