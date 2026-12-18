@@ -71,8 +71,8 @@ describe("P1 — Exact-stop defect: target inside stopping distance", () => {
             // At t=1.667s, v=0, pos = 4.7 + 0.5*1.667 - 0.5*0.3*1.667² = 5.1167m
             // At t=2.0s, v = 0.5 - 0.3*2.0 = -0.1 m/s
             // pos = 4.7 + 0.5*2.0 - 0.5*0.3*2.0² = 5.1m
-            // Expected: pos=5.1m, vel=-0.1m/s, complete=false
-            
+// Expected: pos=5.1m, vel=-0.1m/s, complete=false
+
             const current: CraneSimulationState = {
                 pose: { slewRad: 0, trolleyRadiusM: 4.7, hookHeightM: 0, timestampS: 0 },
                 slewVelocityRadPerS: 0,
@@ -121,8 +121,8 @@ describe("P1 — Exact-stop defect: target inside stopping distance", () => {
             // At t=1.0s, v=0, pos = 4.85 + 0.4*1.0 - 0.5*0.4*1.0² = 5.05m
             // At t=2.0s, v = 0.4 - 0.4*2.0 = -0.4 m/s
             // pos = 4.85 + 0.4*2.0 - 0.5*0.4*2.0² = 4.85m
-            // Expected: pos=4.85m, vel=-0.4m/s, complete=false
-            
+// Expected: pos=4.85m, vel=-0.4m/s, complete=false
+
             const current: CraneSimulationState = {
                 pose: { slewRad: 0, trolleyRadiusM: 2.7, hookHeightM: 4.85, timestampS: 0 },
                 slewVelocityRadPerS: 0,

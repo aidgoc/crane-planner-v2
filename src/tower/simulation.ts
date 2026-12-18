@@ -493,6 +493,11 @@ function stepLinearAxis(
                 // so distAfterStop calculation is invalid.
                 // Target must be exactly at the stopping point (distAfterStop ≈ 0).
                 // If distAfterStop < 0, target is inside stopping distance and we will overshoot.
+                //
+                // This block is distinct from the initial braking section (lines 319-330):
+                // - Initial braking: entered when we START the timestep in deceleration zone.
+                // - This block: entered when we ENTER deceleration zone DURING the loop
+                //   after potentially accelerating/cruising.
                 const velTowardTarget = vel * dir >= 0;
                 if (velTowardTarget && Math.abs(distAfterStop) <= POSITION_TOLERANCE) {
                     // Target is exactly at the braking distance.
