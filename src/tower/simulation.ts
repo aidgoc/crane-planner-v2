@@ -347,7 +347,7 @@ function stepLinearAxis(
 
             // Check if we've reached target
             const newAbsDist = Math.abs(targetPos - newPos);
-            if (newAbsDist <= POSITION_TOLERANCE) {
+            if (newAbsDist <= POSITION_TOLERANCE && Math.abs(finalVel) <= POSITION_TOLERANCE) {
                 return {
                     newPos: targetPos,
                     newVel: 0,
@@ -454,7 +454,11 @@ function stepLinearAxis(
                 const distToStop = stoppingDistance(vel, limits.maxAcceleration);
                 const distAfterStop = absDistToTarget - distToStop;
 
-                if (Math.abs(distAfterStop) <= POSITION_TOLERANCE) {
+                // Only apply exact-stop shortcut when velocity is toward the target (or zero).
+                // If moving away (vel * dir < 0), braking moves us further from target,
+                // so distAfterStop calculation is invalid.
+                const velTowardTarget = vel * dir >= 0;
+                if (velTowardTarget && Math.abs(distAfterStop) <= POSITION_TOLERANCE) {
                     // Will stop exactly at target
                     return {
                         newPos: targetPos,
@@ -487,7 +491,8 @@ function stepLinearAxis(
                     // Won't reach max velocity before timestep ends
                     const accel = limits.maxAcceleration * directionToTarget;
                     finalVel = accel * remainingAfterStop;
-                    distAccel = 0.5 * accel * remainingAfterStop * remainingAfterStop;
+                    // distAccel must be unsigned magnitude; directionToTarget applied once in position update
+                    distAccel = 0.5 * limits.maxAcceleration * remainingAfterStop * remainingAfterStop;
                     newPos = posAfterBraking + directionToTarget * distAccel;
 
                     return {
@@ -709,7 +714,11 @@ function stepSlewAxis(
                 const distToStop = stoppingDistance(vel, limits.maxAcceleration);
                 const distAfterStop = absDistToTarget - distToStop;
 
-                if (Math.abs(distAfterStop) <= POSITION_TOLERANCE) {
+                // Only apply exact-stop shortcut when velocity is toward the target (or zero).
+                // If moving away (vel * dir < 0), braking moves us further from target,
+                // so distAfterStop calculation is invalid.
+                const velTowardTarget = vel * dir >= 0;
+                if (velTowardTarget && Math.abs(distAfterStop) <= POSITION_TOLERANCE) {
                     // Will stop exactly at target - can complete
                     return {
                         newRad: targetRad,

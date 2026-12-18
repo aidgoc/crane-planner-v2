@@ -1314,6 +1314,95 @@ describe("T5 — Regression tests for review fixes", () => {
         });
     });
 
+    describe("Issue 1 (reviewer repro): Linear axis instant velocity drop at target", () => {
+        test("does not force velocity to zero when reaching target with nonzero velocity", () => {
+            // Reviewer reproduction:
+            // Initial position: 10 m
+            // Initial velocity: +0.5 m/s
+            // Target position: 10.35 m
+            // dt = 1.0 s
+            // Maximum acceleration: 0.3 m/s²
+            //
+            // Expected physics:
+            // - Acceleration while braking: -0.3 m/s²
+            // - Final position: 10.35 m
+            // - Final velocity: +0.2 m/s
+            // - The axis must NOT report completion.
+            // - It must NOT replace the remaining +0.2 m/s velocity with zero.
+            const current: CraneSimulationState = {
+                pose: { slewRad: 0, trolleyRadiusM: 10, hookHeightM: 0, timestampS: 0 },
+                slewVelocityRadPerS: 0,
+                trolleyVelocityMPerS: 0.5,
+                hoistVelocityMPerS: 0,
+            };
+            const target: CranePose = { slewRad: 0, trolleyRadiusM: 10.35, hookHeightM: 0, timestampS: 0 };
+
+            const inputResult = createSimulationInput(mct88, current, target, 1.0, 30);
+            const input = expectInputSuccess(inputResult);
+
+            const result = stepSimulation(input);
+            const step = expectStepSuccess(result);
+
+            // Position should reach target (within tolerance)
+            expect(step.state.pose.trolleyRadiusM).toBeCloseTo(10.35, 6);
+            // Velocity should be +0.2 m/s (not forced to zero)
+            expect(step.state.trolleyVelocityMPerS).toBeCloseTo(0.2, 6);
+            // Must not report completion - velocity is not zero
+            expect(step.trolleyComplete).toBe(false);
+            // Acceleration limit respected: |Δv|/dt = 0.3/1 = 0.3 <= 0.3
+            expect(Math.abs(step.state.trolleyVelocityMPerS - 0.5)).toBeLessThanOrEqual(0.3 + 1e-10);
+        });
+    });
+
+    describe("Issue 2 (reviewer repro): Slew teleports and reports completion while moving away", () => {
+        test("does not teleport or complete when moving away from target", () => {
+            // Reviewer reproduction:
+            // Initial slew: 0 rad
+            // Initial slew velocity: -0.05 rad/s
+            // Target slew: +0.025 rad
+            // dt = 2.0 s
+            // Maximum acceleration: 0.05 rad/s²
+            //
+            // Expected physics:
+            // - Initial velocity is negative, moving away from the positive target.
+            // - Braking takes 1.0 s.
+            // - During braking, the crane moves to approximately -0.025 rad.
+            // - The crane is then approximately 0.05 rad from the target.
+            // - It must not teleport to +0.025 rad.
+            // - It must not report slewComplete: true while moving away from the target.
+            const current: CraneSimulationState = {
+                pose: { slewRad: 0, trolleyRadiusM: 2.7, hookHeightM: 0, timestampS: 0 },
+                slewVelocityRadPerS: -0.05,
+                trolleyVelocityMPerS: 0,
+                hoistVelocityMPerS: 0,
+            };
+            const target: CranePose = { slewRad: 0.025, trolleyRadiusM: 2.7, hookHeightM: 0, timestampS: 0 };
+
+            const inputResult = createSimulationInput(mct88, current, target, 2.0, 30);
+            const input = expectInputSuccess(inputResult);
+
+            const result = stepSimulation(input);
+            const step = expectStepSuccess(result);
+
+            // Must not report completion - moving away from target initially
+            expect(step.slewComplete).toBe(false);
+            // Position should be near -0.025 rad (after 1s braking), not teleported to +0.025
+            // Braking: v = -0.05, a = +0.05, t = 1s to stop
+            // d = v*t + 0.5*a*t² = -0.05*1 + 0.5*0.05*1² = -0.025 rad
+            // pos after braking = 0 - 0.025 = -0.025 rad (normalized to 2π - 0.025)
+            // Remaining 1s: at zero vel, then accelerate toward target
+            // Target is at 0.025, pos after braking is -0.025 (≈ 6.258 rad)
+            // shortestAngularDistance from 6.258 to 0.025 = 0.025 - 6.258 = -6.233 + 2π = 0.05 rad (positive)
+            // Accelerate at +0.05 for 1s: d = 0.5*0.05*1² = 0.025 rad
+            // Final pos = -0.025 + 0.025 = 0 rad
+            // Final vel = +0.05 rad/s
+            expect(step.state.pose.slewRad).toBeCloseTo(0.0, 3);
+            expect(step.state.slewVelocityRadPerS).toBeCloseTo(0.05, 3);
+            // Acceleration limit: |Δv|/dt = 0.1/2 = 0.05 <= 0.05
+            expect(Math.abs(step.state.slewVelocityRadPerS - (-0.05))).toBeLessThanOrEqual(0.1 + 1e-10);
+        });
+    });
+
     describe("Issue 2: Trolley reversal consumes remaining timestep", () => {
         test("reverses direction and uses remaining timestep when braking to zero with time left", () => {
             // Start at 10m, moving outward at +0.5 m/s, target at 5m (inward)
