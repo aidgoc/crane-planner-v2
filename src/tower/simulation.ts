@@ -323,14 +323,25 @@ function stepLinearAxis(
                 const posAfterBraking = currentPos + velDir * distToZero;
                 const directionToTarget = targetPos >= posAfterBraking ? 1 : -1;
                 const accelMagnitude = limits.maxAcceleration;
-                const accel = accelMagnitude * directionToTarget;
-                finalVel = accel * remainingTime;
-                // Displacement during acceleration: use magnitude for distance, then apply direction
-                const distAccel = 0.5 * accelMagnitude * remainingTime * remainingTime;
-                // Deceleration was in direction opposite to velocity (velDir)
-                // So distToZero is in direction velDir
-                // Then acceleration is in target direction
-                newPos = currentPos + velDir * distToZero + directionToTarget * distAccel;
+
+                // Time to reach max velocity from zero
+                const timeToMaxVel = limits.maxVelocity / limits.maxAcceleration;
+
+                if (remainingTime <= timeToMaxVel) {
+                    // Won't reach max velocity before timestep ends
+                    const accel = accelMagnitude * directionToTarget;
+                    finalVel = accel * remainingTime;
+                    // distAccel must be unsigned magnitude; directionToTarget applied once in position update
+                    const distAccel = 0.5 * accelMagnitude * remainingTime * remainingTime;
+                    newPos = posAfterBraking + directionToTarget * distAccel;
+                } else {
+                    // Will reach max velocity, then cruise
+                    const distAccel = 0.5 * accelMagnitude * timeToMaxVel * timeToMaxVel;
+                    const cruiseTime = remainingTime - timeToMaxVel;
+                    const cruiseDist = limits.maxVelocity * cruiseTime;
+                    finalVel = limits.maxVelocity * directionToTarget;
+                    newPos = posAfterBraking + directionToTarget * (distAccel + cruiseDist);
+                }
             } else {
                 // Just stopped at zero velocity
                 finalVel = 0;
@@ -421,7 +432,8 @@ function stepLinearAxis(
 
             if (timeToStop >= remainingTime) {
                 // Won't reach zero velocity in remaining time, just decelerate
-                const decel = -limits.maxAcceleration * Math.sign(vel) * dir;
+                // Deceleration always opposes velocity (reduces magnitude)
+                const decel = -limits.maxAcceleration * Math.sign(vel);
                 const newVel = vel + decel * remainingTime;
                 const dist = vel * remainingTime + 0.5 * decel * remainingTime * remainingTime;
                 const newPos = pos + dist;
@@ -506,7 +518,7 @@ function stepLinearAxis(
                     // Will reach max velocity, then cruise
                     distAccel = 0.5 * limits.maxAcceleration * timeToMaxVel * timeToMaxVel;
                     const cruiseTime = remainingAfterStop - timeToMaxVel;
-                    const cruiseDist = limits.maxVelocity * cruiseTime * directionToTarget;
+                    const cruiseDist = limits.maxVelocity * cruiseTime;
                     const newPos = posAfterBraking + directionToTarget * (distAccel + cruiseDist);
                     finalVel = limits.maxVelocity * directionToTarget;
 
@@ -671,7 +683,8 @@ function stepSlewAxis(
 
             if (timeToStop >= remainingTime) {
                 // Won't reach zero velocity in remaining time, just decelerate
-                const decel = -limits.maxAcceleration * Math.sign(vel) * dir;
+                // Deceleration always opposes velocity (reduces magnitude), regardless of target direction
+                const decel = -limits.maxAcceleration * Math.sign(vel);
                 const newVel = vel + decel * remainingTime;
                 const dist = vel * remainingTime + 0.5 * decel * remainingTime * remainingTime;
                 const newRad = normalizeAngle(pos + dist);
@@ -764,7 +777,7 @@ function stepSlewAxis(
                 // Will reach max velocity, then cruise
                 const distAccel = 0.5 * limits.maxAcceleration * timeToMaxVel * timeToMaxVel;
                 const cruiseTime = remainingAfterStop - timeToMaxVel;
-                const cruiseDist = limits.maxVelocity * cruiseTime * targetDir;
+                const cruiseDist = limits.maxVelocity * cruiseTime;
                 const newRad = normalizeAngle(posAfterBraking + targetDir * (distAccel + cruiseDist));
                 const finalVel = limits.maxVelocity * targetDir;
 
