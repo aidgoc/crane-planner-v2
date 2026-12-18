@@ -11,7 +11,7 @@
  * - 3D solid distance kernel: M5 `distanceCylinderBox` (flat-ended solid cylinder vs axis-aligned box).
  * - Clearance verdict comparison: T6 `checkClearance`.
  * - Boom pivot offset 0.8 m and boom pivot height 2.5 m: INDICATIVE defaults (not manufacturer dimensions).
- * - Power-line vertical wall extents (Y ±200 m, Z 0–200 m): INDICATIVE / ASSUMPTION.
+ * - Power-line vertical wall extents (Y ±200 m about the slew centre, Z 0–200 m): INDICATIVE / ASSUMPTION.
  * - Building clearance limit and boom radius: user-supplied parameters (no invented defaults).
  *
  * No code is copied from earlier cycles, Chili3D, or any external CAD base.
@@ -245,13 +245,17 @@ export function buildingToBox(building: BuildingModel): Box | null {
 
 /**
  * Converts a vertical power-line hazard at `xM` into the INDICATIVE bounding wall box
- * (Y ±200 m, Z 0–200 m) documented in `data/mobile/SOURCES.md`.
+ * (Y ±200 m about `centreYM`, Z 0–200 m) documented in `data/mobile/SOURCES.md`.
+ *
+ * `centreYM` is the crane slew-centre Y. The wall is centred on the crane (not on the
+ * drawing origin) so the result does not depend on where the DXF origin happens to be.
  */
-export function powerLineToBox(line: PowerLineHazardModel): Box {
+export function powerLineToBox(line: PowerLineHazardModel, centreYM = 0): Box {
     assertFiniteNumber("powerLine.xM", line.xM);
+    assertFiniteNumber("powerLine.centreYM", centreYM);
     return {
-        min: { x: line.xM, y: -INDICATIVE_POWER_LINE_HALF_EXTENT_Y_M, z: 0 },
-        max: { x: line.xM, y: INDICATIVE_POWER_LINE_HALF_EXTENT_Y_M, z: INDICATIVE_POWER_LINE_HEIGHT_M },
+        min: { x: line.xM, y: centreYM - INDICATIVE_POWER_LINE_HALF_EXTENT_Y_M, z: 0 },
+        max: { x: line.xM, y: centreYM + INDICATIVE_POWER_LINE_HALF_EXTENT_Y_M, z: INDICATIVE_POWER_LINE_HEIGHT_M },
     };
 }
 
@@ -311,7 +315,9 @@ function evaluateObstacle(
  * known height and every power-line hazard in `scene`.
  *
  * Buildings with `heightM === null` are skipped and listed in `skippedBuildings`
- * with reason `"height unknown"` (no fallback height is invented).
+ * with reason `"height unknown"` (no fallback height is invented). A skipped building
+ * means the site was not fully checked, so `overallStatus` is never PASS in that case
+ * (FAIL still wins if a checked obstacle is under its limit).
  */
 export function evaluateBoomClearance(input: BoomClearanceInput): BoomClearanceResult {
     if (input.buildingClearanceM !== null) {
@@ -351,7 +357,7 @@ export function evaluateBoomClearance(input: BoomClearanceInput): BoomClearanceR
     }
 
     input.scene.powerLines.forEach((line, index) => {
-        const box = powerLineToBox(line);
+        const box = powerLineToBox(line, boom.pose.positionM.y);
         const required = line.clearanceM ?? fallbackPowerClearance;
         const label =
             line.voltageKv === null
@@ -387,7 +393,7 @@ export function evaluateBoomClearance(input: BoomClearanceInput): BoomClearanceR
 
     const overallStatus: ClearanceVerdictStatus = underClearance
         ? "FAIL"
-        : obstacles.length === 0 || anyUnchecked
+        : obstacles.length === 0 || anyUnchecked || skippedBuildings.length > 0
           ? "NOT_CHECKED"
           : "PASS";
 

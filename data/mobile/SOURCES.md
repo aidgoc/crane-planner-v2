@@ -42,7 +42,7 @@ bundled with this project.
 | Tipping: any pad reaction < 0 | Uplift / stability detection (M4) | Classical statics: negative reaction = loss of contact = incipient overturning | STANDARD STATICS |
 | Tower A: [25,20]..[65,42], 75 m; Tower B: [50,54]..[70,68], 45 m; Podium: [15,12]..[75,50], 9 m | Site building obstacles | public/sample-site/sample-site.json | SYNTHETIC / SAMPLE SITE |
 | Power line at x = -9.0 m, 22 kV, clearance limit 6.0 m | Overhead power line hazard | public/sample-site/sample-site.json, "clearance_note" | INDICATIVE |
-| Power line vertical wall extents (Y ±200 m, Z 0–200 m) | Geometric model for power line hazard | Conservative large bounding extent (wire height not in sample data) | INDICATIVE / ASSUMPTION |
+| Power line vertical wall extents (Y ±200 m about the crane slew centre, Z 0–200 m) | Geometric model for power line hazard | Conservative large bounding extent (wire height not in sample data) | INDICATIVE / ASSUMPTION |
 | Building clearance limit (default 2.0 m in tests) | Minimum safe distance to buildings | User-supplied parameter / test input (not from standard) | USER INPUT / PARAMETER |
 | Boom radius (e.g. 0.5 m in tests) | Boom cylinder geometry | User-supplied parameter (not in crane load chart) | USER INPUT / PARAMETER |
 | Swing sweep step 2 deg to 5 deg; 10 cm tolerance between steps | M7 sampling step and acceptance tolerance | BACKLOG.md, item M7 | PROJECT REQUIREMENT |

@@ -27,6 +27,38 @@ const sampleDxf = readFileSync(
 );
 const sampleScene = importSiteFromDxf(sampleDxf);
 
+describe("M6 power-line wall is centred on the crane (independent of the DXF origin)", () => {
+    // Test inputs: sample power line at x = -9 m. Crane slew centre (-20, Y) with boom 12 m,
+    // radius 0.5 m, elevation 0, slew 90 deg (North): the boom axis is the line x = -20 m,
+    // parallel to the wall, at height 2.5 m (INDICATIVE pivot height), inside the wall Z range.
+    // Hand calculation: gap = |-9 - (-20)| - r = 11 - 0.5 = 10.5 m for ANY crane Y,
+    // because the wall is centred on the crane Y (Y +-200 m about the slew centre).
+    test.each([0, 150, 1000, -5000, 123456])("gives 10.5 m with the crane at Y = %s m", (craneY) => {
+        const result = evaluateBoomClearance({
+            scene: sampleScene,
+            boom: {
+                positionM: { x: -20, y: craneY },
+                boomLengthM: 12,
+                boomRadiusM: 0.5,
+                elevationDeg: 0,
+                slewDeg: 90,
+            },
+            buildingClearanceM: null,
+            powerLineClearanceM: 6,
+        });
+        const line = result.obstacles.find((item) => item.kind === "power-line");
+        expect(line?.distanceM).toBeCloseTo(10.5, 9);
+        expect(line?.status).toBe("PASS");
+    });
+
+    test("powerLineToBox centres the wall on the given Y", () => {
+        expect(powerLineToBox({ ...sampleScene.powerLines[0]! }, 1000)).toEqual({
+            min: { x: -9, y: 800, z: 0 },
+            max: { x: -9, y: 1200, z: 200 },
+        });
+    });
+});
+
 describe("M6 boom geometry", () => {
     // Test inputs: centre (10, 20) m, boom 20 m, slew 90 deg (North, +Y), elevation 30 deg.
     // Using INDICATIVE defaults: pivotOffsetM = 0.8 m, pivotHeightM = 2.5 m.
@@ -239,6 +271,54 @@ describe("M6 unknown heights, null thresholds, and obstacle conversions", () => 
         expect(result.skippedBuildings).toEqual([
             expect.objectContaining({ id: "tower_a", reason: "height unknown" }),
         ]);
+    });
+
+    // Test inputs: Tower A height removed (skipped); crane far from every checked obstacle
+    // (boom axis x = -20 m, 11 m from the power line, Podium > 900 m away), limits 2 m / 6 m.
+    // Every checked obstacle passes, but Tower A was NOT checked -> overall must be NOT_CHECKED, not PASS.
+    test("never reports PASS while a building was skipped", () => {
+        const missingHeightScene = importSiteFromDxf(
+            sampleDxf.replace("TOWER A  G+24  75.0 m", "TOWER A  G+24"),
+        );
+        const result = evaluateBoomClearance({
+            scene: missingHeightScene,
+            boom: {
+                positionM: { x: -20, y: 1000 },
+                boomLengthM: 12,
+                boomRadiusM: 0.5,
+                elevationDeg: 0,
+                slewDeg: 90,
+            },
+            buildingClearanceM: 2,
+            powerLineClearanceM: 6,
+        });
+        expect(result.skippedBuildings).toHaveLength(1);
+        expect(result.obstacles.every((item) => item.status === "PASS")).toBe(true);
+        expect(result.underClearance).toBe(false);
+        expect(result.overallStatus).toBe("NOT_CHECKED");
+    });
+
+    // Test inputs: Tower A height removed (skipped); boom at (10, 30), 12 m, r 0.5 m, elevation 0,
+    // slew 0 (East) at z = 2.5 m. Podium limit is set to 100 m (test input), far above any
+    // possible gap here, so Podium is under its limit -> FAIL must win over the skipped Tower A.
+    test("FAIL from a checked obstacle still wins when another building is skipped", () => {
+        const missingHeightScene = importSiteFromDxf(
+            sampleDxf.replace("TOWER A  G+24  75.0 m", "TOWER A  G+24"),
+        );
+        const result = evaluateBoomClearance({
+            scene: missingHeightScene,
+            boom: {
+                positionM: { x: 10, y: 30 },
+                boomLengthM: 12,
+                boomRadiusM: 0.5,
+                elevationDeg: 0,
+                slewDeg: 0,
+            },
+            buildingClearanceM: 100,
+        });
+        expect(result.skippedBuildings).toHaveLength(1);
+        expect(result.underClearance).toBe(true);
+        expect(result.overallStatus).toBe("FAIL");
     });
 
     test("keeps threshold status NOT_CHECKED when buildingClearanceM is null, unless colliding", () => {
