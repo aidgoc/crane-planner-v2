@@ -27,6 +27,10 @@ import { formatMeasurementDistance, type MeasurementState } from "../viewport/me
 import { PLANNING_DISCLAIMER } from "./app-shell";
 import { createProjectPanelMarkup, createPropertiesPanelMarkup } from "./planner-panels";
 
+const MOBILE_BUILDING_NOTE =
+    "Buildings are checked as bounding boxes of their footprint. For L-shaped or rotated buildings this is conservative, so a FAIL near a notch may not be a real collision.";
+const MOBILE_SCOPE_NOTE = "Only the boom is checked, not the carrier body, counterweight or load.";
+
 export interface PlannerViewport {
     addObject(object: THREE.Object3D): void;
     removeObject(object: THREE.Object3D): void;
@@ -319,6 +323,8 @@ export function createPlannerController({
                 `INDICATIVE boom pivot: offset ${INDICATIVE_BOOM_PIVOT_OFFSET_M} m, height ${INDICATIVE_BOOM_PIVOT_HEIGHT_M} m above z = 0. Horizontal working radius: ${clearance.boom.horizontalRadiusM.toFixed(2)} m.`,
                 "field-note",
             ),
+            textElement("p", MOBILE_BUILDING_NOTE, "field-note"),
+            textElement("p", MOBILE_SCOPE_NOTE, "field-note"),
             textElement("p", PLANNING_DISCLAIMER, "results-disclaimer"),
         );
     };

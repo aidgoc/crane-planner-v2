@@ -439,6 +439,8 @@ describe("planner controller", () => {
         expect(resultsText).toContain("INDICATIVE");
         expect(resultsText).toContain("Planning aid, not a certified lift plan.");
         expect(document.querySelector(".clearance-readout")?.getAttribute("data-status")).toBe("FAIL");
+        expect(resultsText).toContain("bounding boxes of their footprint");
+        expect(resultsText).toContain("Only the boom is checked");
 
         const boomGroup = viewport.objects.find((obj) => obj.name === "Mobile boom (M6)");
         expect(boomGroup).toBeDefined();
