@@ -61,10 +61,10 @@ describe("T5 — Slew negative-direction deceleration bug (line 674)", () => {
         // With vel = -0.05, maxAccel = 0.05: timeToStop = 1.0s
         // So use dt < 1.0s, e.g., dt = 0.5s
         // Distance to target should be <= stopDist to trigger mustDecelerateNow
-        // stopDist = 0.05²/(2*0.05) = 0.025 rad
-        // Use pos = 0.02, target = 0, so dist = 0.02 <= 0.025
-        
-        const current: CraneSimulationState = {
+// stopDist = 0.05²/(2*0.05) = 0.025 rad
+// Use pos = 0.02, target = 0, so dist = 0.02 <= 0.025
+
+            const current: CraneSimulationState = {
             pose: { slewRad: 0.02, trolleyRadiusM: 2.7, hookHeightM: 0, timestampS: 0 },
             slewVelocityRadPerS: -0.05, // Moving CCW toward target at 0
             trolleyVelocityMPerS: 0,

@@ -627,12 +627,66 @@ function stepLinearAxis(
                 // Check for overshoot or reaching target while cruising
                 const newAbsDist = Math.abs(targetPos - newPos);
                 if (newAbsDist <= POSITION_TOLERANCE || (newPos - targetPos) * dir > 0) {
-                    // Reached or passed target while cruising - cannot instantly stop.
-                    // Return actual state without reporting completion.
+                    // Reached or passed target while cruising.
+                    // Only transition to braking if target is within stopping distance from
+                    // the position after acceleration (posAfterAccel). Otherwise, we're not
+                    // in the deceleration zone yet and should continue cruising.
+                    const posAfterAccel = pos + distAccel;
+                    const distToTargetFromAccel = Math.abs(targetPos - posAfterAccel);
+                    const stopDistFromMaxVel = stoppingDistance(limits.maxVelocity, limits.maxAcceleration);
+                    const targetWithinStoppingDist = distToTargetFromAccel <= stopDistFromMaxVel + POSITION_TOLERANCE;
+
+                    let totalBrakeTime = 0;
+                    if (targetWithinStoppingDist) {
+                        // Target is within stopping distance from posAfterAccel.
+                        // Need to transition to braking.
+                        totalBrakeTime = remainingTime - timeToMaxVel;
+                    } else {
+                        // Target is beyond stopping distance - continue cruising past target
+                        return {
+                            newPos: clamp(newPos, minPos, maxPos),
+                            newVel,
+                            complete: false,
+                            distance: totalDistance + dist,
+                            averageVelocity: (totalDistance + dist) / dt,
+                        };
+                    }
+
+                    if (totalBrakeTime > 0) {
+                        // We cruise for some time then brake
+                        // Cruise for (cruiseTime - totalBrakeTime) then brake for totalBrakeTime
+                        const cruiseBeforeBrake = Math.max(0, cruiseTime - totalBrakeTime);
+                        const cruiseDistBeforeBrake = limits.maxVelocity * cruiseBeforeBrake * dir;
+                        // Distance during braking from max velocity
+                        const brakeTime = totalBrakeTime;
+                        const brakeDistActual = limits.maxVelocity * brakeTime - 0.5 * limits.maxAcceleration * brakeTime * brakeTime;
+                        const finalPos = pos + dir * (distAccel + cruiseDistBeforeBrake + brakeDistActual);
+                        const finalVel = limits.maxVelocity - limits.maxAcceleration * brakeTime;
+                        const finalPosClamped = clamp(finalPos * dir, minPos * dir, maxPos * dir) * dir;
+
+                        // Check if we reached target with zero velocity
+                        const atTarget = Math.abs(finalPosClamped - targetPos) <= POSITION_TOLERANCE;
+                        const velZero = Math.abs(finalVel) <= POSITION_TOLERANCE;
+                        const complete = atTarget && velZero;
+
+                        return {
+                            newPos: complete ? targetPos : finalPosClamped,
+                            newVel: complete ? 0 : finalVel * dir,
+                            complete,
+                            distance: totalDistance + dir * (distAccel + cruiseDistBeforeBrake + brakeDistActual),
+                            averageVelocity: dir * (distAccel + cruiseDistBeforeBrake + brakeDistActual) / dt,
+                        };
+                    }
+
+                    // Check if we happened to reach target with zero velocity
+                    const atTarget = Math.abs(newPos - targetPos) <= POSITION_TOLERANCE;
+                    const velZero = Math.abs(newVel) <= POSITION_TOLERANCE;
+                    const complete = atTarget && velZero;
+
                     return {
-                        newPos: clamp(newPos, minPos, maxPos),
-                        newVel,
-                        complete: false,
+                        newPos: complete ? targetPos : clamp(newPos, minPos, maxPos),
+                        newVel: complete ? 0 : newVel,
+                        complete,
                         distance: totalDistance + dist,
                         averageVelocity: (totalDistance + dist) / dt,
                     };

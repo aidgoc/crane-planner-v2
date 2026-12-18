@@ -1461,7 +1461,7 @@ describe("T5 — Regression tests for review fixes", () => {
 
             // Should have braked to zero and then accelerated inward for remaining 0.5s
             // Braking distance: v²/(2a) = 0.25/0.6 = 0.4167m
-            // Remaining time after stop: 1.5 - 0.5/0.3 = 1.5 - 1.667 = negative? 
+            // Remaining time after stop: 1.5 - 0.5/0.3 = 1.5 - 1.667 = negative?
             // Actually: time to stop = v/a = 0.5/0.3 = 1.667s > 1.5s
             // So we don't reach zero velocity in 1.5s - we just decelerate
             // Let's use dt=2.0s to ensure we have remaining time
