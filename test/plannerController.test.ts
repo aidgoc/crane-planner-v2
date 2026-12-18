@@ -25,7 +25,7 @@ class FakeViewport {
     addObject(object: THREE.Object3D): void { this.objects.push(object); }
     removeObject(object: THREE.Object3D): void { const index = this.objects.indexOf(object); if (index >= 0) this.objects.splice(index, 1); }
     frameBounds(): void { this.clearMeasurement(); }
-    removeReferenceObject(): void { }
+    removeReferenceObject(): void {}
     getViewMode(): "3d" | "plan" { return this.mode; }
     setViewMode(mode: "3d" | "plan"): void {
         if (mode === this.mode) return;
@@ -114,7 +114,7 @@ class MeasurementBackedViewport {
         this.clearMeasurement();
     }
 
-    removeReferenceObject(): void { }
+    removeReferenceObject(): void {}
 
     getViewMode(): "3d" | "plan" {
         return this.mode;
