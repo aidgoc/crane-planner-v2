@@ -433,7 +433,7 @@ describe("planner controller", () => {
         if (!mobileBtn) throw new Error("Mobile mode button missing");
         mobileBtn.click();
 
-        expect(document.querySelector("#properties-heading")?.textContent).toBe("Mobile boom clearance (M6)");
+        expect(document.querySelector("#properties-heading")?.textContent).toBe("Mobile boom clearance");
         const resultsText = document.querySelector("#results")?.textContent ?? "";
         expect(resultsText).toContain("Minimum 3D distance");
         expect(resultsText).toContain("INDICATIVE");
@@ -445,6 +445,34 @@ describe("planner controller", () => {
         const boomGroup = viewport.objects.find((obj) => obj.name === "Mobile boom (M6)");
         expect(boomGroup).toBeDefined();
         expect(boomGroup?.userData.underClearance).toBe(true);
+    });
+
+    it("shows plain messages for an invalid boom length, radius or elevation, and asks for a site first", () => {
+        setup();
+        document.querySelector<HTMLButtonElement>('[data-planner-mode="mobile"]')?.click();
+        expect(document.querySelector("#result-message")?.textContent).toBe("Load a site to start.");
+
+        field("#load-sample").click();
+        const message = (): string => document.querySelector("#result-message")?.textContent ?? "";
+        const change = (selector: string, value: string): void => {
+            const input = field(selector);
+            input.value = value;
+            input.dispatchEvent(new Event("change", { bubbles: true }));
+        };
+
+        change("#mobile-boom-length", "0");
+        expect(message()).toBe("Enter a boom length above 0 m.");
+        change("#mobile-boom-length", "20");
+        change("#mobile-boom-radius", "0");
+        expect(message()).toBe("Enter a boom radius above 0 m.");
+        change("#mobile-boom-radius", "0.5");
+        change("#mobile-elevation", "95");
+        expect(message()).toBe("Enter a boom elevation from 0° to 90°.");
+        change("#mobile-elevation", "-5");
+        expect(message()).toBe("Enter a boom elevation from 0° to 90°.");
+        change("#mobile-elevation", "30");
+        expect(message()).toBe("");
+        for (const text of ["boom.", "boomLengthM", "boomRadiusM", "elevationDeg"]) expect(message()).not.toContain(text);
     });
 
     it("rejects an M7 sweep step outside 2° to 5° with a clear message and shows the turn direction", () => {
@@ -517,9 +545,9 @@ describe("planner controller", () => {
         sweepCheckbox.checked = true;
         sweepCheckbox.dispatchEvent(new Event("change", { bubbles: true }));
 
-        expect(document.querySelector("#properties-heading")?.textContent).toBe("Mobile swing sweep (M7)");
+        expect(document.querySelector("#properties-heading")?.textContent).toBe("Mobile swing sweep");
         const resultsText = document.querySelector("#results")?.textContent ?? "";
-        expect(resultsText).toContain("Worst 3D distance along swing (M7)");
+        expect(resultsText).toContain("Worst 3D distance along swing");
         expect(resultsText).toContain("°");
         expect(resultsText).toContain("Sweep 0° → 90°");
         expect(resultsText).toContain("Planning aid, not a certified lift plan.");

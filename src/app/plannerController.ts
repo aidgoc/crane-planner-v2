@@ -315,7 +315,7 @@ export function createPlannerController({
         heading.className = "check-heading";
         heading.append(badge, valueEl);
         readout.append(
-            textElement("p", sweep ? "Worst 3D distance along swing (M7)" : "Minimum 3D distance", "clearance-readout-label"),
+            textElement("p", sweep ? "Worst 3D distance along swing" : "Minimum 3D distance", "clearance-readout-label"),
             heading,
             textElement("p", `${summaryStatus}. ${nearestText}`),
             ...(sweep
@@ -377,6 +377,9 @@ export function createPlannerController({
         const boomLengthM = readRequired(mobileInputs.boomLengthM, "the boom length");
         const boomRadiusM = readRequired(mobileInputs.boomRadiusM, "the boom radius");
         const elevationDeg = readRequired(mobileInputs.elevationDeg, "the boom elevation");
+        if (boomLengthM <= 0) throw new RangeError("Enter a boom length above 0 m.");
+        if (boomRadiusM <= 0) throw new RangeError("Enter a boom radius above 0 m.");
+        if (elevationDeg < 0 || elevationDeg > 90) throw new RangeError("Enter a boom elevation from 0° to 90°.");
         const buildingClearanceM = readOptional(
             mobileInputs.buildingClearanceM,
             "building clearance (0 m or more)",
@@ -428,7 +431,10 @@ export function createPlannerController({
         resultMessage.textContent = "";
 
         const scene = store.getScene();
-        if (!scene) return;
+        if (!scene) {
+            resultMessage.textContent = "Load a site to start.";
+            return;
+        }
 
         try {
             if (plannerMode === "mobile") {
@@ -454,8 +460,8 @@ export function createPlannerController({
         mobileFields.hidden = !isMobile;
         propertiesHeading.textContent = isMobile
             ? mobileSweepEnabled.checked
-                ? "Mobile swing sweep (M7)"
-                : "Mobile boom clearance (M6)"
+                ? "Mobile swing sweep"
+                : "Mobile boom clearance"
             : "Tower lift check";
         for (const button of modeButtons) {
             const active = button.dataset.plannerMode === mode;
@@ -696,8 +702,8 @@ export function createPlannerController({
         mobileSlewInput.disabled = mobileSweepEnabled.checked;
         if (plannerMode === "mobile") {
             propertiesHeading.textContent = mobileSweepEnabled.checked
-                ? "Mobile swing sweep (M7)"
-                : "Mobile boom clearance (M6)";
+                ? "Mobile swing sweep"
+                : "Mobile boom clearance";
         }
         recalculateNow();
     });
