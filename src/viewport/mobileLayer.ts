@@ -16,8 +16,14 @@ const BOOM_ALERT_COLOR = 0xff2d44;
 const HIGHLIGHT_FILL_COLOR = 0xff2233;
 const HIGHLIGHT_EDGE_COLOR = 0xff4d5e;
 const SLEW_RING_COLOR = 0xffdf55;
+const SWEEP_SECTOR_COLOR = 0x38bdf8;
 const GROUND_OFFSET_M = 0.04; // Drawing-only offset above ground plane to prevent z-fighting.
 const POWER_LINE_HIGHLIGHT_THICKNESS_M = 0.12; // Drawing-only thickness for zero-width power-line wall.
+
+export interface SweepSectorOverlay {
+    readonly startSlewDeg: number;
+    readonly spanDeg: number;
+}
 
 function tag<T extends THREE.Object3D>(object: T, kind: string, id: string): T {
     object.userData = { ...object.userData, kind, id };
@@ -62,9 +68,13 @@ function buildObstacleHighlight(obstacle: ObstacleDistanceResult): THREE.Group {
 
 /**
  * Builds the 3D Three.js group for a mobile crane boom cylinder, its working-radius
- * reference ring, and red highlights on any obstacles under the clearance limit.
+ * reference ring, optional swing-sweep sector arc (M7), and red highlights on any
+ * obstacles under the clearance limit.
  */
-export function buildMobileBoomGroup(result: BoomClearanceResult): THREE.Group {
+export function buildMobileBoomGroup(
+    result: BoomClearanceResult,
+    sweepSector?: SweepSectorOverlay,
+): THREE.Group {
     const group = new THREE.Group();
     group.name = "Mobile boom (M6)";
     group.userData.underClearance = result.underClearance;
@@ -120,6 +130,45 @@ export function buildMobileBoomGroup(result: BoomClearanceResult): THREE.Group {
     for (const obstacle of result.obstacles) {
         if (!obstacle.highlightRed) continue;
         group.add(tag(buildObstacleHighlight(obstacle), "clearance-highlight", obstacle.id));
+    }
+
+    if (sweepSector && sweepSector.spanDeg !== 0) {
+        const steps = Math.max(8, Math.min(72, Math.ceil(Math.abs(sweepSector.spanDeg) / 5)));
+        const vertices: number[] = [];
+        const cx = boom.pose.positionM.x;
+        const cy = boom.pose.positionM.y;
+        const startPos = appToThree({
+            x: cx + ringRadius * Math.cos((sweepSector.startSlewDeg * Math.PI) / 180),
+            y: cy + ringRadius * Math.sin((sweepSector.startSlewDeg * Math.PI) / 180),
+            z: GROUND_OFFSET_M * 1.5,
+        });
+        vertices.push(slewOrigin.x, GROUND_OFFSET_M * 1.5, slewOrigin.z, startPos.x, startPos.y, startPos.z);
+
+        let prev = startPos;
+        for (let i = 1; i <= steps; i += 1) {
+            const angleRad = ((sweepSector.startSlewDeg + (sweepSector.spanDeg * i) / steps) * Math.PI) / 180;
+            const next = appToThree({
+                x: cx + ringRadius * Math.cos(angleRad),
+                y: cy + ringRadius * Math.sin(angleRad),
+                z: GROUND_OFFSET_M * 1.5,
+            });
+            vertices.push(prev.x, prev.y, prev.z, next.x, next.y, next.z);
+            prev = next;
+        }
+        vertices.push(prev.x, prev.y, prev.z, slewOrigin.x, GROUND_OFFSET_M * 1.5, slewOrigin.z);
+
+        const sectorGeom = new THREE.BufferGeometry();
+        sectorGeom.setAttribute("position", new THREE.Float32BufferAttribute(vertices, 3));
+        group.add(
+            tag(
+                new THREE.LineSegments(
+                    sectorGeom,
+                    new THREE.LineBasicMaterial({ color: SWEEP_SECTOR_COLOR }),
+                ),
+                "mobile-sweep-sector",
+                "sweep-sector",
+            ),
+        );
     }
 
     return group;

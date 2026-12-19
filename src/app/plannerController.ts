@@ -6,6 +6,7 @@ import {
     INDICATIVE_BOOM_PIVOT_OFFSET_M,
     type BoomClearanceResult,
 } from "../mobile/minDistance";
+import { MAX_SWEEP_SAMPLES, sweepBoomClearance, type SwingSweepResult } from "../mobile/swingSweep";
 import {
     evaluateTowerPlan,
     SLEW_RADIUS_NOTE,
@@ -27,6 +28,7 @@ import { formatMeasurementDistance, type MeasurementState } from "../viewport/me
 import { PLANNING_DISCLAIMER } from "./app-shell";
 import { createProjectPanelMarkup, createPropertiesPanelMarkup } from "./planner-panels";
 
+const SWEEP_RECALCULATION_DELAY_MS = 150;
 const MOBILE_BUILDING_NOTE =
     "Buildings are checked as bounding boxes of their footprint. For L-shaped or rotated buildings this is conservative, so a FAIL near a notch may not be a real collision.";
 const MOBILE_SCOPE_NOTE = "Only the boom is checked, not the carrier body, counterweight or load.";
@@ -74,6 +76,9 @@ const SAMPLE_MOBILE_BOOM = {
     elevationDeg: 30,
     slewDeg: 35,
     buildingClearanceM: 2,
+    sweepStartDeg: 0,
+    sweepEndDeg: 90,
+    sweepStepDeg: 5,
 } as const;
 
 type PlannerMode = "tower" | "mobile";
@@ -190,6 +195,9 @@ export function createPlannerController({
     const jibSelect = requireElement<HTMLSelectElement>(root, "#jib-select");
     const clearanceField = requireElement<HTMLElement>(root, "#clearance-field");
     const mobilePowerClearanceField = requireElement<HTMLElement>(root, "#mobile-power-clearance-field");
+    const mobileSweepEnabled = requireElement<HTMLInputElement>(root, "#mobile-sweep-enabled");
+    const mobileSweepFields = requireElement<HTMLElement>(root, "#mobile-sweep-fields");
+    const mobileSlewInput = requireElement<HTMLInputElement>(root, "#mobile-slew");
     const sampleNote = requireElement<HTMLElement>(root, "#sample-note");
     const resultMessage = requireElement<HTMLElement>(root, "#result-message");
     const results = requireElement<HTMLElement>(root, "#results");
@@ -210,6 +218,9 @@ export function createPlannerController({
         slewDeg: requireElement<HTMLInputElement>(root, "#mobile-slew"),
         buildingClearanceM: requireElement<HTMLInputElement>(root, "#mobile-building-clearance"),
         powerLineClearanceM: requireElement<HTMLInputElement>(root, "#mobile-power-clearance"),
+        sweepStartDeg: requireElement<HTMLInputElement>(root, "#mobile-sweep-start"),
+        sweepEndDeg: requireElement<HTMLInputElement>(root, "#mobile-sweep-end"),
+        sweepStepDeg: requireElement<HTMLInputElement>(root, "#mobile-sweep-step"),
     };
 
     const catalogue = loadTowerCatalogue();
@@ -270,32 +281,61 @@ export function createPlannerController({
         );
     };
 
-    const showMobileResults = (clearance: BoomClearanceResult): void => {
+    const showMobileResults = (clearance: BoomClearanceResult, sweep?: SwingSweepResult): void => {
         const readout = document.createElement("div");
         readout.className = "clearance-readout";
-        readout.dataset.status = clearance.overallStatus;
+        readout.dataset.status = sweep ? sweep.overallStatus : clearance.overallStatus;
 
-        const minText = clearance.minimumDistanceM === null ? "No obstacles checked" : `${clearance.minimumDistanceM.toFixed(3)} m`;
-        const nearestText = clearance.nearestObstacle
-            ? `Nearest: ${clearance.nearestObstacle.label} (${clearance.nearestObstacle.distanceM.toFixed(3)} m)`
+        const minDistance = sweep ? sweep.worstDistanceM : clearance.minimumDistanceM;
+        const minText = minDistance === null
+            ? "No obstacles checked"
+            : sweep
+              ? `${minDistance.toFixed(3)} m at ${sweep.worstSlewDeg.toFixed(1)}°`
+              : `${minDistance.toFixed(3)} m`;
+        const nearest = sweep ? sweep.worstObstacle : clearance.nearestObstacle;
+        const nearestText = nearest
+            ? `${sweep ? "Critical (smallest margin to its limit)" : "Nearest"}: ${nearest.label} (${nearest.distanceM.toFixed(3)} m)`
             : "No obstacles with known geometry.";
-        const summaryStatus = clearance.collides
+        const collides = sweep ? sweep.collides : clearance.collides;
+        const underClearance = sweep ? sweep.underClearance : clearance.underClearance;
+        const overallStatus = sweep ? sweep.overallStatus : clearance.overallStatus;
+        const summaryStatus = collides
             ? "Collision (0.000 m)"
-            : clearance.underClearance
+            : underClearance
               ? "Below clearance limit"
-              : clearance.overallStatus === "PASS"
+              : overallStatus === "PASS"
                 ? "Meets clearance limits"
-                : "Threshold not checked";
+                : sweep && sweep.guaranteedMarginM !== null && sweep.guaranteedMarginM < 0
+                  ? "Not guaranteed between samples"
+                  : "Threshold not checked";
 
-        const badge = textElement("span", clearance.overallStatus.replaceAll("_", " "), "check-status");
+        const badge = textElement("span", overallStatus.replaceAll("_", " "), "check-status");
         const valueEl = textElement("span", minText, "clearance-readout-value");
         const heading = document.createElement("div");
         heading.className = "check-heading";
         heading.append(badge, valueEl);
         readout.append(
-            textElement("p", "Minimum 3D distance", "clearance-readout-label"),
+            textElement("p", sweep ? "Worst 3D distance along swing (M7)" : "Minimum 3D distance", "clearance-readout-label"),
             heading,
             textElement("p", `${summaryStatus}. ${nearestText}`),
+            ...(sweep
+                ? [
+                      textElement(
+                          "p",
+                          `Sweep ${formatNumber(sweep.startSlewDeg, 1)}° → ${formatNumber(sweep.endSlewDeg, 1)}° (step ${formatNumber(sweep.stepDeg, 1)}°, ${sweep.coarseSampleCount} coarse / ${sweep.totalEvaluations} total evaluations). The boom turns directly from pick to set: ${formatNumber(Math.abs(sweep.spanDeg), 1)}° ${sweep.spanDeg < 0 ? "clockwise" : "counter-clockwise"}.`,
+                          "field-note",
+                      ),
+                      ...(sweep.capReached
+                          ? [
+                                textElement(
+                                    "p",
+                                    `Warning: refinement stopped at the ${MAX_SWEEP_SAMPLES}-evaluation limit, so clearance between samples is not guaranteed. Use a larger step or a shorter swing.`,
+                                    "field-note",
+                                ),
+                            ]
+                          : []),
+                  ]
+                : []),
         );
 
         const obstacleRows = clearance.obstacles.map((item) => {
@@ -337,7 +377,6 @@ export function createPlannerController({
         const boomLengthM = readRequired(mobileInputs.boomLengthM, "the boom length");
         const boomRadiusM = readRequired(mobileInputs.boomRadiusM, "the boom radius");
         const elevationDeg = readRequired(mobileInputs.elevationDeg, "the boom elevation");
-        const slewDeg = readRequired(mobileInputs.slewDeg, "the slew angle");
         const buildingClearanceM = readOptional(
             mobileInputs.buildingClearanceM,
             "building clearance (0 m or more)",
@@ -347,6 +386,30 @@ export function createPlannerController({
             ? null
             : readOptional(mobileInputs.powerLineClearanceM, "power-line clearance (0 m or more)", (value) => value >= 0);
 
+        if (mobileSweepEnabled.checked) {
+            const startSlewDeg = readRequired(mobileInputs.sweepStartDeg, "the pick slew angle");
+            const endSlewDeg = readRequired(mobileInputs.sweepEndDeg, "the set slew angle");
+            const stepDeg = readRequired(mobileInputs.sweepStepDeg, "the sweep step angle");
+            if (stepDeg < 2 || stepDeg > 5) throw new RangeError("Enter a sweep step from 2° to 5°.");
+            const sweep = sweepBoomClearance({
+                scene,
+                boom: { positionM, boomLengthM, boomRadiusM, elevationDeg },
+                startSlewDeg,
+                endSlewDeg,
+                stepDeg,
+                buildingClearanceM,
+                powerLineClearanceM,
+            });
+            craneObject = buildMobileBoomGroup(sweep.worstResult, {
+                startSlewDeg: sweep.startSlewDeg,
+                spanDeg: sweep.spanDeg,
+            });
+            viewport.addObject(craneObject);
+            showMobileResults(sweep.worstResult, sweep);
+            return;
+        }
+
+        const slewDeg = readRequired(mobileInputs.slewDeg, "the slew angle");
         const clearance = evaluateBoomClearance({
             scene,
             boom: { positionM, boomLengthM, boomRadiusM, elevationDeg, slewDeg },
@@ -389,7 +452,11 @@ export function createPlannerController({
         const isMobile = mode === "mobile";
         towerFields.hidden = isMobile;
         mobileFields.hidden = !isMobile;
-        propertiesHeading.textContent = isMobile ? "Mobile boom clearance (M6)" : "Tower lift check";
+        propertiesHeading.textContent = isMobile
+            ? mobileSweepEnabled.checked
+                ? "Mobile swing sweep (M7)"
+                : "Mobile boom clearance (M6)"
+            : "Tower lift check";
         for (const button of modeButtons) {
             const active = button.dataset.plannerMode === mode;
             button.classList.toggle("is-active", active);
@@ -441,6 +508,9 @@ export function createPlannerController({
             mobileInputs.slewDeg.value = String(SAMPLE_MOBILE_BOOM.slewDeg);
             mobileInputs.buildingClearanceM.value = String(SAMPLE_MOBILE_BOOM.buildingClearanceM);
             mobileInputs.powerLineClearanceM.value = String(sampleSite.power_line.clearance_m);
+            mobileInputs.sweepStartDeg.value = String(SAMPLE_MOBILE_BOOM.sweepStartDeg);
+            mobileInputs.sweepEndDeg.value = String(SAMPLE_MOBILE_BOOM.sweepEndDeg);
+            mobileInputs.sweepStepDeg.value = String(SAMPLE_MOBILE_BOOM.sweepStepDeg);
         }
         const needsPowerClearance = scene.powerLines.some((line) => line.clearanceM === null);
         clearanceField.hidden = !needsPowerClearance;
@@ -600,8 +670,37 @@ export function createPlannerController({
         recalculate();
     });
     jibSelect.addEventListener("change", recalculate);
+    // A sweep can take tens of milliseconds, so typing in a Mobile field with the sweep on waits for a short
+    // pause (or for the field to be committed with Tab/Enter) instead of recalculating on every key press.
+    let sweepTimer: ReturnType<typeof setTimeout> | undefined;
+    const recalculateNow = (): void => {
+        if (sweepTimer !== undefined) clearTimeout(sweepTimer);
+        sweepTimer = undefined;
+        recalculate();
+    };
+    const recalculateSoon = (): void => {
+        if (plannerMode !== "mobile" || !mobileSweepEnabled.checked) {
+            recalculateNow();
+            return;
+        }
+        if (sweepTimer !== undefined) clearTimeout(sweepTimer);
+        sweepTimer = setTimeout(recalculateNow, SWEEP_RECALCULATION_DELAY_MS);
+    };
     for (const input of Object.values(inputs)) input.addEventListener("input", recalculate);
-    for (const input of Object.values(mobileInputs)) input.addEventListener("input", recalculate);
+    for (const input of Object.values(mobileInputs)) {
+        input.addEventListener("input", recalculateSoon);
+        input.addEventListener("change", recalculateNow);
+    }
+    mobileSweepEnabled.addEventListener("change", () => {
+        mobileSweepFields.hidden = !mobileSweepEnabled.checked;
+        mobileSlewInput.disabled = mobileSweepEnabled.checked;
+        if (plannerMode === "mobile") {
+            propertiesHeading.textContent = mobileSweepEnabled.checked
+                ? "Mobile swing sweep (M7)"
+                : "Mobile boom clearance (M6)";
+        }
+        recalculateNow();
+    });
     for (const button of modeButtons) {
         button.addEventListener("click", () => {
             const mode = button.dataset.plannerMode;

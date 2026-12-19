@@ -67,4 +67,23 @@ describe("M6 viewport mobile boom and clearance highlight layer", () => {
             false,
         );
     });
+
+    test("renders swing-sweep sector arc when sweepSector is supplied", () => {
+        const result = evaluateBoomClearance({
+            scene: sampleScene,
+            boom: {
+                positionM: { x: 10, y: 10 },
+                boomLengthM: 12,
+                boomRadiusM: 0.5,
+                elevationDeg: 0,
+                slewDeg: 31.3,
+            },
+            buildingClearanceM: 2.0,
+            powerLineClearanceM: 6.0,
+        });
+
+        const group = buildMobileBoomGroup(result, { startSlewDeg: 0, spanDeg: 90 });
+        const sector = group.children.find((child) => child.userData.kind === "mobile-sweep-sector");
+        expect(sector).toBeInstanceOf(THREE.LineSegments);
+    });
 });
