@@ -40,8 +40,8 @@ bundled with this project.
 | Allowable bearing capacity q_allow | User-entered allowable soil bearing capacity (t/m²) for PASS/FAIL comparison | Backlog item M4 specification: user input, not an invented soil value | USER INPUT / PARAMETER |
 | Standard gravity g = 9.80665 kN/t | Conversion factor t/m² to kPa | BIPM / SI definition of standard gravity | VERIFIED |
 | Tipping: any pad reaction < 0 | Uplift / stability detection (M4) | Classical statics: negative reaction = loss of contact = incipient overturning | STANDARD STATICS |
-| Tower A: [25,20]..[65,42], 75 m; Tower B: [50,54]..[70,68], 45 m; Podium: [15,12]..[75,50], 9 m | Site building obstacles | public/sample-site/sample-site.json | SYNTHETIC / SAMPLE SITE |
-| Power line at x = -9.0 m, 22 kV, clearance limit 6.0 m | Overhead power line hazard | public/sample-site/sample-site.json, "clearance_note" | INDICATIVE |
+| Tower A: [25,20]..[65,42], 75 m; Tower B: [50,54]..[70,68], 45 m; Podium: [15,12]..[75,50], 9 m | Site building obstacles | data/sample-site/sample-site.json | SYNTHETIC / SAMPLE SITE |
+| Power line at x = -9.0 m, 22 kV, clearance limit 6.0 m | Overhead power line hazard | data/sample-site/sample-site.json, "clearance_note" | INDICATIVE |
 | Power line vertical wall extents (Y ±200 m about the crane slew centre, Z 0–200 m) | Geometric model for power line hazard | Conservative large bounding extent (wire height not in sample data) | INDICATIVE / ASSUMPTION |
 | Building solid = bounding box of the footprint, z 0 to `heightM` | Geometric model for buildings in M6/M7 | Simplification: conservative for L-shaped or rotated buildings (a boom in the empty notch of an L reports a gap to the box, so a FAIL there may not be a real collision) | ASSUMPTION |
 | Only the boom (a flat-ended cylinder) is checked | Scope of M6/M7 | Carrier body, counterweight and load are not modelled | ASSUMPTION |
@@ -57,7 +57,7 @@ bundled with this project.
 | Linear solver pivot threshold 1e-14 | M5: `solveLinear` treats a pivot smaller in magnitude than this as singular (`undefined`) | M5 solver setting in `src/geometry/distance.ts`; not crane or site data; not from a standard | INDICATIVE |
 | Repeated-support threshold 1e-24 m² | M5: squared-distance guard in `distanceCylinderBox` (`1e-12 m` apart) treating a new support point as already in the simplex | M5 solver setting in `src/geometry/distance.ts`; not crane or site data; not from a standard | INDICATIVE |
 | Between-samples allowance 2 sqrt(L^2 + r^2) sin(gap / 4) | Largest distance a boom point moves between a sampled slew angle and the angle halfway to the next sample; lower bound for the whole swing | Plane geometry: rotation about the vertical line through the boom foot (chord 2 d sin(delta / 2)); distance between solids is 1-Lipschitz in point movement | STANDARD GEOMETRY |
-| M7 acceptance pose: pivot (10, 10, 0) m, boom 12 m, radius 0.5 m, Tower A corner (25, 20) m | Hand-calculated 6.017 m minimum (D - sqrt(L^2 + r^2)) | Test inputs; Tower A from public/sample-site/sample-site.json | USER INPUT / SAMPLE SITE |
+| M7 acceptance pose: pivot (10, 10, 0) m, boom 12 m, radius 0.5 m, Tower A corner (25, 20) m | Hand-calculated 6.017 m minimum (D - sqrt(L^2 + r^2)) | Test inputs; Tower A from data/sample-site/sample-site.json | USER INPUT / SAMPLE SITE |
 
 Blank cells on page 17 remain `null` in the implementation and are not treated as
 fabricated values. The exact chart configuration is full outriggers, 7.8 m track
