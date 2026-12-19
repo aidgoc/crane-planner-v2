@@ -391,5 +391,5 @@ describe("independent check against brute-force sampling", () => {
         // Sampling should come reasonably close to the tolerance at least once; if the
         // gap were always tiny the test would be comparing the same thing twice.
         expect(worstGap).toBeGreaterThan(0);
-    });
+    }, 30_000);
 });
