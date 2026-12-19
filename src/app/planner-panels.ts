@@ -28,7 +28,7 @@ export function createPropertiesPanelMarkup(): string {
                 <h3 id="crane-section-heading">Crane and lift</h3>
                 <div class="planner-mode-toggle" role="group" aria-label="Crane planner mode">
                     <button class="planner-mode-button is-active" type="button" data-planner-mode="tower" aria-pressed="true">Tower</button>
-                    <button class="planner-mode-button" type="button" data-planner-mode="mobile" aria-pressed="false">Mobile (M6)</button>
+                    <button class="planner-mode-button" type="button" data-planner-mode="mobile" aria-pressed="false">Mobile (M6/M7)</button>
                 </div>
             </div>
             <p class="planner-error" id="catalogue-error" role="alert" hidden></p>
@@ -65,6 +65,15 @@ export function createPropertiesPanelMarkup(): string {
                     <label class="field" id="mobile-power-clearance-field" hidden>Power-line clearance (m), INDICATIVE
                         <input id="mobile-power-clearance" type="number" min="0" step="any">
                     </label>
+                    <label class="field-checkbox">
+                        <input id="mobile-sweep-enabled" type="checkbox">
+                        Swing sweep (M7: pick → set)
+                    </label>
+                    <div class="field-pair" id="mobile-sweep-fields" hidden>
+                        <label class="field">Pick slew (deg) <input id="mobile-sweep-start" type="number" step="any"></label>
+                        <label class="field">Set slew (deg) <input id="mobile-sweep-end" type="number" step="any"></label>
+                        <label class="field">Step (deg, 2–5) <input id="mobile-sweep-step" type="number" min="2" max="5" step="any"></label>
+                    </div>
                 </div>
             </fieldset>
         </section>

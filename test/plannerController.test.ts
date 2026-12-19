@@ -25,7 +25,7 @@ class FakeViewport {
     addObject(object: THREE.Object3D): void { this.objects.push(object); }
     removeObject(object: THREE.Object3D): void { const index = this.objects.indexOf(object); if (index >= 0) this.objects.splice(index, 1); }
     frameBounds(): void { this.clearMeasurement(); }
-    removeReferenceObject(): void {}
+    removeReferenceObject(): void { }
     getViewMode(): "3d" | "plan" { return this.mode; }
     setViewMode(mode: "3d" | "plan"): void {
         if (mode === this.mode) return;
@@ -114,7 +114,7 @@ class MeasurementBackedViewport {
         this.clearMeasurement();
     }
 
-    removeReferenceObject(): void {}
+    removeReferenceObject(): void { }
 
     getViewMode(): "3d" | "plan" {
         return this.mode;
@@ -445,6 +445,87 @@ describe("planner controller", () => {
         const boomGroup = viewport.objects.find((obj) => obj.name === "Mobile boom (M6)");
         expect(boomGroup).toBeDefined();
         expect(boomGroup?.userData.underClearance).toBe(true);
+    });
+
+    it("rejects an M7 sweep step outside 2° to 5° with a clear message and shows the turn direction", () => {
+        vi.useFakeTimers();
+        try {
+            setup();
+            field("#load-sample").click();
+            document.querySelector<HTMLButtonElement>('[data-planner-mode="mobile"]')?.click();
+            const sweepCheckbox = field("#mobile-sweep-enabled");
+            sweepCheckbox.checked = true;
+            sweepCheckbox.dispatchEvent(new Event("change", { bubbles: true }));
+
+            const step = field("#mobile-sweep-step");
+            step.value = "0.5";
+            step.dispatchEvent(new Event("change", { bubbles: true }));
+            expect(document.querySelector("#result-message")?.textContent).toContain("2° to 5°");
+
+            step.value = "5";
+            step.dispatchEvent(new Event("change", { bubbles: true }));
+            expect(document.querySelector("#result-message")?.textContent ?? "").not.toContain("2° to 5°");
+            expect(document.querySelector("#results")?.textContent).toContain("counter-clockwise");
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it("waits for a short pause before recalculating the sweep while typing, and not at all for committed values", () => {
+        vi.useFakeTimers();
+        try {
+            setup();
+            field("#load-sample").click();
+            document.querySelector<HTMLButtonElement>('[data-planner-mode="mobile"]')?.click();
+            const sweepCheckbox = field("#mobile-sweep-enabled");
+            sweepCheckbox.checked = true;
+            sweepCheckbox.dispatchEvent(new Event("change", { bubbles: true }));
+            const before = document.querySelector("#results")?.textContent ?? "";
+            expect(before).toContain("step 5°");
+
+            // Typing: three quick key presses do not recalculate until 150 ms after the last one.
+            const step = field("#mobile-sweep-step");
+            for (const value of ["2", "2.", "2.5"]) {
+                step.value = value;
+                step.dispatchEvent(new Event("input", { bubbles: true }));
+                vi.advanceTimersByTime(100);
+            }
+            expect(document.querySelector("#results")?.textContent).toContain("step 5°");
+            vi.advanceTimersByTime(60);
+            expect(document.querySelector("#results")?.textContent).toContain("step 2.5°");
+
+            // Committing the field (Tab / Enter) recalculates at once.
+            step.value = "4";
+            step.dispatchEvent(new Event("input", { bubbles: true }));
+            step.dispatchEvent(new Event("change", { bubbles: true }));
+            expect(document.querySelector("#results")?.textContent).toContain("step 4°");
+            vi.advanceTimersByTime(500);
+            expect(document.querySelector("#results")?.textContent).toContain("step 4°");
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it("runs M7 swing sweep in Mobile mode and reports worst distance and angle", () => {
+        const viewport = setup();
+        field("#load-sample").click();
+        const mobileBtn = document.querySelector<HTMLButtonElement>('[data-planner-mode="mobile"]');
+        if (!mobileBtn) throw new Error("Mobile mode button missing");
+        mobileBtn.click();
+
+        const sweepCheckbox = field("#mobile-sweep-enabled");
+        sweepCheckbox.checked = true;
+        sweepCheckbox.dispatchEvent(new Event("change", { bubbles: true }));
+
+        expect(document.querySelector("#properties-heading")?.textContent).toBe("Mobile swing sweep (M7)");
+        const resultsText = document.querySelector("#results")?.textContent ?? "";
+        expect(resultsText).toContain("Worst 3D distance along swing (M7)");
+        expect(resultsText).toContain("°");
+        expect(resultsText).toContain("Sweep 0° → 90°");
+        expect(resultsText).toContain("Planning aid, not a certified lift plan.");
+
+        const boomGroup = viewport.objects.find((obj) => obj.name === "Mobile boom (M6)");
+        expect(boomGroup?.children.some((child) => child.userData.kind === "mobile-sweep-sector")).toBe(true);
     });
 
     it("switches the viewport between 3D and plan modes from the viewport toggle", () => {
