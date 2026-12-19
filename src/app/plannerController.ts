@@ -9,6 +9,7 @@ import {
 import { MAX_SWEEP_SAMPLES, sweepBoomClearance, type SwingSweepResult } from "../mobile/swingSweep";
 import {
     evaluateTowerPlan,
+    MIN_TIE_IN_SPACING_M,
     SLEW_RADIUS_NOTE,
     statedValue,
     type CheckStatus,
@@ -66,7 +67,6 @@ interface LiftInputs {
     readonly tieInSpacingM: { readonly valueM: number; readonly provenance: string } | null;
 }
 
-/** Example lift for the synthetic sample site. Not a recommendation. The 5 m clearance is INDICATIVE. */
 const SAMPLE_LIFT = { mastX: 45, mastY: 51, loadT: 2, radiusM: 20, heightClearanceM: 5 } as const;
 
 /** Example mobile boom pose (test inputs) for the synthetic sample site. Not a recommendation. */
@@ -263,7 +263,11 @@ export function createPlannerController({
             : readOptional(inputs.clearanceM, "power-line clearance above 0 m", (value) => value > 0),
         heightClearanceM: readOptional(inputs.heightClearanceM, "height clearance above 0 m", (value) => value > 0),
         tieInSpacingM: (() => {
-            const valueM = readOptional(inputs.tieInSpacingM, "tie-in spacing above 0 m", (value) => value > 0);
+            const valueM = readOptional(
+                inputs.tieInSpacingM,
+                `tie-in spacing of at least ${MIN_TIE_IN_SPACING_M} m`,
+                (value) => value >= MIN_TIE_IN_SPACING_M,
+            );
             return valueM === null ? null : { valueM, provenance: "INDICATIVE user-provided tie-in spacing rule" };
         })(),
     });

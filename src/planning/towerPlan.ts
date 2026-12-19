@@ -43,6 +43,11 @@ export interface TowerPlanResult {
 /** Numerical tolerance only (same value as the T6 kernel), so rounding cannot turn a touch into a pass. */
 const TOUCH_TOLERANCE_M = 1e-9;
 
+export const MIN_TIE_IN_SPACING_M = 0.1;
+export const MAX_TIE_IN_LEVELS = 100;
+export const TIE_IN_LEVEL_RULE =
+    "Tie-in levels are INDICATIVE candidates strictly above the freestanding height and strictly below the required hook height.";
+
 export const SLEW_RADIUS_NOTE = "INDICATIVE: slew radius uses the published jib length; jib-tip overhang beyond it is not included.";
 export const HEIGHT_DATUM_NOTE = "Heights are compared as reported values (m). A common vertical datum/base level is assumed; confirm site levels, foundations and crane base elevation separately.";
 
@@ -60,17 +65,77 @@ export function formatProvenance(value: CatalogueNumber): string {
     return `INDICATIVE (${value.provenance.basis})`;
 }
 
-export function buildTieInLevels(requiredHookHeightM: number, spacingM: number): number[] {
-    if (!Number.isFinite(requiredHookHeightM) || !Number.isFinite(spacingM) || spacingM <= 0) {
-        throw new RangeError("Tie-in level calculation needs a finite required hook height and a finite spacing above 0 m.");
+interface HeightUnderHookResolution {
+    valueM: number | null;
+    provenance: string;
+    detail: string;
+}
+
+function resolveHeightUnderHookM(crane: CraneCatalogueEntry, jibM: number): HeightUnderHookResolution {
+    const baseProvenance = formatProvenance(crane.heightUnderHookM);
+    if (crane.modelId === "potain-mct-85-f5") {
+        const table = `${baseProvenance} p. 2 P12D mast table`;
+        if (jibM >= 20 && jibM <= 40) {
+            return {
+                valueM: 41.6,
+                provenance: `${table} (20-40 m jibs)`,
+                detail: "MCT 85 F5 height under hook for the installed jib is 41.6 m for 20-40 m jibs.",
+            };
+        }
+        if (jibM >= 45 && jibM <= 52) {
+            return {
+                valueM: 40.1,
+                provenance: `${table} (45-52 m jibs)`,
+                detail: "MCT 85 F5 height under hook for the installed jib is 40.1 m for 45-52 m jibs; 41.6 m applies only to 20-40 m jibs.",
+            };
+        }
+        return {
+            valueM: null,
+            provenance: `not stated for a ${jibM} m jib`,
+            detail: "The inspected source does not state a height under hook for this jib configuration.",
+        };
     }
-    // HAND CHECK example: required 80 m, spacing 20 m => 20, 40, 60, 80.
-    // These are evenly spaced levels from the base up to the required hook height only when a spacing rule is supplied.
-    // They are not manufacturer tie-in positions and not a structural tie design.
-    const count = Math.floor((requiredHookHeightM + TOUCH_TOLERANCE_M) / spacingM);
+    return {
+        valueM: statedValue(crane.heightUnderHookM),
+        provenance: baseProvenance,
+        detail: "",
+    };
+}
+
+export function buildTieInLevels(
+    requiredHookHeightM: number,
+    spacingM: number,
+    freestandingHeightM: number,
+): number[] {
+    if (!Number.isFinite(requiredHookHeightM) || requiredHookHeightM <= 0) {
+        throw new RangeError("Tie-in level calculation needs a finite required hook height above 0 m.");
+    }
+    if (!Number.isFinite(freestandingHeightM) || freestandingHeightM < 0) {
+        throw new RangeError("Tie-in level calculation needs a finite freestanding height of at least 0 m.");
+    }
+    if (!Number.isFinite(spacingM) || spacingM < MIN_TIE_IN_SPACING_M) {
+        throw new RangeError(
+            `Tie-in spacing must be at least ${MIN_TIE_IN_SPACING_M} m. ` +
+                "This is a software safety limit to prevent excessive calculation, not an engineering limit or a manufacturer tie-in spacing rule.",
+        );
+    }
+
+    const firstLevel = Math.floor((freestandingHeightM + TOUCH_TOLERANCE_M) / spacingM) + 1;
+    const lastLevel = Math.ceil((requiredHookHeightM - TOUCH_TOLERANCE_M) / spacingM) - 1;
+    const count = Math.max(0, lastLevel - firstLevel + 1);
+    if (count > MAX_TIE_IN_LEVELS) {
+        throw new RangeError(
+            `Tie-in spacing would generate ${count} levels, above the ${MAX_TIE_IN_LEVELS}-level software safety limit. ` +
+                "Use a larger spacing; this limit is not an engineering requirement.",
+        );
+    }
+
     const levels: number[] = [];
-    for (let i = 1; i <= count; i += 1) {
-        levels.push(Number((i * spacingM).toFixed(6)));
+    for (let index = firstLevel; index <= lastLevel; index += 1) {
+        const level = Number((index * spacingM).toFixed(6));
+        if (level > freestandingHeightM + TOUCH_TOLERANCE_M && level < requiredHookHeightM - TOUCH_TOLERANCE_M) {
+            levels.push(level);
+        }
     }
     return levels;
 }
@@ -89,6 +154,12 @@ export function evaluateTowerPlan(input: TowerPlanInput): TowerPlanResult {
     const tieInSpacing = input.tieInSpacingM ?? null;
     if (tieInSpacing !== null && (!Number.isFinite(tieInSpacing.valueM) || tieInSpacing.valueM <= 0 || tieInSpacing.provenance.trim() === "")) {
         throw new RangeError("tieInSpacingM must be null or have a finite value above 0 m and a provenance label.");
+    }
+    if (tieInSpacing !== null && tieInSpacing.valueM < MIN_TIE_IN_SPACING_M) {
+        throw new RangeError(
+            `tieInSpacingM must be at least ${MIN_TIE_IN_SPACING_M} m. ` +
+                "This is a software safety limit, not an engineering limit or a manufacturer tie-in rule.",
+        );
     }
 
     const { scene, crane, positionM: mast } = input;
@@ -162,7 +233,7 @@ export function evaluateTowerPlan(input: TowerPlanInput): TowerPlanResult {
         checks.push({ id: `no-go:${zone.id}`, title: `No-go zone: ${zone.label}`, status: reaches ? "REVIEW" : "PASS", message: reaches ? `Slew circle reaches ${zone.label}.` : `Slew circle clears ${zone.label} by ${clearance.toFixed(2)} m.`, actualM: clearance });
     }
 
-    const heightUnderHookM = statedValue(crane.heightUnderHookM);
+    const heightUnderHook = resolveHeightUnderHookM(crane, input.jibM);
     const freestandingHeightM = statedValue(crane.freestandingHeightM);
     const interferingBuildings = slewAvailable
         ? Object.values(scene.buildings).filter((building) => circlePolygonRelation(mast, slewRadiusM, building.polygonM).intersects)
@@ -177,48 +248,50 @@ export function evaluateTowerPlan(input: TowerPlanInput): TowerPlanResult {
         checks.push({ id: "height-clearance", title: "Height clearance", status: "NOT_CHECKED", message: unavailableReason });
     } else if (governingBuilding === null) {
         const unknownDetail = unknownHeightBuildings.length > 0
-            ? ` Building height is unknown within the slew circle: ${unknownHeightBuildings.map((building) => building.label).join(", ")}.`
+            ? ` Building heights are unknown within the slew circle: ${unknownHeightBuildings.map((building) => building.label).join(", ")}.`
             : "";
-        checks.push({ id: "height-clearance", title: "Height clearance", status: "NOT_CHECKED", message: `No known building height within the slew circle to check hook height against.${unknownDetail} ${HEIGHT_DATUM_NOTE}` });
-    } else if (unknownHeightBuildings.length > 0) {
-        checks.push({
-            id: "height-clearance",
-            title: "Height clearance",
-            status: "NOT_CHECKED",
-            actualM: heightUnderHookM ?? undefined,
-            message: `Building height is unknown within the slew circle: ${unknownHeightBuildings.map((building) => building.label).join(", ")}. Height check cannot pass until those heights are known. ${HEIGHT_DATUM_NOTE}`,
-        });
+        checks.push({ id: "height-clearance", title: "Height clearance", status: "NOT_CHECKED", actualM: heightUnderHook.valueM ?? undefined, message: `No known building height within the slew circle to check hook height against.${unknownDetail} ${HEIGHT_DATUM_NOTE}` });
     } else if (heightClearanceM === null) {
+        const unknownDetail = unknownHeightBuildings.length > 0
+            ? ` Building heights are unknown within the slew circle: ${unknownHeightBuildings.map((building) => building.label).join(", ")}.`
+            : "";
         checks.push({
             id: "height-clearance",
             title: "Height clearance",
             status: "NOT_CHECKED",
-            actualM: heightUnderHookM ?? undefined,
-            message: `Required hook height uses building height + clearance. Governing building is ${governingBuilding.label} (${governingBuilding.heightM} m). Clearance is not provided; add a sourced or INDICATIVE clearance to complete this check.`,
+            actualM: heightUnderHook.valueM ?? undefined,
+            message: `Required hook height uses building height + clearance. Governing building is ${governingBuilding.label} (${governingBuilding.heightM} m). Clearance is not provided; add a sourced or INDICATIVE clearance to complete this check.${unknownDetail}`,
         });
     } else {
-        // HAND CHECK (sample acceptance): Tower A 75 m + 5 m INDICATIVE clearance = 80 m required hook height.
         const requiredHookHeightM = governingBuilding.heightM + heightClearanceM;
         const clearanceProvenance = "INDICATIVE user-provided clearance";
-        const base = `Governing building is ${governingBuilding.label} (${governingBuilding.heightM} m). Required hook height = ${governingBuilding.heightM} m + ${heightClearanceM} m clearance = ${requiredHookHeightM} m (${clearanceProvenance}). Crane height under hook: ${heightUnderHookM === null ? "not stated" : `${heightUnderHookM} m`} (${formatProvenance(crane.heightUnderHookM)}). Freestanding height: ${freestandingHeightM === null ? "not stated" : `${freestandingHeightM} m`} (${formatProvenance(crane.freestandingHeightM)}). ${HEIGHT_DATUM_NOTE}`;
-        const unknownDetail = "";
+        const checkProvenance = `${clearanceProvenance}; height under hook ${heightUnderHook.provenance}; freestanding height ${formatProvenance(crane.freestandingHeightM)}`;
+        const base = `Governing building is ${governingBuilding.label} (${governingBuilding.heightM} m). Required hook height = ${governingBuilding.heightM} m + ${heightClearanceM} m clearance = ${requiredHookHeightM} m (${clearanceProvenance}). ${heightUnderHook.detail ? `${heightUnderHook.detail} ` : ""}Crane height under hook: ${heightUnderHook.valueM === null ? "not stated" : `${heightUnderHook.valueM} m`} (${heightUnderHook.provenance}). Freestanding height: ${freestandingHeightM === null ? "not stated" : `${freestandingHeightM} m`} (${formatProvenance(crane.freestandingHeightM)}). ${HEIGHT_DATUM_NOTE}`;
+        const unknownDetail = unknownHeightBuildings.length > 0
+            ? ` Unknown building heights within the slew circle (${unknownHeightBuildings.map((building) => building.label).join(", ")}) may increase the governing requirement.`
+            : "";
+        const definiteFailDetail = unknownHeightBuildings.length > 0
+            ? " Unknown heights cannot remove this definite failure."
+            : "";
 
-        if (heightUnderHookM === null) {
-            checks.push({ id: "height-clearance", title: "Height clearance", status: "NOT_CHECKED", actualM: undefined, requiredM: requiredHookHeightM, provenance: clearanceProvenance, message: `${base} Height-under-hook is not stated, so hook-height pass/fail cannot be confirmed.${unknownDetail}` });
-        } else if (heightUnderHookM + TOUCH_TOLERANCE_M < requiredHookHeightM) {
-            checks.push({ id: "height-clearance", title: "Height clearance", status: "FAIL", actualM: heightUnderHookM, requiredM: requiredHookHeightM, provenance: clearanceProvenance, message: `${base} Hook height is below the required hook height.${unknownDetail}` });
+        if (heightUnderHook.valueM === null) {
+            checks.push({ id: "height-clearance", title: "Height clearance", status: "NOT_CHECKED", actualM: undefined, requiredM: requiredHookHeightM, provenance: checkProvenance, message: `${base} Height-under-hook is not stated for this jib, so hook-height pass/fail cannot be confirmed.${unknownDetail}` });
+        } else if (heightUnderHook.valueM + TOUCH_TOLERANCE_M < requiredHookHeightM) {
+            checks.push({ id: "height-clearance", title: "Height clearance", status: "FAIL", actualM: heightUnderHook.valueM, requiredM: requiredHookHeightM, provenance: checkProvenance, message: `${base} Hook height is below the required hook height.${unknownDetail}${definiteFailDetail}` });
+        } else if (unknownHeightBuildings.length > 0) {
+            checks.push({ id: "height-clearance", title: "Height clearance", status: "NOT_CHECKED", actualM: heightUnderHook.valueM, requiredM: requiredHookHeightM, provenance: checkProvenance, message: `${base} Hook height clears the known building, but height is unknown within the slew circle: ${unknownHeightBuildings.map((building) => building.label).join(", ")}. This check cannot pass or be reviewed until those heights are known. ${HEIGHT_DATUM_NOTE}` });
         } else if (freestandingHeightM === null) {
-            checks.push({ id: "height-clearance", title: "Height clearance", status: "REVIEW", actualM: heightUnderHookM, requiredM: requiredHookHeightM, provenance: clearanceProvenance, message: `${base} Hook height meets the requirement, but freestanding height is not stated; tie-in requirement cannot be confirmed.${unknownDetail}` });
+            checks.push({ id: "height-clearance", title: "Height clearance", status: "REVIEW", actualM: heightUnderHook.valueM, requiredM: requiredHookHeightM, provenance: checkProvenance, message: `${base} Hook height meets the requirement, but freestanding height is not stated; tie-in requirement cannot be confirmed.${unknownDetail}` });
         } else if (freestandingHeightM + TOUCH_TOLERANCE_M < requiredHookHeightM) {
             const spacing = tieInSpacing;
             if (spacing === null) {
-                checks.push({ id: "height-clearance", title: "Height clearance", status: "REVIEW", actualM: heightUnderHookM, requiredM: requiredHookHeightM, provenance: clearanceProvenance, message: `${base} Freestanding height is below required hook height: tie-in required. Tie-in level list not calculated because no tie-in spacing rule was provided (must be sourced or INDICATIVE).${unknownDetail}` });
+                checks.push({ id: "height-clearance", title: "Height clearance", status: "REVIEW", actualM: heightUnderHook.valueM, requiredM: requiredHookHeightM, provenance: checkProvenance, message: `${base} Freestanding height is below required hook height: tie-in required. Tie-in level list not calculated because no tie-in spacing rule was provided (must be sourced or INDICATIVE).${unknownDetail}` });
             } else {
-                const tieInLevelsM = buildTieInLevels(requiredHookHeightM, spacing.valueM);
-                checks.push({ id: "height-clearance", title: "Height clearance", status: "REVIEW", actualM: heightUnderHookM, requiredM: requiredHookHeightM, provenance: clearanceProvenance, tieInLevelsM, message: `${base} Freestanding height is below required hook height: tie-in required. Indicative tie-in levels every ${spacing.valueM} m from crane base up to required hook height (${spacing.provenance}, not manufacturer positions): ${tieInLevelsM.length > 0 ? tieInLevelsM.map((level) => `${level} m`).join(", ") : "none below required height"}.${unknownDetail}` });
+                const tieInLevelsM = buildTieInLevels(requiredHookHeightM, spacing.valueM, freestandingHeightM);
+                checks.push({ id: "height-clearance", title: "Height clearance", status: "REVIEW", actualM: heightUnderHook.valueM, requiredM: requiredHookHeightM, provenance: checkProvenance, tieInLevelsM, message: `${base} Freestanding height is below required hook height: tie-in required. ${TIE_IN_LEVEL_RULE} Indicative tie-in levels every ${spacing.valueM} m (${spacing.provenance}, not manufacturer positions): ${tieInLevelsM.length > 0 ? tieInLevelsM.map((level) => `${level} m`).join(", ") : "none strictly between the two heights"}.${unknownDetail}` });
             }
         } else {
-            checks.push({ id: "height-clearance", title: "Height clearance", status: "PASS", actualM: heightUnderHookM, requiredM: requiredHookHeightM, provenance: clearanceProvenance, message: `${base} Freestanding height meets the required hook height; tie-in not required by this check.${unknownDetail}` });
+            checks.push({ id: "height-clearance", title: "Height clearance", status: "PASS", actualM: heightUnderHook.valueM, requiredM: requiredHookHeightM, provenance: checkProvenance, message: `${base} Freestanding height meets the required hook height; tie-in not required by this check.${unknownDetail}` });
         }
     }
 

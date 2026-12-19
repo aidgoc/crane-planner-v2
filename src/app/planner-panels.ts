@@ -33,7 +33,7 @@ export function createPropertiesPanelMarkup(): string {
             </div>
             <p class="planner-error" id="catalogue-error" role="alert" hidden></p>
             <fieldset id="crane-fields" aria-labelledby="crane-section-heading" disabled>
-                <p class="field-note" id="sample-note" hidden>Example values for the synthetic sample site. Not recommendations.</p>
+                <p class="field-note" id="sample-note" hidden>Example values for the synthetic sample site. Not recommendations. The 5 m height clearance is INDICATIVE, so the sample high-rise height check is expected to FAIL; no real catalogue crane can pass this check today because the relevant freestanding heights are not stated.</p>
                 <div id="tower-fields">
                     <label class="field">Crane <select id="crane-select"></select></label>
                     <label class="field">Jib length (m) <select id="jib-select" aria-describedby="jib-note"></select></label>
@@ -53,7 +53,7 @@ export function createPropertiesPanelMarkup(): string {
                     </label>
                     <p class="field-note" id="height-clearance-note">The sample value 5 m is INDICATIVE: an illustrative demo assumption, not a manufacturer recommendation or verified site requirement.</p>
                     <label class="field">Tie-in spacing (m, optional, INDICATIVE if supplied)
-                        <input id="tie-in-spacing-m" type="number" min="0" step="any" aria-describedby="tie-in-spacing-note">
+                        <input id="tie-in-spacing-m" type="number" min="0.1" step="any" aria-describedby="tie-in-spacing-note">
                     </label>
                     <p class="field-note" id="tie-in-spacing-note">Optional INDICATIVE spacing rule for level generation only, not manufacturer tie-in positions or structural design. Leave empty to disable level generation. Software safety limits: 0.1 m minimum spacing and 100 generated levels; these are not engineering limits.</p>
                 </div>

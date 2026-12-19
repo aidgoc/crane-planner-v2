@@ -291,6 +291,8 @@ describe("planner controller", () => {
         expect(document.querySelector<HTMLInputElement>("#radius-m")?.value).toBe("");
         expect(document.querySelector<HTMLInputElement>("#wind-kmh")?.value).toBe("");
         expect(document.querySelector<HTMLInputElement>("#clearance-m")?.value).toBe("");
+        expect(document.querySelector<HTMLInputElement>("#height-clearance-m")?.value).toBe("");
+        expect(document.querySelector<HTMLInputElement>("#tie-in-spacing-m")?.value).toBe("");
         expect(viewport.objects.filter((object) => object.name === "Site")).toHaveLength(1);
     });
 
@@ -360,12 +362,27 @@ describe("planner controller", () => {
     it("treats height clearance as optional INDICATIVE input and returns NOT_CHECKED when cleared", () => {
         setup();
         field("#load-sample").click();
-        // HAND CHECK: sample prefills 5 m (INDICATIVE example). 75 + 5 = 80 required; 43.1 < 80 => FAIL.
+        expect(field("#height-clearance-m").value).toBe("5");
+        expect(document.querySelector("#height-clearance-note")?.textContent).toContain("INDICATIVE");
         expect(rowStatus("Height clearance")).toBe("FAIL");
         expect(document.querySelector("#results")?.textContent).toContain("INDICATIVE");
         enter("#height-clearance-m", "");
         expect(rowStatus("Height clearance")).toBe("NOT_CHECKED");
         expect(document.querySelector("#results")?.textContent).toContain("Clearance is not provided");
+    });
+
+    it("accepts optional indicative tie-in spacing and rejects values below the software limit", () => {
+        setup();
+        field("#load-sample").click();
+        expect(field("#tie-in-spacing-m").value).toBe("");
+        expect(document.querySelector("#tie-in-spacing-note")?.textContent).toContain("not engineering limits");
+        enter("#tie-in-spacing-m", "20");
+        expect(rowStatus("Height clearance")).toBe("FAIL");
+        enter("#tie-in-spacing-m", "0.05");
+        expect(document.querySelector("#results")?.textContent).toBe("");
+        expect(document.querySelector("#result-message")?.textContent).toContain("at least 0.1 m");
+        enter("#tie-in-spacing-m", "");
+        expect(rowStatus("Height clearance")).toBe("FAIL");
     });
 
     it("shows the wind assumption as SIMULATED and INDICATIVE", () => {

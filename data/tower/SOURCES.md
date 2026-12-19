@@ -282,6 +282,11 @@ Source notes and ambiguities:
 | Counter-jib mass | 4.38 t (variant A); 4.25 t (variant B) | p. 5 |
 | Heaviest listed component | Counter-jib variant A, 4.38 t | p. 5 |
 
+The application height check applies the P12D jib ranges: **41.6 m for 20-40 m jibs** and **40.1 m for
+45-52 m jibs**, both from `datasheetMastReactions` (p. 2 P12D mast table). It does not apply the
+catalogue's 30 m default value of 41.6 m to a 45-52 m jib. The inspected source does not state a height
+under hook for an unpublished jib configuration, so such a configuration is not given a height value.
+
 The p. 2 **3.8 m** base width is labelled on the **ZF 12A** drawing. The P12D table supplies the height
 under hook but states no base width, so the base-width provenance is ZF 12A, not P12D.
 
@@ -494,6 +499,27 @@ Luffing-jib tests assert that
 as passing or in the evaluated denominator, and that `no-supported-cranes` is reported when every
 entry is luffing-jib. A guard test checks the `.gitignore` rule and confirms that no PDF under the
 plugin is tracked.
+
+### Height-check application inputs
+
+The app's height clearance field is optional. The sample-site prefill of **5 m** is an **INDICATIVE**
+illustrative demo value: it is not a manufacturer recommendation, a site requirement, or a verified
+clearance. With that value, the sample high-rise check is expected to **FAIL** by design: Tower A is
+75 m, so the required hook height is 80 m, while the sourced MCT 88 height under hook is 43.1 m.
+No real catalogue crane can currently **PASS** this check: the Potain cranes have no stated freestanding
+height, and the Jaso entries have no stated overall height under hook. The `PASS` path is exercised only
+with explicitly INDICATIVE test-crane values.
+
+Tie-in spacing is also optional and has no sample value. If supplied, it is an **INDICATIVE** level
+generation rule, not a manufacturer tie-in position or a structural design. The `0.1 m` minimum spacing
+and `100` generated-level cap are software safety limits to avoid excessive calculation, not engineering
+limits. Generated levels are strictly above the freestanding height and strictly below the required
+hook height; for 50 m freestanding, 80 m required and 20 m spacing, the only level is 60 m.
+
+Unknown building heights within the slew circle never hide a definite `FAIL`, but they prevent `PASS`
+and `REVIEW` because they could increase the governing requirement. A planned low-rise sample site from
+PR #18 uses buildings of 16 m and lower to demonstrate a crane that fits; its heights are likewise
+synthetic INDICATIVE values.
 
 ### Reconstructed validation document
 

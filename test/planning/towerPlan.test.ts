@@ -3,7 +3,12 @@ import path from "node:path";
 import { describe, expect, test } from "vitest";
 import { importSiteFromDxf } from "../../src/site/dxfImporter";
 import { loadTowerCatalogue } from "../../src/tower/catalogue";
-import { buildTieInLevels, evaluateTowerPlan } from "../../src/planning/towerPlan";
+import {
+    buildTieInLevels,
+    evaluateTowerPlan,
+    MAX_TIE_IN_LEVELS,
+    MIN_TIE_IN_SPACING_M,
+} from "../../src/planning/towerPlan";
 import type { CraneCatalogueEntry } from "../../src/tower/types";
 
 const scene = importSiteFromDxf(readFileSync(path.resolve(import.meta.dirname, "../../data/sample-site/sample-site.dxf"), "utf-8"));
@@ -11,9 +16,30 @@ const catalogueResult = loadTowerCatalogue();
 if (!catalogueResult.ok) throw new Error("Tower catalogue is invalid.");
 const cranes = catalogueResult.catalogue.cranes;
 const foundCrane = cranes.find((entry) => entry.id === "potain-mct-88");
+const mct85 = cranes.find((entry) => entry.id === "potain-mct-85-f5");
 const jaso = cranes.find((entry) => entry.craneType === "luffing-jib");
-if (!foundCrane || !jaso) throw new Error("Required sample cranes are missing.");
+if (!foundCrane || !mct85 || !jaso) throw new Error("Required sample cranes are missing.");
 const crane: CraneCatalogueEntry = foundCrane;
+
+function sceneWithUnknownBuilding() {
+    return {
+        ...scene,
+        buildings: {
+            ...scene.buildings,
+            mystery: {
+                id: "mystery",
+                label: "UNKNOWN TOWER",
+                layer: "BUILDING_PROPOSED",
+                kind: "proposed" as const,
+                polygonM: [{ x: 44, y: 50 }, { x: 46, y: 50 }, { x: 46, y: 52 }, { x: 44, y: 52 }],
+                heightM: null,
+                heightSource: "unknown" as const,
+                provenance: "UNKNOWN" as const,
+                citation: "test",
+            },
+        },
+    };
+}
 
 function plan(overrides: Partial<Parameters<typeof evaluateTowerPlan>[0]> = {}) {
     return evaluateTowerPlan({
@@ -103,6 +129,7 @@ describe("tower planning composition", () => {
         expect(() => plan({ powerLineClearanceM: 0 })).toThrow(RangeError);
         expect(() => plan({ heightClearanceM: 0 })).toThrow(RangeError);
         expect(() => plan({ tieInSpacingM: { valueM: 0, provenance: "INDICATIVE" } })).toThrow(RangeError);
+        expect(() => plan({ tieInSpacingM: { valueM: 0.05, provenance: "INDICATIVE" } })).toThrow(RangeError);
     });
 
     test("treats a rounded touch of the road or a no-go zone as reaching it", () => {
@@ -130,29 +157,25 @@ describe("tower planning composition", () => {
     });
 
     test("T9 reports tie-in required and lists tie-in levels when spacing is supported", () => {
-        // HAND CHECK: required hook height = 75 m + 5 m = 80 m.
-        // Mock crane: hook height 90 m, freestanding 60 m (INDICATIVE test values). 60 < 80 => tie-in required.
-        // Tie-in spacing 20 m (INDICATIVE test rule): levels = 20, 40, 60, 80 m (every 20 m up to required height).
         const tieInCrane = {
             ...crane,
             heightUnderHookM: { value: 90, provenance: { kind: "indicative", basis: "test value" } },
-            freestandingHeightM: { value: 60, provenance: { kind: "indicative", basis: "test value" } },
+            freestandingHeightM: { value: 50, provenance: { kind: "indicative", basis: "test value" } },
         } as CraneCatalogueEntry;
         const height = check(plan({ crane: tieInCrane, tieInSpacingM: { valueM: 20, provenance: "INDICATIVE test spacing rule" } }), "height-clearance");
         expect(height.status).toBe("REVIEW");
         expect(height.requiredM).toBeCloseTo(80);
         expect(height.message).toContain("tie-in required");
         expect(height.message).toContain("INDICATIVE test spacing rule");
-        expect(height.tieInLevelsM).toEqual([20, 40, 60, 80]);
+        expect(height.message).toContain("strictly above the freestanding height and strictly below the required hook height");
+        expect(height.tieInLevelsM).toEqual([60]);
     });
 
     test("T9 reports tie-in required but no fabricated levels when spacing is missing", () => {
-        // HAND CHECK: required = 75 + 5 = 80 m. Freestanding 60 m < 80 m => tie-in required.
-        // No spacing rule provided => no tie-in level list (must not invent manufacturer spacing).
         const tieInCrane = {
             ...crane,
             heightUnderHookM: { value: 90, provenance: { kind: "indicative", basis: "test value" } },
-            freestandingHeightM: { value: 60, provenance: { kind: "indicative", basis: "test value" } },
+            freestandingHeightM: { value: 50, provenance: { kind: "indicative", basis: "test value" } },
         } as CraneCatalogueEntry;
         const height = check(plan({ crane: tieInCrane, tieInSpacingM: null }), "height-clearance");
         expect(height.status).toBe("REVIEW");
@@ -186,12 +209,48 @@ describe("tower planning composition", () => {
         expect(review.message).toContain("freestanding height is not stated");
     });
 
-    test("buildTieInLevels uses spacing rule and rejects invalid spacing", () => {
-        // HAND CHECK: required 80 m, spacing 20 m => floor(80/20)=4 levels: 20,40,60,80.
-        expect(buildTieInLevels(80, 20)).toEqual([20, 40, 60, 80]);
-        // HAND CHECK: required 75 m, spacing 30 m => floor(75/30)=2 levels: 30,60.
-        expect(buildTieInLevels(75, 30)).toEqual([30, 60]);
-        expect(() => buildTieInLevels(80, 0)).toThrow(RangeError);
+    test("buildTieInLevels uses a strict range and enforces software safety limits", () => {
+        expect(buildTieInLevels(80, 20, 0)).toEqual([20, 40, 60]);
+        expect(buildTieInLevels(80, 20, 50)).toEqual([60]);
+        expect(buildTieInLevels(80, 20, 80)).toEqual([]);
+        expect(() => buildTieInLevels(80, 0, 0)).toThrow(RangeError);
+        expect(() => buildTieInLevels(80, -1, 0)).toThrow(RangeError);
+        expect(() => buildTieInLevels(80, Number.MIN_VALUE, 0)).toThrow(RangeError);
+        expect(() => buildTieInLevels(80, 1e-8, 0)).toThrow(RangeError);
+        expect(() => buildTieInLevels(80, 1e-5, 0)).toThrow(RangeError);
+        expect(() => buildTieInLevels(80, MIN_TIE_IN_SPACING_M, 0)).toThrow(new RegExp(String(MAX_TIE_IN_LEVELS)));
+    });
+
+    test("buildTieInLevels accepts exactly MAX_TIE_IN_LEVELS levels", () => {
+        // HAND CHECK: spacing 1 m, freestanding 0 m, required 101 m => levels 1..100 (100 levels), all strictly inside (0, 101).
+        const levels = buildTieInLevels(101, 1, 0);
+        expect(levels).toHaveLength(MAX_TIE_IN_LEVELS);
+        expect(levels[0]).toBe(1);
+        expect(levels[levels.length - 1]).toBe(100);
+    });
+
+    test("buildTieInLevels rejects spacing that would generate 101 levels", () => {
+        // HAND CHECK: spacing 1 m, freestanding 0 m, required 102 m => levels 1..101 would be 101 levels.
+        expect(() => buildTieInLevels(102, 1, 0)).toThrow(RangeError);
+        expect(() => buildTieInLevels(102, 1, 0)).toThrow(new RegExp(`${MAX_TIE_IN_LEVELS}`));
+    });
+
+    test("buildTieInLevels rejects spacing of 0.000001 as below safety minimum", () => {
+        expect(() => buildTieInLevels(80, 0.000001, 0)).toThrow(RangeError);
+        expect(() => buildTieInLevels(80, 0.000001, 0)).toThrow(new RegExp(`${MIN_TIE_IN_SPACING_M}`));
+    });
+
+    test("buildTieInLevels levels are strictly above freestanding and strictly below required hook height", () => {
+        const freestanding = 50;
+        const required = 80;
+        const levels = buildTieInLevels(required, 20, freestanding);
+        expect(levels.length).toBeGreaterThan(0);
+        for (const level of levels) {
+            expect(level).toBeGreaterThan(freestanding);
+            expect(level).toBeLessThan(required);
+        }
+        // boundary-equality case: no level at either bound
+        expect(buildTieInLevels(80, 20, 60)).toEqual([]); // would be 60,80 but both excluded
     });
 
     test("T9 treats exact boundary equality as sufficient (not a fail)", () => {
@@ -208,29 +267,34 @@ describe("tower planning composition", () => {
         expect(height.actualM).toBeCloseTo(80);
     });
 
-    test("T9 does not silently pass when a building inside slew circle has unknown height", () => {
-        // HAND CHECK: Tower A (75 m, within 30 m slew circle) gives a known governing height, but a synthetic
-        // unknown-height building is also inside the circle. Result must NOT be PASS.
-        const unknownBuildingScene = {
-            ...scene,
-            buildings: {
-                ...scene.buildings,
-                mystery: {
-                    id: "mystery",
-                    label: "UNKNOWN TOWER",
-                    layer: "BUILDING_PROPOSED",
-                    kind: "proposed" as const,
-                    polygonM: [{ x: 44, y: 50 }, { x: 46, y: 50 }, { x: 46, y: 52 }, { x: 44, y: 52 }],
-                    heightM: null,
-                    heightSource: "unknown" as const,
-                    provenance: "UNKNOWN" as const,
-                    citation: "test",
-                },
-            },
-        };
-        const height = check(plan({ scene: unknownBuildingScene }), "height-clearance");
+    test("T9 keeps a definite failure when a building inside the slew circle has unknown height", () => {
+        const height = check(plan({ scene: sceneWithUnknownBuilding() }), "height-clearance");
+        expect(height.status).toBe("FAIL");
+        expect(height.message).toContain("UNKNOWN TOWER");
+        expect(height.message).toContain("cannot remove this definite failure");
+    });
+
+    test("T9 blocks pass and review, but not failure, when an unknown-height building is present", () => {
+        const tallCrane = {
+            ...crane,
+            heightUnderHookM: { value: 90, provenance: { kind: "indicative", basis: "test value" } },
+            freestandingHeightM: { value: 85, provenance: { kind: "indicative", basis: "test value" } },
+        } as CraneCatalogueEntry;
+        const height = check(plan({ crane: tallCrane, scene: sceneWithUnknownBuilding() }), "height-clearance");
         expect(height.status).toBe("NOT_CHECKED");
         expect(height.message).toContain("UNKNOWN TOWER");
-        expect(height.message).toContain("cannot pass");
+        expect(height.message).toContain("cannot pass or be reviewed");
+    });
+
+    test("T9 uses the MCT 85 F5 hook height for the installed jib range", () => {
+        const shortJib = check(plan({ crane: mct85, jibM: 40, loadT: 1, radiusM: 20 }), "height-clearance");
+        expect(shortJib.actualM).toBeCloseTo(41.6);
+        expect(shortJib.message).toContain("41.6 m for 20-40 m jibs");
+
+        const longJib = check(plan({ crane: mct85, jibM: 50, loadT: 1, radiusM: 20 }), "height-clearance");
+        expect(longJib.actualM).toBeCloseTo(40.1);
+        expect(longJib.message).toContain("40.1 m for 45-52 m jibs");
+        expect(longJib.message).not.toContain("Crane height under hook: 41.6 m");
+        expect(longJib.provenance).toContain("45-52 m jibs");
     });
 });
