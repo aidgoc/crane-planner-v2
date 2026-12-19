@@ -239,7 +239,6 @@ describe("planner controller", () => {
         expect(document.querySelector("#site-details")?.textContent).toContain("90 × 72 m");
         expect(document.querySelector("#site-details")?.textContent).toContain("SCHOOL");
         expect(document.querySelector("#results")?.textContent).toContain("PASS");
-        expect(document.querySelector("#results")?.textContent).toContain("NOT CHECKED");
         expect(document.querySelector("#results")?.textContent).toContain("TOWER A");
         expect(viewport.objects).toHaveLength(2);
     });
@@ -292,6 +291,8 @@ describe("planner controller", () => {
         expect(document.querySelector<HTMLInputElement>("#radius-m")?.value).toBe("");
         expect(document.querySelector<HTMLInputElement>("#wind-kmh")?.value).toBe("");
         expect(document.querySelector<HTMLInputElement>("#clearance-m")?.value).toBe("");
+        expect(document.querySelector<HTMLInputElement>("#height-clearance-m")?.value).toBe("");
+        expect(document.querySelector<HTMLInputElement>("#tie-in-spacing-m")?.value).toBe("");
         expect(viewport.objects.filter((object) => object.name === "Site")).toHaveLength(1);
     });
 
@@ -328,11 +329,13 @@ describe("planner controller", () => {
         expect(rowStatus("Load against crane capacity")).toBe("PASS");
         expect(rowStatus("SCHOOL")).toBe("FAIL");
         expect(rowStatus("Power line")).toBe("PASS");
-        expect(rowStatus("Height clearance")).toBe("NOT_CHECKED");
+        // HAND CHECK (T9): 75 m building + 5 m INDICATIVE clearance = 80 m required; MCT 88 hook 43.1 m => FAIL.
+        expect(rowStatus("Height clearance")).toBe("FAIL");
         const results = document.querySelector("#results")?.textContent ?? "";
         expect(results).toContain("Planning aid, not a certified lift plan.");
         expect(results).toContain("schematic");
         expect(results).toContain("page 4");
+        expect(results).toContain("INDICATIVE");
         expect(results.toLowerCase()).not.toContain("safe");
     });
 
@@ -354,6 +357,32 @@ describe("planner controller", () => {
         expect(rowStatus("Power line")).toBe("NOT_CHECKED");
         enter("#clearance-m", "0");
         expect(document.querySelectorAll(".check-row")).toHaveLength(0);
+    });
+
+    it("treats height clearance as optional INDICATIVE input and returns NOT_CHECKED when cleared", () => {
+        setup();
+        field("#load-sample").click();
+        expect(field("#height-clearance-m").value).toBe("5");
+        expect(document.querySelector("#height-clearance-note")?.textContent).toContain("INDICATIVE");
+        expect(rowStatus("Height clearance")).toBe("FAIL");
+        expect(document.querySelector("#results")?.textContent).toContain("INDICATIVE");
+        enter("#height-clearance-m", "");
+        expect(rowStatus("Height clearance")).toBe("NOT_CHECKED");
+        expect(document.querySelector("#results")?.textContent).toContain("Clearance is not provided");
+    });
+
+    it("accepts optional indicative tie-in spacing and rejects values below the software limit", () => {
+        setup();
+        field("#load-sample").click();
+        expect(field("#tie-in-spacing-m").value).toBe("");
+        expect(document.querySelector("#tie-in-spacing-note")?.textContent).toContain("not engineering limits");
+        enter("#tie-in-spacing-m", "20");
+        expect(rowStatus("Height clearance")).toBe("FAIL");
+        enter("#tie-in-spacing-m", "0.05");
+        expect(document.querySelector("#results")?.textContent).toBe("");
+        expect(document.querySelector("#result-message")?.textContent).toContain("at least 0.1 m");
+        enter("#tie-in-spacing-m", "");
+        expect(rowStatus("Height clearance")).toBe("FAIL");
     });
 
     it("shows the wind assumption as SIMULATED and INDICATIVE", () => {

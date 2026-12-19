@@ -9,6 +9,7 @@ import {
 import { MAX_SWEEP_SAMPLES, sweepBoomClearance, type SwingSweepResult } from "../mobile/swingSweep";
 import {
     evaluateTowerPlan,
+    MIN_TIE_IN_SPACING_M,
     SLEW_RADIUS_NOTE,
     statedValue,
     type CheckStatus,
@@ -62,10 +63,11 @@ interface LiftInputs {
     readonly radiusM: number;
     readonly windKmh: number | null;
     readonly powerLineClearanceM: number | null;
+    readonly heightClearanceM: number | null;
+    readonly tieInSpacingM: { readonly valueM: number; readonly provenance: string } | null;
 }
 
-/** Example lift for the synthetic sample site. Not a recommendation. */
-const SAMPLE_LIFT = { mastX: 45, mastY: 51, loadT: 2, radiusM: 20 } as const;
+const SAMPLE_LIFT = { mastX: 45, mastY: 51, loadT: 2, radiusM: 20, heightClearanceM: 5 } as const;
 
 /** Example mobile boom pose (test inputs) for the synthetic sample site. Not a recommendation. */
 const SAMPLE_MOBILE_BOOM = {
@@ -208,6 +210,8 @@ export function createPlannerController({
         radiusM: requireElement<HTMLInputElement>(root, "#radius-m"),
         windKmh: requireElement<HTMLInputElement>(root, "#wind-kmh"),
         clearanceM: requireElement<HTMLInputElement>(root, "#clearance-m"),
+        heightClearanceM: requireElement<HTMLInputElement>(root, "#height-clearance-m"),
+        tieInSpacingM: requireElement<HTMLInputElement>(root, "#tie-in-spacing-m"),
     };
     const mobileInputs = {
         x: requireElement<HTMLInputElement>(root, "#mobile-x"),
@@ -257,6 +261,15 @@ export function createPlannerController({
         powerLineClearanceM: clearanceField.hidden
             ? null
             : readOptional(inputs.clearanceM, "power-line clearance above 0 m", (value) => value > 0),
+        heightClearanceM: readOptional(inputs.heightClearanceM, "height clearance above 0 m", (value) => value > 0),
+        tieInSpacingM: (() => {
+            const valueM = readOptional(
+                inputs.tieInSpacingM,
+                `tie-in spacing of at least ${MIN_TIE_IN_SPACING_M} m`,
+                (value) => value >= MIN_TIE_IN_SPACING_M,
+            );
+            return valueM === null ? null : { valueM, provenance: "INDICATIVE user-provided tie-in spacing rule" };
+        })(),
     });
 
     const showCrane = (crane: CraneCatalogueEntry, jibM: number, positionM: LiftInputs["positionM"]): void => {
@@ -274,7 +287,12 @@ export function createPlannerController({
     const showResults = (plan: TowerPlanResult, crane: CraneCatalogueEntry): void => {
         results.replaceChildren(
             resultRow(plan.pick.status, "Load against crane capacity", describePick(plan.pick, crane)),
-            ...plan.checks.map((check) => resultRow(check.status, check.title, [check.message])),
+            ...plan.checks.map((check) => resultRow(check.status, check.title, [
+                check.message,
+                ...(check.tieInLevelsM && check.tieInLevelsM.length > 0
+                    ? [`Indicative tie-in levels (not manufacturer positions): ${check.tieInLevelsM.map((level) => `${formatNumber(level)} m`).join(", ")}`]
+                    : []),
+            ])),
             textElement("p", SLEW_RADIUS_NOTE, "field-note"),
             ...(craneObject ? [textElement("p", "The crane in the 3D view is a schematic, not its real shape.", "field-note")] : []),
             textElement("p", PLANNING_DISCLAIMER, "results-disclaimer"),
@@ -499,6 +517,8 @@ export function createPlannerController({
             inputs.loadT.value = String(SAMPLE_LIFT.loadT);
             inputs.radiusM.value = String(SAMPLE_LIFT.radiusM);
             inputs.clearanceM.value = String(sampleSite.power_line.clearance_m);
+            inputs.heightClearanceM.value = String(SAMPLE_LIFT.heightClearanceM);
+            inputs.tieInSpacingM.value = "";
 
             mobileInputs.x.value = String(SAMPLE_MOBILE_BOOM.x);
             mobileInputs.y.value = String(SAMPLE_MOBILE_BOOM.y);
