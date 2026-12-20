@@ -287,12 +287,7 @@ export function createPlannerController({
     const showResults = (plan: TowerPlanResult, crane: CraneCatalogueEntry): void => {
         results.replaceChildren(
             resultRow(plan.pick.status, "Load against crane capacity", describePick(plan.pick, crane)),
-            ...plan.checks.map((check) => resultRow(check.status, check.title, [
-                check.message,
-                ...(check.tieInLevelsM && check.tieInLevelsM.length > 0
-                    ? [`Indicative tie-in levels (not manufacturer positions): ${check.tieInLevelsM.map((level) => `${formatNumber(level)} m`).join(", ")}`]
-                    : []),
-            ])),
+            ...plan.checks.map((check) => resultRow(check.status, check.title, [check.message])),
             textElement("p", SLEW_RADIUS_NOTE, "field-note"),
             ...(craneObject ? [textElement("p", "The crane in the 3D view is a schematic, not its real shape.", "field-note")] : []),
             textElement("p", PLANNING_DISCLAIMER, "results-disclaimer"),

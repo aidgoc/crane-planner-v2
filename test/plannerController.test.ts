@@ -359,7 +359,7 @@ describe("planner controller", () => {
         expect(document.querySelectorAll(".check-row")).toHaveLength(0);
     });
 
-    it("treats height clearance as optional INDICATIVE input and returns NOT_CHECKED when cleared", () => {
+    it("treats height clearance as optional INDICATIVE input and reports missing-clearance behavior", () => {
         setup();
         field("#load-sample").click();
         expect(field("#height-clearance-m").value).toBe("5");
@@ -367,8 +367,10 @@ describe("planner controller", () => {
         expect(rowStatus("Height clearance")).toBe("FAIL");
         expect(document.querySelector("#results")?.textContent).toContain("INDICATIVE");
         enter("#height-clearance-m", "");
-        expect(rowStatus("Height clearance")).toBe("NOT_CHECKED");
-        expect(document.querySelector("#results")?.textContent).toContain("Clearance is not provided");
+        // MCT 88 hook (43.1 m) is below Tower A (75 m), so missing clearance is still a definite FAIL.
+        expect(rowStatus("Height clearance")).toBe("FAIL");
+        expect(document.querySelector("#results")?.textContent?.toLowerCase()).toContain("clearance is not provided");
+        expect(document.querySelector("#results")?.textContent).toContain("below the governing building height");
     });
 
     it("accepts optional indicative tie-in spacing and rejects values below the software limit", () => {

@@ -184,14 +184,28 @@ describe("tower planning composition", () => {
         expect(height.tieInLevelsM).toBeUndefined();
     });
 
-    test("T9 returns NOT_CHECKED for missing clearance, missing building height, or not-stated crane heights", () => {
-        // HAND CHECK: required = 75 + 5 = 80 m but clearance missing => cannot complete.
+    test("T9 missing-clearance behavior: definite FAIL when hook below building, else NOT_CHECKED", () => {
+        // HAND CHECK (reviewer case): MCT 88 hook 43.1 m, Tower A 75 m, clearance omitted => definite FAIL.
         const missingClearance = check(plan({ heightClearanceM: null }), "height-clearance");
-        expect(missingClearance.status).toBe("NOT_CHECKED");
-        expect(missingClearance.message).toContain("Clearance is not provided");
+        expect(missingClearance.status).toBe("FAIL");
+        expect(missingClearance.actualM).toBeCloseTo(43.1);
+        expect(missingClearance.requiredM).toBeCloseTo(75);
+        expect(missingClearance.message).toContain("TOWER A");
+        expect(missingClearance.message).toContain("below");
+        expect(missingClearance.message).toContain("clearance is not needed to determine this failure");
 
-        // HAND CHECK: mast placed far away so no building is within 30 m slew circle (nearest building is Tower A at x>=25,y>=20; mast at 200,200 is far).
-        // No known building in slew circle => NOT_CHECKED.
+        // HAND CHECK: hook above building but clearance missing => cannot confirm pass.
+        const tallCrane = {
+            ...crane,
+            heightUnderHookM: { value: 90, provenance: { kind: "indicative", basis: "test value" } },
+            freestandingHeightM: { value: 100, provenance: { kind: "indicative", basis: "test value" } },
+        } as CraneCatalogueEntry;
+        const aboveButNoClearance = check(plan({ crane: tallCrane, heightClearanceM: null }), "height-clearance");
+        expect(aboveButNoClearance.status).toBe("NOT_CHECKED");
+        expect(aboveButNoClearance.message).toContain("clearance is not provided");
+        expect(aboveButNoClearance.message).not.toContain("PASS");
+
+        // HAND CHECK: mast placed far away so no building is within 30 m slew circle.
         expect(check(plan({ positionM: { x: 200, y: 200 } }), "height-clearance").status).toBe("NOT_CHECKED");
 
         // HAND CHECK: hook height not stated => cannot confirm pass/fail.
@@ -204,9 +218,9 @@ describe("tower planning composition", () => {
             heightUnderHookM: { value: 90, provenance: { kind: "indicative", basis: "test value" } },
             freestandingHeightM: { kind: "notStated", reason: "missing" },
         } as unknown as CraneCatalogueEntry;
-        const review = check(plan({ crane: noFree }), "height-clearance");
-        expect(review.status).toBe("REVIEW");
-        expect(review.message).toContain("freestanding height is not stated");
+        const unknownFreestanding = check(plan({ crane: noFree }), "height-clearance");
+        expect(unknownFreestanding.status).toBe("REVIEW");
+        expect(unknownFreestanding.message).toContain("Freestanding height: not stated");
     });
 
     test("buildTieInLevels uses a strict range and enforces software safety limits", () => {
@@ -290,6 +304,7 @@ describe("tower planning composition", () => {
         const shortJib = check(plan({ crane: mct85, jibM: 40, loadT: 1, radiusM: 20 }), "height-clearance");
         expect(shortJib.actualM).toBeCloseTo(41.6);
         expect(shortJib.message).toContain("41.6 m for 20-40 m jibs");
+        expect(shortJib.provenance).toContain("datasheetMastReactions");
 
         const longJib = check(plan({ crane: mct85, jibM: 50, loadT: 1, radiusM: 20 }), "height-clearance");
         expect(longJib.actualM).toBeCloseTo(40.1);
@@ -298,3 +313,102 @@ describe("tower planning composition", () => {
         expect(longJib.provenance).toContain("45-52 m jibs");
     });
 });
+
+    test("T9 buildTieInLevels rejects reviewer extreme input safely (no hang)", () => {
+        // HAND CHECK (reviewer case): required 1.1e308, freestanding 1e308, spacing 0.1
+        // firstLevel/lastLevel overflow to Infinity in naive math; function must reject, not loop.
+        expect(() => buildTieInLevels(1.1e308, 0.1, 1e308)).toThrow(RangeError);
+    });
+
+    test("T9 buildTieInLevels rejects non-finite/unsafe intermediate indices and counts", () => {
+        expect(() => buildTieInLevels(Number.POSITIVE_INFINITY, 10, 0)).toThrow(RangeError);
+        expect(() => buildTieInLevels(100, 0.1, Number.POSITIVE_INFINITY)).toThrow(RangeError);
+        // produces an unsafe/non-integer-like overflow count path
+        expect(() => buildTieInLevels(Number.MAX_SAFE_INTEGER, 0.1, 0)).toThrow(RangeError);
+    });
+
+    test("T9 height clearance fails when known hook is below known building even without clearance", () => {
+        // HAND CHECK (reviewer case): MCT 88 hook 43.1 m, Tower A 75 m, clearance omitted => definite FAIL.
+        const missingClearance = check(plan({ heightClearanceM: null }), "height-clearance");
+        expect(missingClearance.status).toBe("FAIL");
+        expect(missingClearance.actualM).toBeCloseTo(43.1);
+        expect(missingClearance.requiredM).toBeCloseTo(75);
+        expect(missingClearance.message).toContain("TOWER A");
+        expect(missingClearance.message).toContain("below");
+
+        const explicitNull = check(plan({ heightClearanceM: null, tieInSpacingM: null }), "height-clearance");
+        expect(explicitNull.status).toBe("FAIL");
+    });
+
+    test("T9 height clearance is NOT_CHECKED when hook is above building but clearance is missing", () => {
+        // HAND CHECK: hook 90 m >= building 75 m, but clearance missing means required hook height unknown => NOT_CHECKED.
+        const tallCrane = {
+            ...crane,
+            heightUnderHookM: { value: 90, provenance: { kind: "indicative", basis: "test value" } },
+            freestandingHeightM: { value: 100, provenance: { kind: "indicative", basis: "test value" } },
+        } as CraneCatalogueEntry;
+        const height = check(plan({ crane: tallCrane, heightClearanceM: null }), "height-clearance");
+        expect(height.status).toBe("NOT_CHECKED");
+        expect(height.message).toContain("clearance is not provided");
+        expect(height.message).not.toContain("PASS");
+    });
+
+    test("T9 unknown hook height remains NOT_CHECKED even without clearance when no definite failure is known", () => {
+        const noHook = { ...crane, heightUnderHookM: { kind: "notStated", reason: "missing" } } as unknown as CraneCatalogueEntry;
+        const height = check(plan({ crane: noHook, heightClearanceM: null }), "height-clearance");
+        expect(height.status).toBe("NOT_CHECKED");
+    });
+
+    test("T9 MCT 85 uses catalogue jib ranges and rejects unsupported jib config", () => {
+        // HAND CHECK: MCT 85 P12D table (datasheetMastReactions) gives 41.6 m for 20-40 m, 40.1 m for 45-52 m.
+        // Hook 41.6 m is below Tower A 75 m => definite FAIL even when clearance is missing.
+        const short = check(plan({ crane: mct85, jibM: 20, loadT: 1, radiusM: 20, heightClearanceM: null }), "height-clearance");
+        expect(short.actualM).toBeCloseTo(41.6);
+        expect(short.status).toBe("FAIL");
+        expect(short.message).toContain("below the governing building height");
+
+        // Hook 40.1 m is also below Tower A 75 m.
+        const long = check(plan({ crane: mct85, jibM: 52, loadT: 1, radiusM: 20, heightClearanceM: null }), "height-clearance");
+        expect(long.actualM).toBeCloseTo(40.1);
+        expect(long.status).toBe("FAIL");
+
+        // Same ranges, but hook above building with clearance missing => NOT_CHECKED (not PASS).
+        const lowBuildings = Object.fromEntries(
+            Object.entries(scene.buildings).map(([key, building]) => [
+                key,
+                typeof building.heightM === "number" ? { ...building, heightM: 30 } : building,
+            ]),
+        ) as typeof scene.buildings;
+        const lowBuildingScene = { ...scene, buildings: lowBuildings };
+        const shortAboveBuilding = check(plan({ crane: mct85, jibM: 20, loadT: 1, radiusM: 20, heightClearanceM: null, scene: lowBuildingScene }), "height-clearance");
+        expect(shortAboveBuilding.actualM).toBeCloseTo(41.6);
+        expect(shortAboveBuilding.status).toBe("NOT_CHECKED");
+        expect(shortAboveBuilding.message).toContain("clearance is not provided");
+
+        // Unsupported/unpublished jib configuration: no default hook height is fabricated.
+        const unsupported = evaluateTowerPlan({
+            scene,
+            crane: mct85,
+            jibM: 42, // not a published MCT 85 jib configuration
+            positionM: { x: 45, y: 51 },
+            loadT: 1,
+            radiusM: 20,
+            windKmh: null,
+            powerLineClearanceM: 6,
+            heightClearanceM: 5,
+            tieInSpacingM: null,
+        });
+        const h = unsupported.checks.find((c) => c.id === "height-clearance");
+        expect(h).toBeDefined();
+        expect(h?.status).toBe("NOT_CHECKED");
+        expect(h?.message).not.toContain("41.6 m for 20-40 m jibs");
+
+        // Published jib but missing from hook-height ranges => catalogue-driven resolution returns NOT_CHECKED.
+        const missingRangeCrane = {
+            ...mct85,
+            heightUnderHookByJibM: [{ minJibM: 20, maxJibM: 40, heightUnderHookM: mct85.heightUnderHookByJibM![0]!.heightUnderHookM }],
+        } as CraneCatalogueEntry;
+        const missingRange = check(plan({ crane: missingRangeCrane, jibM: 50, loadT: 1, radiusM: 20, heightClearanceM: 5 }), "height-clearance");
+        expect(missingRange.status).toBe("NOT_CHECKED");
+        expect(missingRange.message).toContain("not stated for a 50 m jib");
+    });

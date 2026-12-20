@@ -502,24 +502,36 @@ plugin is tracked.
 
 ### Height-check application inputs
 
-The app's height clearance field is optional. The sample-site prefill of **5 m** is an **INDICATIVE**
+The app's height-clearance field is optional. The sample-site prefill of **5 m** is an **INDICATIVE**
 illustrative demo value: it is not a manufacturer recommendation, a site requirement, or a verified
-clearance. With that value, the sample high-rise check is expected to **FAIL** by design: Tower A is
-75 m, so the required hook height is 80 m, while the sourced MCT 88 height under hook is 43.1 m.
-No real catalogue crane can currently **PASS** this check: the Potain cranes have no stated freestanding
-height, and the Jaso entries have no stated overall height under hook. The `PASS` path is exercised only
-with explicitly INDICATIVE test-crane values.
+clearance. Required hook height is `building height + clearance` only when a clearance value is
+provided. If clearance is missing, the check is `NOT_CHECKED` unless the known crane hook height is
+already below a known building height; that case is a definite `FAIL` because clearance would only
+increase the required hook height. Missing clearance never makes a height check pass.
+
+Height under hook and freestanding height are different values. Height under hook (Potain `Ho`) is
+the crane hook level for a configuration; freestanding height is the maximum height without tie-ins.
+The checked Potain datasheets state `Ho` but do not state freestanding height, so `freestandingHeightM`
+remains `notStated` for those catalogue entries. Jaso J140.6.A and J160.10.A state "Maximum height
+under hook without fastening" (237 ft / 72.2376 m, Jaso load-chart documents p. 1), which is treated
+as freestanding height; their overall height under hook remains `notStated`.
+
+With the 5 m sample clearance, the sample high-rise check is expected to **FAIL** by design: Tower A
+is 75 m, so the required hook height is 80 m, while the sourced MCT 88 height under hook is 43.1 m
+(Potain MCT 88 technical documentation, 2006 edition, p. 2 P12D mast table). No real catalogue crane
+can currently `PASS` this check: the Potain cranes have no stated freestanding height, and the Jaso
+entries have no stated overall height under hook. The `PASS` path is exercised only with explicitly
+INDICATIVE test-crane values.
 
 Tie-in spacing is also optional and has no sample value. If supplied, it is an **INDICATIVE** level
-generation rule, not a manufacturer tie-in position or a structural design. The `0.1 m` minimum spacing
-and `100` generated-level cap are software safety limits to avoid excessive calculation, not engineering
-limits. Generated levels are strictly above the freestanding height and strictly below the required
-hook height; for 50 m freestanding, 80 m required and 20 m spacing, the only level is 60 m.
+generation rule, not a manufacturer tie-in position or a structural design. The `0.1 m` minimum
+spacing and `100` generated-level cap are software safety limits to avoid excessive calculation,
+not engineering limits. Generated levels are strictly above the freestanding height and strictly
+below the required hook height; for 50 m freestanding, 80 m required and 20 m spacing, the only
+level is 60 m.
 
-Unknown building heights within the slew circle never hide a definite `FAIL`, but they prevent `PASS`
-and `REVIEW` because they could increase the governing requirement. A planned low-rise sample site from
-PR #18 uses buildings of 16 m and lower to demonstrate a crane that fits; its heights are likewise
-synthetic INDICATIVE values.
+Unknown building heights within the slew circle never hide a definite `FAIL`, but they prevent
+`PASS` and `REVIEW` because they could increase the governing requirement.
 
 ### Reconstructed validation document
 
