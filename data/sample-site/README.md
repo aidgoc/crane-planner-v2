@@ -21,6 +21,14 @@
 - **Supply zones** (`SUPPLY_ZONE`): S1 rebar yard, S2 formwork store, S3 concrete pump.
 - **Pick list in the JSON:** P1–P5, including the heaviest (P4) and the farthest (P5).
 
+## Expected tower height check
+
+The tower planner prefills an **INDICATIVE** 5 m height clearance for this synthetic site. This is an
+illustrative demo input, not a manufacturer recommendation or verified site requirement. Tower A is
+75 m, so the required hook height is 80 m. The default MCT 88 height under hook is 43.1 m, so the height
+check is expected to **FAIL** by design. No real catalogue crane passes this check today: the Potain
+cranes have no stated freestanding height, and the Jaso entries have no stated overall hook height.
+
 ## Entities and parser notes (dxf-parser 1.1.2, verified)
 
 - Entities: `LINE` 12, `ARC` 1, `LWPOLYLINE` 11, `CIRCLE` 6, `TEXT` 24.
