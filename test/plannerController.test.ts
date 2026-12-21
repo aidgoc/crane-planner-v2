@@ -442,7 +442,7 @@ describe("planner controller", () => {
         expect(resultsText).toContain("bounding boxes of their footprint");
         expect(resultsText).toContain("Only the boom is checked");
 
-        const boomGroup = viewport.objects.find((obj) => obj.name === "Mobile boom (M6)");
+        const boomGroup = viewport.objects.find((obj) => obj.name === "Mobile boom");
         expect(boomGroup).toBeDefined();
         expect(boomGroup?.userData.underClearance).toBe(true);
     });
@@ -552,7 +552,7 @@ describe("planner controller", () => {
         expect(resultsText).toContain("Sweep 0° → 90°");
         expect(resultsText).toContain("Planning aid, not a certified lift plan.");
 
-        const boomGroup = viewport.objects.find((obj) => obj.name === "Mobile boom (M6)");
+        const boomGroup = viewport.objects.find((obj) => obj.name === "Mobile boom");
         expect(boomGroup?.children.some((child) => child.userData.kind === "mobile-sweep-sector")).toBe(true);
     });
 

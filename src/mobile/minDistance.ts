@@ -44,7 +44,11 @@ export interface MobileBoomPose {
     readonly positionM: Point2DM;
     /** Boom length from foot pivot to tip (m, > 0). */
     readonly boomLengthM: number;
-    /** Boom cylinder radius (m, >= 0; user-supplied parameter). */
+    /**
+     * Boom cylinder radius (m, >= 0; user-supplied parameter). Here 0 is allowed and
+     * behaves like a line, as in the M5 kernel. The planner screen and the M8
+     * placement module require a radius above 0.
+     */
     readonly boomRadiusM: number;
     /** Boom elevation above horizontal (degrees, 0..90). */
     readonly elevationDeg: number;
