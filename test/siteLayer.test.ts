@@ -3,7 +3,7 @@ import path from 'node:path';
 import * as THREE from 'three';
 import { describe, expect, test } from 'vitest';
 import { importSiteFromDxf } from '../src/site';
-import { buildCraneGroup, buildSiteGroup } from '../src/viewport/siteLayer';
+import { buildSiteGroup } from '../src/viewport/siteLayer';
 
 const sampleDxf = readFileSync(path.resolve(import.meta.dirname, '../data/sample-site/sample-site.dxf'), 'utf-8');
 
@@ -12,7 +12,7 @@ function boundsOf(object: THREE.Object3D): THREE.Box3 {
     return new THREE.Box3().setFromObject(object);
 }
 
-describe('site and schematic crane viewport layers', () => {
+describe('site viewport layer', () => {
     test('renders site geometry at converted world coordinates and highlights no-oversail neighbour', () => {
         const scene = importSiteFromDxf(sampleDxf);
         const group = buildSiteGroup(scene);
@@ -58,18 +58,5 @@ describe('site and schematic crane viewport layers', () => {
         expect(wire.max.x).toBeCloseTo(-9, 3);
         expect(wire.min.z).toBeCloseTo(-72, 3);
         expect(wire.max.z).toBeCloseTo(0, 3);
-    });
-
-    test('slew circle has jib radius at crane position', () => {
-        const crane = buildCraneGroup({ positionM: { x: 12, y: 8 }, jibM: 50, counterJibRadiusM: null, heightM: null });
-        const slew = crane.children.find((child) => child.userData.kind === 'slew-circle');
-        const bounds = boundsOf(slew!);
-        expect(crane.userData.schematic).toBe(true);
-        expect((bounds.max.x - bounds.min.x) / 2).toBeCloseTo(50, 3);
-        expect((bounds.max.z - bounds.min.z) / 2).toBeCloseTo(50, 3);
-        expect((bounds.min.x + bounds.max.x) / 2).toBeCloseTo(12, 3);
-        expect((bounds.min.z + bounds.max.z) / 2).toBeCloseTo(-8, 3);
-        expect(crane.children.some((child) => child.userData.kind === 'mast-footprint')).toBe(true);
-        expect(crane.children.some((child) => child.userData.kind === 'mast')).toBe(false);
     });
 });

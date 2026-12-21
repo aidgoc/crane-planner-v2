@@ -9,11 +9,13 @@ import { MAX_SWEEP_SAMPLES, sweepBoomClearance, type SwingSweepResult } from "..
 import {
     evaluateTowerPlan,
     MIN_TIE_IN_SPACING_M,
+    resolveHeightUnderHookM,
     SLEW_RADIUS_NOTE,
     statedValue,
     type CheckStatus,
     type TowerPlanResult,
 } from "../planning/towerPlan";
+import type { Point2DM } from "../scene/units";
 import { computeSceneBoundsM, type SceneBoundingBoxM, type SiteScene } from "../scene/sceneModel";
 import { createSceneStore, type SceneStore } from "../scene/sceneStore";
 import type { DxfLengthUnit } from "../scene/units";
@@ -22,7 +24,9 @@ import { loadTowerCatalogue } from "../tower/catalogue";
 import type { PickEvaluationResult } from "../tower/pick";
 import type { CraneCatalogueEntry } from "../tower/types";
 import { buildMobileBoomGroup } from "../viewport/mobileLayer";
-import { buildCraneGroup, buildSiteGroup } from "../viewport/siteLayer";
+import { buildCraneGroup, craneRings, type CraneRing, type SlewStatus } from "../viewport/craneLayer";
+import type { GroundDragHandler } from "../viewport/groundDrag";
+import { buildSiteGroup } from "../viewport/siteLayer";
 import type { ViewMode } from "../viewport/Viewport";
 import { formatMeasurementDistance, type MeasurementState } from "../viewport/measurement";
 import { PLANNING_DISCLAIMER } from "./app-shell";
@@ -32,6 +36,7 @@ import { HIGH_RISE_SAMPLE, LOW_RISE_SAMPLE, type SampleSite } from "./sampleSite
 const SWEEP_RECALCULATION_DELAY_MS = 150;
 const MOBILE_BUILDING_NOTE =
     "Buildings are checked as bounding boxes of their footprint. For L-shaped or rotated buildings this is conservative, so a FAIL near a notch may not be a real collision.";
+const SLEW_CHECK_ID = /^(oversail:|power-line:|no-go:|road$)/;
 const MOBILE_SCOPE_NOTE = "Only the boom is checked, not the carrier body, counterweight or load.";
 
 export interface PlannerViewport {
@@ -46,6 +51,7 @@ export interface PlannerViewport {
     clearMeasurement(): void;
     onMeasurementChange(listener: (state: MeasurementState) => void): () => void;
     onViewModeChange(listener: (mode: ViewMode) => void): () => void;
+    setGroundDrag?(handler: GroundDragHandler | null): void;
 }
 
 export interface PlannerControllerOptions {
@@ -60,6 +66,7 @@ interface LiftInputs {
     readonly positionM: { readonly x: number; readonly y: number };
     readonly loadT: number;
     readonly radiusM: number;
+    readonly slewDeg: number;
     readonly windKmh: number | null;
     readonly powerLineClearanceM: number | null;
     readonly heightClearanceM: number | null;
@@ -152,6 +159,28 @@ function describePick(pick: PickEvaluationResult, crane: CraneCatalogueEntry): s
     ];
 }
 
+function slewStatusOf(plan: TowerPlanResult): SlewStatus {
+    const statuses = plan.checks.filter((check) => SLEW_CHECK_ID.test(check.id)).map((check) => check.status);
+    if (statuses.includes("FAIL")) return "FAIL";
+    return statuses.includes("REVIEW") ? "REVIEW" : "PASS";
+}
+
+function ringLegend(rings: readonly CraneRing[]): HTMLElement {
+    const list = document.createElement("ul");
+    list.className = "ring-legend";
+    list.setAttribute("aria-label", "Rings around the crane");
+    list.append(...rings.map((ring) => {
+        const item = document.createElement("li");
+        item.dataset.ring = ring.kind;
+        const swatch = document.createElement("span");
+        swatch.className = "ring-swatch";
+        swatch.style.backgroundColor = `#${ring.color.toString(16).padStart(6, "0")}`;
+        item.append(swatch, `${ring.label}: ${formatNumber(ring.radiusM)} m`);
+        return item;
+    }));
+    return list;
+}
+
 export function createPlannerController({
     root,
     viewport,
@@ -182,6 +211,8 @@ export function createPlannerController({
     const mobileSweepEnabled = requireElement<HTMLInputElement>(root, "#mobile-sweep-enabled");
     const mobileSweepFields = requireElement<HTMLElement>(root, "#mobile-sweep-fields");
     const mobileSlewInput = requireElement<HTMLInputElement>(root, "#mobile-slew");
+    const moveCraneButton = requireElement<HTMLButtonElement>(root, "#move-crane");
+    const interactionHint = requireElement<HTMLElement>(root, "#viewport-interaction-hint");
     const sampleNote = requireElement<HTMLElement>(root, "#sample-note");
     const resultMessage = requireElement<HTMLElement>(root, "#result-message");
     const results = requireElement<HTMLElement>(root, "#results");
@@ -190,6 +221,7 @@ export function createPlannerController({
         mastY: requireElement<HTMLInputElement>(root, "#mast-y"),
         loadT: requireElement<HTMLInputElement>(root, "#load-t"),
         radiusM: requireElement<HTMLInputElement>(root, "#radius-m"),
+        slewDeg: requireElement<HTMLInputElement>(root, "#slew-deg"),
         windKmh: requireElement<HTMLInputElement>(root, "#wind-kmh"),
         clearanceM: requireElement<HTMLInputElement>(root, "#clearance-m"),
         heightClearanceM: requireElement<HTMLInputElement>(root, "#height-clearance-m"),
@@ -239,6 +271,7 @@ export function createPlannerController({
         positionM: { x: readRequired(inputs.mastX, "the mast X position"), y: readRequired(inputs.mastY, "the mast Y position") },
         loadT: readRequired(inputs.loadT, "the load"),
         radiusM: readRequired(inputs.radiusM, "the hook radius"),
+        slewDeg: readOptional(inputs.slewDeg, "jib direction", () => true) ?? 0,
         windKmh: readOptional(inputs.windKmh, "wind speed", (value) => value >= 0),
         powerLineClearanceM: clearanceField.hidden
             ? null
@@ -254,26 +287,81 @@ export function createPlannerController({
         })(),
     });
 
-    const showCrane = (crane: CraneCatalogueEntry, jibM: number, positionM: LiftInputs["positionM"]): void => {
-        if (crane.craneType !== "trolley-jib") return;
-        craneObject = buildCraneGroup({
-            positionM,
+    const showCrane = (crane: CraneCatalogueEntry, jibM: number, lift: LiftInputs, plan: TowerPlanResult): CraneRing[] => {
+        const row = crane.loadChart.find((candidate) => candidate.jibM.value === jibM);
+        if (crane.craneType !== "trolley-jib" || !row) return [];
+        const options = {
+            positionM: lift.positionM,
             jibM,
+            slewDeg: lift.slewDeg,
+            hookRadiusM: Math.min(Math.max(lift.radiusM, row.minRadiusM.value), jibM),
+            minHookRadiusM: row.minRadiusM.value,
             counterJibRadiusM: statedValue(crane.dimensions.counterJibRadiusM),
-            heightM: statedValue(crane.heightUnderHookM),
-        });
+            mastWidthM: statedValue(crane.dimensions.mastWidthM),
+            heightM: resolveHeightUnderHookM(crane, jibM).valueM,
+            slewStatus: slewStatusOf(plan),
+        };
+        craneObject = buildCraneGroup(options);
         craneObject.name = "Schematic crane";
         viewport.addObject(craneObject);
+        return craneRings(options);
     };
 
-    const showResults = (plan: TowerPlanResult, crane: CraneCatalogueEntry): void => {
+    const showResults = (plan: TowerPlanResult, crane: CraneCatalogueEntry, rings: readonly CraneRing[]): void => {
         results.replaceChildren(
             resultRow(plan.pick.status, "Load against crane capacity", describePick(plan.pick, crane)),
             ...plan.checks.map((check) => resultRow(check.status, check.title, [check.message])),
+            ...(rings.length > 0 ? [ringLegend(rings)] : []),
             textElement("p", SLEW_RADIUS_NOTE, "field-note"),
-            ...(craneObject ? [textElement("p", "The crane in the 3D view is a schematic, not its real shape.", "field-note")] : []),
+            textElement(
+                "p",
+                craneObject
+                    ? "The crane in the 3D view is a schematic, not its real shape."
+                    : "The 3D view does not draw luffing cranes yet, and slew checks are not performed for them.",
+                "field-note",
+            ),
             textElement("p", PLANNING_DISCLAIMER, "results-disclaimer"),
         );
+    };
+
+    let dragStart: { readonly pointer: Point2DM; readonly mast: Point2DM } | null = null;
+    let movingCrane = false;
+    const canMoveCrane = (): boolean =>
+        Boolean(viewport.setGroundDrag) && plannerMode === "tower" && viewport.getViewMode() === "plan" && craneObject !== null;
+
+    const syncMoveCraneUi = (): void => {
+        const isPlan = viewport.getViewMode() === "plan";
+        moveCraneButton.disabled = !canMoveCrane();
+        moveCraneButton.setAttribute("aria-pressed", movingCrane ? "true" : "false");
+        moveCraneButton.title = isPlan ? "Drag on the plan to move the crane" : "Switch to Plan view to move the crane";
+        interactionHint.textContent = movingCrane
+            ? "Drag to move the crane. Esc to stop."
+            : isPlan
+              ? "Drag to pan; scroll or pinch to zoom."
+              : "Orbit · pan · zoom";
+    };
+
+    const setMovingCrane = (on: boolean): void => {
+        const next = on && canMoveCrane();
+        if (next !== movingCrane) {
+            movingCrane = next;
+            dragStart = null;
+            viewport.setGroundDrag?.(next ? craneDrag : null);
+        }
+        syncMoveCraneUi();
+    };
+
+    const craneDrag: GroundDragHandler = {
+        onStart: (pointer) => {
+            dragStart = { pointer, mast: { x: Number(inputs.mastX.value), y: Number(inputs.mastY.value) } };
+        },
+        onMove: (pointer) => {
+            if (!dragStart) return;
+            inputs.mastX.value = String(Number((dragStart.mast.x + pointer.x - dragStart.pointer.x).toFixed(1)));
+            inputs.mastY.value = String(Number((dragStart.mast.y + pointer.y - dragStart.pointer.y).toFixed(1)));
+            recalculate();
+        },
+        onEnd: () => { dragStart = null; },
     };
 
     const showMobileResults = (clearance: BoomClearanceResult, sweep?: SwingSweepResult): void => {
@@ -435,10 +523,11 @@ export function createPlannerController({
             const lift = readInputs();
             const jibM = Number(jibSelect.value);
             const plan = evaluateTowerPlan({ scene, crane, jibM, ...lift });
-            showCrane(crane, jibM, lift.positionM);
-            showResults(plan, crane);
+            showResults(plan, crane, showCrane(crane, jibM, lift, plan));
         } catch (error) {
             resultMessage.textContent = errorMessage(error);
+        } finally {
+            setMovingCrane(movingCrane);
         }
     };
 
@@ -479,6 +568,7 @@ export function createPlannerController({
 
         // A replacement site invalidates any measurement on the previous ground plane.
         viewport.clearMeasurement();
+        setMovingCrane(false);
         viewport.removeReferenceObject();
         if (siteObject) viewport.removeObject(siteObject);
         siteObject = nextSite;
@@ -550,7 +640,6 @@ export function createPlannerController({
 
     const viewModeButtons = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-view-mode]"));
     const viewportHeading = requireElement<HTMLElement>(root, "#viewport-heading");
-    const interactionHint = requireElement<HTMLElement>(root, "#viewport-interaction-hint");
     const measureButton = requireElement<HTMLButtonElement>(root, "#measure-distance");
     const measurementClearButton = requireElement<HTMLButtonElement>(root, "#measurement-clear");
     const measurementPanel = requireElement<HTMLElement>(root, ".viewport-measurement");
@@ -609,9 +698,7 @@ export function createPlannerController({
         }
         const isPlan = mode === "plan";
         viewportHeading.textContent = isPlan ? "Plan Viewport" : "3D Viewport";
-        interactionHint.textContent = isPlan
-            ? "Drag to pan; scroll or pinch to zoom."
-            : "Orbit · pan · zoom";
+        setMovingCrane(false);
         syncMeasurementUi();
     };
 
@@ -625,12 +712,21 @@ export function createPlannerController({
     }
 
     measureButton.addEventListener("click", () => {
+        setMovingCrane(false);
         viewport.beginMeasurement();
         syncMeasurementUi();
     });
     measurementClearButton.addEventListener("click", () => {
         viewport.clearMeasurement();
         syncMeasurementUi();
+    });
+
+    moveCraneButton.addEventListener("click", () => {
+        if (!movingCrane) viewport.clearMeasurement();
+        setMovingCrane(!movingCrane);
+    });
+    root.ownerDocument.addEventListener("keydown", (event) => {
+        if (event.key === "Escape" && movingCrane) setMovingCrane(false);
     });
 
     viewport.onMeasurementChange((state) => syncMeasurementUi(state));

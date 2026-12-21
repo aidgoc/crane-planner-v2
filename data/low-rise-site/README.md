@@ -17,6 +17,7 @@ The mast is at (40, 36), so the 30 m slew circle covers x 10–70 and y 6–66. 
 
 | Item | Clear distance from the slew circle |
 |---|---|
+| Plot boundary, nearest edges y = 0 and y = 72 | 36 − 30 = 6 m to spare |
 | Clinic, east, from x = 84 | 84 − 40 − 30 = 14 m |
 | Houses, north, from y = 78 | 78 − 36 − 30 = 12 m |
 | Road, south, edge at y = −4 | 36 + 4 − 30 = 10 m |

@@ -42,9 +42,14 @@ export function createPropertiesPanelMarkup(): string {
                     <div class="field-pair">
                         <label class="field">Mast X, east (m) <input id="mast-x" type="number" step="any"></label>
                         <label class="field">Mast Y, north (m) <input id="mast-y" type="number" step="any"></label>
+                        <button class="primary-button move-crane" id="move-crane" type="button" aria-pressed="false" disabled>Move crane</button>
                         <label class="field">Load (t) <input id="load-t" type="number" min="0" step="any"></label>
                         <label class="field">Hook radius (m) <input id="radius-m" type="number" min="0" step="any"></label>
                     </div>
+                    <label class="field">Jib direction (degrees, optional; 0 = east, anticlockwise)
+                        <input id="slew-deg" type="number" step="any" aria-describedby="slew-note">
+                    </label>
+                    <p class="field-note" id="slew-note">Turns the drawing only. The checks cover the full circle.</p>
                     <label class="field">Wind (km/h, optional) <input id="wind-kmh" type="number" min="0" step="any"></label>
                     <label class="field" id="clearance-field" hidden>Power-line clearance (m), INDICATIVE
                         <input id="clearance-m" type="number" min="0" step="any">

@@ -558,3 +558,9 @@ The JASO entries are not given a capacity head-line case because the trolley-jib
 returns no capacity for them; their tests assert the `UNSUPPORTED` result instead.
 
 > **Planning aid, not a certified lift plan.**
+
+### Base ring on the plan
+
+The **20 m** ring around the mast is an **INDICATIVE** display value from the project backlog. No
+manufacturer document or standard in this file states it. It is not a safety distance, and no check
+uses it. The other rings (minimum and maximum hook radius, counter-jib radius) use catalogue values.
