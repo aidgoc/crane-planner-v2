@@ -135,7 +135,10 @@ describe("tower planning composition", () => {
     test("treats a rounded touch of the road or a no-go zone as reaching it", () => {
         // HAND CHECK: road edge y=-2, so a mast at y=28 touches it with a 30 m jib.
         expect(check(plan({ positionM: { x: 45, y: 28 + 1e-12 } }), "road").status).toBe("REVIEW");
-        expect(check(plan({ positionM: { x: 45, y: 28.01 } }), "road").status).toBe("PASS");
+        const clear = check(plan({ positionM: { x: 45, y: 28.01 } }), "road");
+        expect(clear.status).toBe("PASS");
+        expect(clear.actualM).toBeCloseTo(0.01);
+        expect(check(plan({ positionM: { x: 45, y: 20 } }), "road").actualM).toBe(0);
         // Well centre (7,64), radius 4: touch at 34 m, so the mast is at x=41.
         expect(check(plan({ positionM: { x: 41 + 1e-12, y: 64 } }), "no-go:well").status).toBe("REVIEW");
         expect(check(plan({ positionM: { x: 41.01, y: 64 } }), "no-go:well").status).toBe("PASS");

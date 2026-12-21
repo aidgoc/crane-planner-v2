@@ -185,7 +185,7 @@ function setup(store?: SceneStore): FakeViewport {
     document.body.innerHTML = createAppShellMarkup();
     const root = document.querySelector<HTMLElement>("#app") ?? document.body;
     const viewport = new FakeViewport();
-    createPlannerController({ root, viewport, sampleDxf, ...(store ? { store } : {}) });
+    createPlannerController({ root, viewport, ...(store ? { store } : {}) });
     return viewport;
 }
 
@@ -193,7 +193,7 @@ function setupMeasurementBacked(): MeasurementBackedViewport {
     document.body.innerHTML = createAppShellMarkup();
     const root = document.querySelector<HTMLElement>("#app") ?? document.body;
     const viewport = new MeasurementBackedViewport();
-    createPlannerController({ root, viewport, sampleDxf });
+    createPlannerController({ root, viewport });
     return viewport;
 }
 
@@ -241,6 +241,42 @@ describe("planner controller", () => {
         expect(document.querySelector("#results")?.textContent).toContain("PASS");
         expect(document.querySelector("#results")?.textContent).toContain("TOWER A");
         expect(viewport.objects).toHaveLength(2);
+    });
+
+    it("passes every check on the low-rise sample except height, which needs review, and fails when the load is too heavy", () => {
+        setup();
+        field("#load-low-rise").click();
+        expect(document.querySelector("#header-project-name")?.textContent).toBe("DGOC low-rise sample site (synthetic)");
+        const statuses = [...document.querySelectorAll<HTMLElement>(".check-row")].map((row) => [
+            row.querySelector(".check-title")?.textContent,
+            row.dataset.status,
+        ]);
+        expect(statuses).toEqual([
+            ["Load against crane capacity", "PASS"],
+            ["Mast inside plot", "PASS"],
+            ["Mast clear of building footprints", "PASS"],
+            ["Oversail: NEIGHBOUR - CLINIC  9.0 m  (NO OVERSAIL)", "PASS"],
+            ["Oversail: NEIGHBOUR - HOUSES  7.0 m", "PASS"],
+            ["Power line 1", "PASS"],
+            ["Road clearance", "PASS"],
+            ["No-go zone: NO-GO: BOREWELL", "PASS"],
+            ["Height clearance", "REVIEW"],
+        ]);
+        // HAND CHECK: distances are worked out in data/low-rise-site/README.md.
+        const text = document.querySelector("#results")?.textContent ?? "";
+        for (const distance of ["14.00 m", "12.00 m", "22.00 m", "10.52 m", "clears the road by 10.00 m"]) expect(text).toContain(distance);
+        expect(document.querySelector("#site-details")?.textContent).not.toContain("height unknown");
+        enter("#load-t", "4");
+        expect(rowStatus("Load against crane capacity")).toBe("FAIL");
+    });
+
+    it("clears the high-rise mobile example when the low-rise sample loads", () => {
+        setup();
+        field("#load-sample").click();
+        expect(field("#mobile-x").value).toBe("10");
+        field("#load-low-rise").click();
+        expect(field("#mobile-x").value).toBe("");
+        expect(field("#height-clearance-m").value).toBe("5");
     });
 
     it("recalculates, clears stale result and crane when a required load is empty", () => {

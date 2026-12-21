@@ -1,5 +1,4 @@
 import type * as THREE from "three";
-import sampleSite from "../../data/sample-site/sample-site.json";
 import {
     evaluateBoomClearance,
     INDICATIVE_BOOM_PIVOT_HEIGHT_M,
@@ -28,6 +27,7 @@ import type { ViewMode } from "../viewport/Viewport";
 import { formatMeasurementDistance, type MeasurementState } from "../viewport/measurement";
 import { PLANNING_DISCLAIMER } from "./app-shell";
 import { createProjectPanelMarkup, createPropertiesPanelMarkup } from "./planner-panels";
+import { HIGH_RISE_SAMPLE, LOW_RISE_SAMPLE, type SampleSite } from "./sampleSites";
 
 const SWEEP_RECALCULATION_DELAY_MS = 150;
 const MOBILE_BUILDING_NOTE =
@@ -51,7 +51,6 @@ export interface PlannerViewport {
 export interface PlannerControllerOptions {
     readonly root: HTMLElement;
     readonly viewport: PlannerViewport;
-    readonly sampleDxf: string;
     readonly store?: SceneStore;
 }
 
@@ -66,22 +65,6 @@ interface LiftInputs {
     readonly heightClearanceM: number | null;
     readonly tieInSpacingM: { readonly valueM: number; readonly provenance: string } | null;
 }
-
-const SAMPLE_LIFT = { mastX: 45, mastY: 51, loadT: 2, radiusM: 20, heightClearanceM: 5 } as const;
-
-/** Example mobile boom pose (test inputs) for the synthetic sample site. Not a recommendation. */
-const SAMPLE_MOBILE_BOOM = {
-    x: 10,
-    y: 10,
-    boomLengthM: 20,
-    boomRadiusM: 0.5,
-    elevationDeg: 30,
-    slewDeg: 35,
-    buildingClearanceM: 2,
-    sweepStartDeg: 0,
-    sweepEndDeg: 90,
-    sweepStepDeg: 5,
-} as const;
 
 type PlannerMode = "tower" | "mobile";
 
@@ -172,7 +155,6 @@ function describePick(pick: PickEvaluationResult, crane: CraneCatalogueEntry): s
 export function createPlannerController({
     root,
     viewport,
-    sampleDxf,
     store = createSceneStore(),
 }: PlannerControllerOptions): void {
     const projectPanel = requireElement<HTMLElement>(root, "#project-panel-content");
@@ -489,7 +471,7 @@ export function createPlannerController({
         jibSelect.value = String(crane.defaultJibM.value);
     };
 
-    const loadSite = (dxfText: string, name: string, isSample: boolean, unitOverride?: UnitOverride): void => {
+    const loadSite = (dxfText: string, name: string, sample: SampleSite | null, unitOverride?: UnitOverride): void => {
         // Parse and build first, so a bad file leaves the current site untouched.
         const scene = importSiteFromDxf(dxfText, unitOverride ? { name, unitOverride } : { name });
         const nextSite = buildSiteGroup(scene);
@@ -506,31 +488,32 @@ export function createPlannerController({
 
         for (const input of Object.values(inputs)) input.value = "";
         for (const input of Object.values(mobileInputs)) input.value = "";
-        if (isSample) {
-            inputs.mastX.value = String(SAMPLE_LIFT.mastX);
-            inputs.mastY.value = String(SAMPLE_LIFT.mastY);
-            inputs.loadT.value = String(SAMPLE_LIFT.loadT);
-            inputs.radiusM.value = String(SAMPLE_LIFT.radiusM);
-            inputs.clearanceM.value = String(sampleSite.power_line.clearance_m);
-            inputs.heightClearanceM.value = String(SAMPLE_LIFT.heightClearanceM);
-            inputs.tieInSpacingM.value = "";
-
-            mobileInputs.x.value = String(SAMPLE_MOBILE_BOOM.x);
-            mobileInputs.y.value = String(SAMPLE_MOBILE_BOOM.y);
-            mobileInputs.boomLengthM.value = String(SAMPLE_MOBILE_BOOM.boomLengthM);
-            mobileInputs.boomRadiusM.value = String(SAMPLE_MOBILE_BOOM.boomRadiusM);
-            mobileInputs.elevationDeg.value = String(SAMPLE_MOBILE_BOOM.elevationDeg);
-            mobileInputs.slewDeg.value = String(SAMPLE_MOBILE_BOOM.slewDeg);
-            mobileInputs.buildingClearanceM.value = String(SAMPLE_MOBILE_BOOM.buildingClearanceM);
-            mobileInputs.powerLineClearanceM.value = String(sampleSite.power_line.clearance_m);
-            mobileInputs.sweepStartDeg.value = String(SAMPLE_MOBILE_BOOM.sweepStartDeg);
-            mobileInputs.sweepEndDeg.value = String(SAMPLE_MOBILE_BOOM.sweepEndDeg);
-            mobileInputs.sweepStepDeg.value = String(SAMPLE_MOBILE_BOOM.sweepStepDeg);
+        if (sample) {
+            const { lift, mobileBoom } = sample;
+            inputs.mastX.value = String(lift.mastX);
+            inputs.mastY.value = String(lift.mastY);
+            inputs.loadT.value = String(lift.loadT);
+            inputs.radiusM.value = String(lift.radiusM);
+            inputs.clearanceM.value = String(lift.clearanceM);
+            inputs.heightClearanceM.value = String(lift.heightClearanceM);
+            mobileInputs.powerLineClearanceM.value = String(lift.clearanceM);
+            if (mobileBoom) {
+                mobileInputs.x.value = String(mobileBoom.x);
+                mobileInputs.y.value = String(mobileBoom.y);
+                mobileInputs.boomLengthM.value = String(mobileBoom.boomLengthM);
+                mobileInputs.boomRadiusM.value = String(mobileBoom.boomRadiusM);
+                mobileInputs.elevationDeg.value = String(mobileBoom.elevationDeg);
+                mobileInputs.slewDeg.value = String(mobileBoom.slewDeg);
+                mobileInputs.buildingClearanceM.value = String(mobileBoom.buildingClearanceM);
+                mobileInputs.sweepStartDeg.value = String(mobileBoom.sweepStartDeg);
+                mobileInputs.sweepEndDeg.value = String(mobileBoom.sweepEndDeg);
+                mobileInputs.sweepStepDeg.value = String(mobileBoom.sweepStepDeg);
+            }
         }
         const needsPowerClearance = scene.powerLines.some((line) => line.clearanceM === null);
         clearanceField.hidden = !needsPowerClearance;
         mobilePowerClearanceField.hidden = !needsPowerClearance;
-        sampleNote.hidden = !isSample;
+        sampleNote.hidden = sample === null;
         fields.disabled = plannerMode === "mobile" ? false : !catalogue.ok;
         projectName.textContent = scene.name;
         projectFooter.textContent = `${scene.name} loaded`;
@@ -562,7 +545,7 @@ export function createPlannerController({
             return;
         }
         if (sequence !== loadSequence) return;
-        tryLoadSite(() => loadSite(text, file.name.replace(/\.dxf$/i, ""), false, unit || undefined));
+        tryLoadSite(() => loadSite(text, file.name.replace(/\.dxf$/i, ""), null, unit || undefined));
     };
 
     const viewModeButtons = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-view-mode]"));
@@ -664,12 +647,14 @@ export function createPlannerController({
         catalogueError.hidden = false;
     }
 
-    requireElement<HTMLButtonElement>(root, "#load-sample").addEventListener("click", () => {
+    const loadSample = (sample: SampleSite): void => {
         loadSequence += 1;
         lastFile = null;
         unitSelect.value = "";
-        tryLoadSite(() => loadSite(sampleDxf, sampleSite.name, true));
-    });
+        tryLoadSite(() => loadSite(sample.dxf, sample.name, sample));
+    };
+    requireElement<HTMLButtonElement>(root, "#load-low-rise").addEventListener("click", () => loadSample(LOW_RISE_SAMPLE));
+    requireElement<HTMLButtonElement>(root, "#load-sample").addEventListener("click", () => loadSample(HIGH_RISE_SAMPLE));
     fileInput.addEventListener("change", () => {
         lastFile = fileInput.files?.[0] ?? null;
         fileInput.value = "";

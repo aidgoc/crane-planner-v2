@@ -2,7 +2,8 @@ export function createProjectPanelMarkup(): string {
     return `
         <section class="planner-section" id="site-section" tabindex="-1" aria-labelledby="site-section-heading">
             <h3 id="site-section-heading">Site</h3>
-            <button class="primary-button" type="button" id="load-sample">Load sample site</button>
+            <button class="primary-button" type="button" id="load-low-rise">Load low-rise sample</button>
+            <button class="primary-button" type="button" id="load-sample">Load high-rise sample</button>
             <label class="field">Or open a DXF file
                 <input id="dxf-file" type="file" accept=".dxf">
             </label>
@@ -33,7 +34,7 @@ export function createPropertiesPanelMarkup(): string {
             </div>
             <p class="planner-error" id="catalogue-error" role="alert" hidden></p>
             <fieldset id="crane-fields" aria-labelledby="crane-section-heading" disabled>
-                <p class="field-note" id="sample-note" hidden>Example values for the synthetic sample site. Not recommendations. The 5 m height clearance is INDICATIVE, so the sample high-rise height check is expected to FAIL; no real catalogue crane can pass this check today because the relevant freestanding heights are not stated.</p>
+                <p class="field-note" id="sample-note" hidden>Example values for the synthetic sample site. Not recommendations. The 5 m height clearance is INDICATIVE. The high-rise height check is expected to FAIL and the low-rise one to need REVIEW; no real catalogue crane can pass this check today because the relevant freestanding heights are not stated.</p>
                 <div id="tower-fields">
                     <label class="field">Crane <select id="crane-select"></select></label>
                     <label class="field">Jib length (m) <select id="jib-select" aria-describedby="jib-note"></select></label>

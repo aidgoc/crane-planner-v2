@@ -223,8 +223,9 @@ export function evaluateTowerPlan(input: TowerPlanInput): TowerPlanResult {
             checks.push({ id: "road", title: "Road clearance", status: "NOT_CHECKED", message: unavailableReason });
         } else {
             const distance = mast.y < scene.road.yFromM ? scene.road.yFromM - mast.y : mast.y > scene.road.yToM ? mast.y - scene.road.yToM : 0;
-            const reaches = distance - slewRadiusM <= TOUCH_TOLERANCE_M;
-            checks.push({ id: "road", title: "Road clearance", status: reaches ? "REVIEW" : "PASS", message: reaches ? "Jib can pass over the road; keep loads off the carriageway." : "Slew circle does not reach the road." });
+            const clearance = Math.max(0, distance - slewRadiusM);
+            const reaches = clearance <= TOUCH_TOLERANCE_M;
+            checks.push({ id: "road", title: "Road clearance", status: reaches ? "REVIEW" : "PASS", message: reaches ? "Jib can pass over the road; keep loads off the carriageway." : `Slew circle clears the road by ${clearance.toFixed(2)} m.`, actualM: clearance });
         }
     }
 
