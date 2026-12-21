@@ -13,6 +13,7 @@ import {
     SLEW_RADIUS_NOTE,
     statedValue,
     type CheckStatus,
+    type TowerPlanInput,
     type TowerPlanResult,
 } from "../planning/towerPlan";
 import type { Point2DM } from "../scene/units";
@@ -20,6 +21,8 @@ import { computeSceneBoundsM, type SceneBoundingBoxM, type SiteScene } from "../
 import { createSceneStore, type SceneStore } from "../scene/sceneStore";
 import type { DxfLengthUnit } from "../scene/units";
 import { importSiteFromDxf } from "../site/dxfImporter";
+import { buildTowerReport, openReportPrintWindow } from "../report";
+import type { TowerReportInput } from "../report";
 import { loadTowerCatalogue } from "../tower/catalogue";
 import { assessedLoadT, describeLiftLoad } from "../tower/liftLoad";
 import type { LiftLoad, LiftLoadMode } from "../tower/liftLoad";
@@ -221,6 +224,10 @@ export function createPlannerController({
     const results = requireElement<HTMLElement>(root, "#results");
     const loadModeSelect = requireElement<HTMLSelectElement>(root, "#load-mode");
     const suspendedFields = requireElement<HTMLElement>(root, "#suspended-fields");
+    const reportControls = requireElement<HTMLElement>(root, "#report-controls");
+    const reportAuthor = requireElement<HTMLInputElement>(root, "#report-author");
+    const reportError = requireElement<HTMLElement>(root, "#report-error");
+    let assessed: Omit<TowerReportInput, "author" | "date"> | null = null;
     const inputs = {
         mastX: requireElement<HTMLInputElement>(root, "#mast-x"),
         mastY: requireElement<HTMLInputElement>(root, "#mast-y"),
@@ -532,6 +539,9 @@ export function createPlannerController({
         craneObject = null;
         results.replaceChildren();
         resultMessage.textContent = "";
+        assessed = null;
+        reportControls.hidden = true;
+        reportError.hidden = true;
 
         const scene = store.getScene();
         if (!scene) return;
@@ -545,12 +555,33 @@ export function createPlannerController({
             if (!crane) return;
             const lift = readInputs();
             const jibM = Number(jibSelect.value);
-            const plan = evaluateTowerPlan({ scene, crane, jibM, ...lift, loadT: assessedLoadT(lift.load) });
-            showResults(plan, crane, lift.load, showCrane(crane, jibM, lift, plan));
+            const { load, slewDeg, ...limits } = lift;
+            const input: TowerPlanInput = { scene, crane, jibM, ...limits, loadT: assessedLoadT(load) };
+            const plan = evaluateTowerPlan(input);
+            showResults(plan, crane, load, showCrane(crane, jibM, lift, plan));
+            assessed = { input, plan, load, slewDeg };
+            reportControls.hidden = false;
         } catch (error) {
             resultMessage.textContent = errorMessage(error);
         } finally {
             setMovingCrane(movingCrane);
+        }
+    };
+
+    const openReport = (): void => {
+        if (!assessed) return;
+        const author = reportAuthor.value.trim();
+        const now = new Date();
+        const date = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((part) => String(part).padStart(2, "0")).join("-");
+        reportError.hidden = true;
+        try {
+            if (author === "") throw new RangeError("Enter who prepared the report.");
+            if (!openReportPrintWindow(buildTowerReport({ ...assessed, author, date }))) {
+                throw new Error("The browser blocked the report window. Allow pop-ups for this page, then try again.");
+            }
+        } catch (error) {
+            reportError.textContent = errorMessage(error);
+            reportError.hidden = false;
         }
     };
 
@@ -790,6 +821,7 @@ export function createPlannerController({
         recalculate();
     });
     jibSelect.addEventListener("change", recalculate);
+    requireElement<HTMLButtonElement>(root, "#open-report").addEventListener("click", openReport);
     loadModeSelect.addEventListener("change", () => {
         setLoadMode(loadModeSelect.value as LiftLoadMode);
         recalculate();

@@ -312,6 +312,39 @@ describe("planner controller", () => {
         expect(element<HTMLElement>("#suspended-fields").hidden).toBe(true);
     });
 
+    it("opens the tower report for the current result, and only then", () => {
+        const viewport = setup();
+        const write = vi.fn();
+        const open = vi.spyOn(window, "open").mockReturnValue({ document: { open: vi.fn(), write, close: vi.fn() } } as unknown as Window);
+        const controls = element<HTMLElement>("#report-controls");
+        const button = element<HTMLButtonElement>("#open-report");
+        const error = element<HTMLElement>("#report-error");
+        expect(controls.hidden).toBe(true);
+        field("#load-low-rise").click();
+        expect(controls.hidden).toBe(false);
+        button.click();
+        expect(error.textContent).toBe("Enter who prepared the report.");
+        expect(open).not.toHaveBeenCalled();
+
+        field("#report-author").value = "Test Author";
+        enter("#mast-x", "41");
+        button.click();
+        expect(error.hidden).toBe(true);
+        const html = String(write.mock.calls[0]?.[0]);
+        for (const text of ["Test Author", "DGOC low-rise sample site (synthetic)", "X 41 m east", "Payload only: 2 t"]) expect(html).toContain(text);
+
+        open.mockReturnValue(null);
+        button.click();
+        expect(error.textContent).toContain("Allow pop-ups");
+        enter("#load-t", "");
+        expect(controls.hidden).toBe(true);
+        enter("#load-t", "2");
+        element<HTMLButtonElement>('[data-planner-mode="mobile"]').click();
+        expect(controls.hidden).toBe(true);
+        expect(viewport.objects.length).toBeGreaterThan(0);
+        open.mockRestore();
+    });
+
     it("moves the crane, its rings and the results while dragging on the plan", () => {
         const viewport = setup();
         const ringX = (): number | undefined => viewport.objects
