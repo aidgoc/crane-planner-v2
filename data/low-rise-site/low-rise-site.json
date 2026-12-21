@@ -5,7 +5,8 @@
     "mast_x": 40,
     "mast_y": 36,
     "load_t": 2,
-    "radius_m": 20
+    "radius_m": 20,
+    "height_clearance_m": 5
   },
   "power_line": {
     "clearance_m": 6,

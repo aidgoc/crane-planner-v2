@@ -16,6 +16,7 @@ import type {
     CraneSourceRegistry,
     CraneType,
     ErectionComponent,
+    HeightUnderHookByJibRange,
     IndicativeProvenance,
     LoadChartPoint,
     LoadChartRow,
@@ -1260,6 +1261,41 @@ function validateEntry(
         (fieldValue, pathToValue) =>
             parseCatalogueNumber(fieldValue, pathToValue, ctx, sources),
     );
+    let heightUnderHookByJibM: HeightUnderHookByJibRange[] | undefined;
+    if (Object.hasOwn(value, "heightUnderHookByJibM") && value.heightUnderHookByJibM !== undefined) {
+        const pathToRanges = fieldPath(path, "heightUnderHookByJibM");
+        if (!Array.isArray(value.heightUnderHookByJibM)) {
+            ctx.add(pathToRanges, "must be an array when present.");
+        } else if (value.heightUnderHookByJibM.length === 0) {
+            ctx.add(pathToRanges, "must contain at least one range when present.");
+        } else {
+            const ranges: HeightUnderHookByJibRange[] = [];
+            for (let rangeIndex = 0; rangeIndex < value.heightUnderHookByJibM.length; rangeIndex += 1) {
+                const pathToRange = indexPath(pathToRanges, rangeIndex);
+                const item = value.heightUnderHookByJibM[rangeIndex];
+                if (!isRecord(item)) { ctx.add(pathToRange, "must be a non-null object."); continue; }
+                const minJibM = readRequiredPositiveNumber(item, "minJibM", pathToRange, ctx);
+                const maxJibM = readRequiredPositiveNumber(item, "maxJibM", pathToRange, ctx);
+                const rangeHeight = parseRequiredField(item, "heightUnderHookM", pathToRange, ctx, (fieldValue, pathToValue) => parseSourcedNumber(fieldValue, pathToValue, ctx, sources));
+                if (minJibM !== undefined && maxJibM !== undefined && minJibM > maxJibM) {
+                    ctx.add(fieldPath(pathToRange, "minJibM"), "must not exceed maxJibM.");
+                }
+                if (minJibM !== undefined && maxJibM !== undefined && rangeHeight !== undefined) {
+                    ranges.push({ minJibM, maxJibM, heightUnderHookM: rangeHeight });
+                }
+            }
+            if (ranges.length === value.heightUnderHookByJibM.length) {
+                for (let rangeIndex = 1; rangeIndex < ranges.length; rangeIndex += 1) {
+                    const previous = ranges[rangeIndex - 1];
+                    const current = ranges[rangeIndex];
+                    if (previous !== undefined && current !== undefined && current.minJibM <= previous.maxJibM) {
+                        ctx.add(fieldPath(indexPath(pathToRanges, rangeIndex), "minJibM"), "must be greater than the previous range's maxJibM.");
+                    }
+                }
+                heightUnderHookByJibM = ranges;
+            }
+        }
+    }
     const freestandingHeightM = parseRequiredField(
         value,
         "freestandingHeightM",
@@ -1540,6 +1576,7 @@ function validateEntry(
         loadChart: loadChart.entries,
         dimensions,
         heightUnderHookM,
+        ...(heightUnderHookByJibM === undefined ? {} : { heightUnderHookByJibM }),
         freestandingHeightM,
         modelId,
         modelName,

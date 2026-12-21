@@ -85,6 +85,12 @@ export interface LoadChartRow {
     readonly points: readonly LoadChartPoint[];
 }
 
+export interface HeightUnderHookByJibRange {
+    readonly minJibM: number;
+    readonly maxJibM: number;
+    readonly heightUnderHookM: SourcedNumber;
+}
+
 export interface CraneDimensions {
     readonly mastWidthM: CatalogueNumber;
     readonly counterJibLengthM: CatalogueNumber;
@@ -120,6 +126,7 @@ export interface CraneCatalogueEntryBase {
     readonly loadChart: readonly LoadChartRow[];
     readonly dimensions: CraneDimensions;
     readonly heightUnderHookM: CatalogueNumber;
+    readonly heightUnderHookByJibM?: readonly HeightUnderHookByJibRange[];
     readonly freestandingHeightM: CatalogueNumber;
     readonly modelId: ModelId;
     readonly modelName: string;

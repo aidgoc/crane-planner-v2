@@ -1,6 +1,14 @@
 import type * as THREE from "three";
 import {
+    evaluateBoomClearance,
+    INDICATIVE_BOOM_PIVOT_HEIGHT_M,
+    INDICATIVE_BOOM_PIVOT_OFFSET_M,
+    type BoomClearanceResult,
+} from "../mobile/minDistance";
+import { MAX_SWEEP_SAMPLES, sweepBoomClearance, type SwingSweepResult } from "../mobile/swingSweep";
+import {
     evaluateTowerPlan,
+    MIN_TIE_IN_SPACING_M,
     SLEW_RADIUS_NOTE,
     statedValue,
     type CheckStatus,
@@ -13,16 +21,31 @@ import { importSiteFromDxf } from "../site/dxfImporter";
 import { loadTowerCatalogue } from "../tower/catalogue";
 import type { PickEvaluationResult } from "../tower/pick";
 import type { CraneCatalogueEntry } from "../tower/types";
+import { buildMobileBoomGroup } from "../viewport/mobileLayer";
 import { buildCraneGroup, buildSiteGroup } from "../viewport/siteLayer";
+import type { ViewMode } from "../viewport/Viewport";
+import { formatMeasurementDistance, type MeasurementState } from "../viewport/measurement";
 import { PLANNING_DISCLAIMER } from "./app-shell";
 import { createProjectPanelMarkup, createPropertiesPanelMarkup } from "./planner-panels";
 import { HIGH_RISE_SAMPLE, LOW_RISE_SAMPLE, type SampleSite } from "./sampleSites";
+
+const SWEEP_RECALCULATION_DELAY_MS = 150;
+const MOBILE_BUILDING_NOTE =
+    "Buildings are checked as bounding boxes of their footprint. For L-shaped or rotated buildings this is conservative, so a FAIL near a notch may not be a real collision.";
+const MOBILE_SCOPE_NOTE = "Only the boom is checked, not the carrier body, counterweight or load.";
 
 export interface PlannerViewport {
     addObject(object: THREE.Object3D): void;
     removeObject(object: THREE.Object3D): void;
     frameBounds(bounds: SceneBoundingBoxM): void;
     removeReferenceObject(): void;
+    getViewMode(): ViewMode;
+    setViewMode(mode: ViewMode): void;
+    getMeasurement(): MeasurementState;
+    beginMeasurement(): boolean;
+    clearMeasurement(): void;
+    onMeasurementChange(listener: (state: MeasurementState) => void): () => void;
+    onViewModeChange(listener: (mode: ViewMode) => void): () => void;
 }
 
 export interface PlannerControllerOptions {
@@ -39,7 +62,11 @@ interface LiftInputs {
     readonly radiusM: number;
     readonly windKmh: number | null;
     readonly powerLineClearanceM: number | null;
+    readonly heightClearanceM: number | null;
+    readonly tieInSpacingM: { readonly valueM: number; readonly provenance: string } | null;
 }
+
+type PlannerMode = "tower" | "mobile";
 
 function requireElement<T extends Element>(root: ParentNode, selector: string): T {
     const element = root.querySelector<T>(selector);
@@ -135,7 +162,8 @@ export function createPlannerController({
     projectPanel.innerHTML = createProjectPanelMarkup();
     propertiesPanel.innerHTML = createPropertiesPanelMarkup();
     propertiesPanel.className = "planner-content";
-    requireElement<HTMLElement>(root, "#properties-heading").textContent = "Tower lift check";
+    const propertiesHeading = requireElement<HTMLElement>(root, "#properties-heading");
+    propertiesHeading.textContent = "Tower lift check";
 
     const projectName = requireElement<HTMLElement>(root, "#header-project-name");
     const projectFooter = requireElement<HTMLElement>(root, "#project-footer-text");
@@ -144,9 +172,16 @@ export function createPlannerController({
     const fileInput = requireElement<HTMLInputElement>(root, "#dxf-file");
     const unitSelect = requireElement<HTMLSelectElement>(root, "#dxf-units");
     const fields = requireElement<HTMLFieldSetElement>(root, "#crane-fields");
+    const towerFields = requireElement<HTMLElement>(root, "#tower-fields");
+    const mobileFields = requireElement<HTMLElement>(root, "#mobile-fields");
+    const modeButtons = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-planner-mode]"));
     const craneSelect = requireElement<HTMLSelectElement>(root, "#crane-select");
     const jibSelect = requireElement<HTMLSelectElement>(root, "#jib-select");
     const clearanceField = requireElement<HTMLElement>(root, "#clearance-field");
+    const mobilePowerClearanceField = requireElement<HTMLElement>(root, "#mobile-power-clearance-field");
+    const mobileSweepEnabled = requireElement<HTMLInputElement>(root, "#mobile-sweep-enabled");
+    const mobileSweepFields = requireElement<HTMLElement>(root, "#mobile-sweep-fields");
+    const mobileSlewInput = requireElement<HTMLInputElement>(root, "#mobile-slew");
     const sampleNote = requireElement<HTMLElement>(root, "#sample-note");
     const resultMessage = requireElement<HTMLElement>(root, "#result-message");
     const results = requireElement<HTMLElement>(root, "#results");
@@ -157,10 +192,26 @@ export function createPlannerController({
         radiusM: requireElement<HTMLInputElement>(root, "#radius-m"),
         windKmh: requireElement<HTMLInputElement>(root, "#wind-kmh"),
         clearanceM: requireElement<HTMLInputElement>(root, "#clearance-m"),
+        heightClearanceM: requireElement<HTMLInputElement>(root, "#height-clearance-m"),
+        tieInSpacingM: requireElement<HTMLInputElement>(root, "#tie-in-spacing-m"),
+    };
+    const mobileInputs = {
+        x: requireElement<HTMLInputElement>(root, "#mobile-x"),
+        y: requireElement<HTMLInputElement>(root, "#mobile-y"),
+        boomLengthM: requireElement<HTMLInputElement>(root, "#mobile-boom-length"),
+        boomRadiusM: requireElement<HTMLInputElement>(root, "#mobile-boom-radius"),
+        elevationDeg: requireElement<HTMLInputElement>(root, "#mobile-elevation"),
+        slewDeg: requireElement<HTMLInputElement>(root, "#mobile-slew"),
+        buildingClearanceM: requireElement<HTMLInputElement>(root, "#mobile-building-clearance"),
+        powerLineClearanceM: requireElement<HTMLInputElement>(root, "#mobile-power-clearance"),
+        sweepStartDeg: requireElement<HTMLInputElement>(root, "#mobile-sweep-start"),
+        sweepEndDeg: requireElement<HTMLInputElement>(root, "#mobile-sweep-end"),
+        sweepStepDeg: requireElement<HTMLInputElement>(root, "#mobile-sweep-step"),
     };
 
     const catalogue = loadTowerCatalogue();
     const cranes = catalogue.ok ? catalogue.catalogue.cranes : [];
+    let plannerMode: PlannerMode = "tower";
     let siteObject: THREE.Object3D | null = null;
     let craneObject: THREE.Object3D | null = null;
     let lastFile: File | null = null;
@@ -192,6 +243,15 @@ export function createPlannerController({
         powerLineClearanceM: clearanceField.hidden
             ? null
             : readOptional(inputs.clearanceM, "power-line clearance above 0 m", (value) => value > 0),
+        heightClearanceM: readOptional(inputs.heightClearanceM, "height clearance above 0 m", (value) => value > 0),
+        tieInSpacingM: (() => {
+            const valueM = readOptional(
+                inputs.tieInSpacingM,
+                `tie-in spacing of at least ${MIN_TIE_IN_SPACING_M} m`,
+                (value) => value >= MIN_TIE_IN_SPACING_M,
+            );
+            return valueM === null ? null : { valueM, provenance: "INDICATIVE user-provided tie-in spacing rule" };
+        })(),
     });
 
     const showCrane = (crane: CraneCatalogueEntry, jibM: number, positionM: LiftInputs["positionM"]): void => {
@@ -216,6 +276,146 @@ export function createPlannerController({
         );
     };
 
+    const showMobileResults = (clearance: BoomClearanceResult, sweep?: SwingSweepResult): void => {
+        const readout = document.createElement("div");
+        readout.className = "clearance-readout";
+        readout.dataset.status = sweep ? sweep.overallStatus : clearance.overallStatus;
+
+        const minDistance = sweep ? sweep.worstDistanceM : clearance.minimumDistanceM;
+        const minText = minDistance === null
+            ? "No obstacles checked"
+            : sweep
+              ? `${minDistance.toFixed(3)} m at ${sweep.worstSlewDeg.toFixed(1)}°`
+              : `${minDistance.toFixed(3)} m`;
+        const nearest = sweep ? sweep.worstObstacle : clearance.nearestObstacle;
+        const nearestText = nearest
+            ? `${sweep ? "Critical (smallest margin to its limit)" : "Nearest"}: ${nearest.label} (${nearest.distanceM.toFixed(3)} m)`
+            : "No obstacles with known geometry.";
+        const collides = sweep ? sweep.collides : clearance.collides;
+        const underClearance = sweep ? sweep.underClearance : clearance.underClearance;
+        const overallStatus = sweep ? sweep.overallStatus : clearance.overallStatus;
+        const summaryStatus = collides
+            ? "Collision (0.000 m)"
+            : underClearance
+              ? "Below clearance limit"
+              : overallStatus === "PASS"
+                ? "Meets clearance limits"
+                : sweep && sweep.guaranteedMarginM !== null && sweep.guaranteedMarginM < 0
+                  ? "Not guaranteed between samples"
+                  : "Threshold not checked";
+
+        const badge = textElement("span", overallStatus.replaceAll("_", " "), "check-status");
+        const valueEl = textElement("span", minText, "clearance-readout-value");
+        const heading = document.createElement("div");
+        heading.className = "check-heading";
+        heading.append(badge, valueEl);
+        readout.append(
+            textElement("p", sweep ? "Worst 3D distance along swing (M7)" : "Minimum 3D distance", "clearance-readout-label"),
+            heading,
+            textElement("p", `${summaryStatus}. ${nearestText}`),
+            ...(sweep
+                ? [
+                      textElement(
+                          "p",
+                          `Sweep ${formatNumber(sweep.startSlewDeg, 1)}° → ${formatNumber(sweep.endSlewDeg, 1)}° (step ${formatNumber(sweep.stepDeg, 1)}°, ${sweep.coarseSampleCount} coarse / ${sweep.totalEvaluations} total evaluations). The boom turns directly from pick to set: ${formatNumber(Math.abs(sweep.spanDeg), 1)}° ${sweep.spanDeg < 0 ? "clockwise" : "counter-clockwise"}.`,
+                          "field-note",
+                      ),
+                      ...(sweep.capReached
+                          ? [
+                                textElement(
+                                    "p",
+                                    `Warning: refinement stopped at the ${MAX_SWEEP_SAMPLES}-evaluation limit, so clearance between samples is not guaranteed. Use a larger step or a shorter swing.`,
+                                    "field-note",
+                                ),
+                            ]
+                          : []),
+                  ]
+                : []),
+        );
+
+        const obstacleRows = clearance.obstacles.map((item) => {
+            const limitText = item.requiredClearanceM === null
+                ? "no limit entered"
+                : `limit ${formatNumber(item.requiredClearanceM)} m`;
+            const detail = item.collides
+                ? `Gap: 0.000 m (collides; ${limitText}).`
+                : item.highlightRed
+                  ? `Gap: ${item.distanceM.toFixed(3)} m — ${item.shortfallM.toFixed(3)} m below ${limitText}.`
+                  : `Gap: ${item.distanceM.toFixed(3)} m (${limitText}).`;
+            return resultRow(item.status, item.label, [detail]);
+        });
+
+        const skippedRows = clearance.skippedBuildings.map((item) =>
+            resultRow("NOT_CHECKED", item.label, ["Skipped: height unknown."]),
+        );
+
+        results.replaceChildren(
+            readout,
+            ...obstacleRows,
+            ...skippedRows,
+            textElement(
+                "p",
+                `INDICATIVE boom pivot: offset ${INDICATIVE_BOOM_PIVOT_OFFSET_M} m, height ${INDICATIVE_BOOM_PIVOT_HEIGHT_M} m above z = 0. Horizontal working radius: ${clearance.boom.horizontalRadiusM.toFixed(2)} m.`,
+                "field-note",
+            ),
+            textElement("p", MOBILE_BUILDING_NOTE, "field-note"),
+            textElement("p", MOBILE_SCOPE_NOTE, "field-note"),
+            textElement("p", PLANNING_DISCLAIMER, "results-disclaimer"),
+        );
+    };
+
+    const recalculateMobile = (scene: SiteScene): void => {
+        const positionM = {
+            x: readRequired(mobileInputs.x, "the crane X position"),
+            y: readRequired(mobileInputs.y, "the crane Y position"),
+        };
+        const boomLengthM = readRequired(mobileInputs.boomLengthM, "the boom length");
+        const boomRadiusM = readRequired(mobileInputs.boomRadiusM, "the boom radius");
+        const elevationDeg = readRequired(mobileInputs.elevationDeg, "the boom elevation");
+        const buildingClearanceM = readOptional(
+            mobileInputs.buildingClearanceM,
+            "building clearance (0 m or more)",
+            (value) => value >= 0,
+        );
+        const powerLineClearanceM = mobilePowerClearanceField.hidden
+            ? null
+            : readOptional(mobileInputs.powerLineClearanceM, "power-line clearance (0 m or more)", (value) => value >= 0);
+
+        if (mobileSweepEnabled.checked) {
+            const startSlewDeg = readRequired(mobileInputs.sweepStartDeg, "the pick slew angle");
+            const endSlewDeg = readRequired(mobileInputs.sweepEndDeg, "the set slew angle");
+            const stepDeg = readRequired(mobileInputs.sweepStepDeg, "the sweep step angle");
+            if (stepDeg < 2 || stepDeg > 5) throw new RangeError("Enter a sweep step from 2° to 5°.");
+            const sweep = sweepBoomClearance({
+                scene,
+                boom: { positionM, boomLengthM, boomRadiusM, elevationDeg },
+                startSlewDeg,
+                endSlewDeg,
+                stepDeg,
+                buildingClearanceM,
+                powerLineClearanceM,
+            });
+            craneObject = buildMobileBoomGroup(sweep.worstResult, {
+                startSlewDeg: sweep.startSlewDeg,
+                spanDeg: sweep.spanDeg,
+            });
+            viewport.addObject(craneObject);
+            showMobileResults(sweep.worstResult, sweep);
+            return;
+        }
+
+        const slewDeg = readRequired(mobileInputs.slewDeg, "the slew angle");
+        const clearance = evaluateBoomClearance({
+            scene,
+            boom: { positionM, boomLengthM, boomRadiusM, elevationDeg, slewDeg },
+            buildingClearanceM,
+            powerLineClearanceM,
+        });
+        craneObject = buildMobileBoomGroup(clearance);
+        viewport.addObject(craneObject);
+        showMobileResults(clearance);
+    };
+
     const recalculate = (): void => {
         if (craneObject) viewport.removeObject(craneObject);
         craneObject = null;
@@ -223,10 +423,15 @@ export function createPlannerController({
         resultMessage.textContent = "";
 
         const scene = store.getScene();
-        const crane = selectedCrane();
-        if (!scene || !crane) return;
+        if (!scene) return;
 
         try {
+            if (plannerMode === "mobile") {
+                recalculateMobile(scene);
+                return;
+            }
+            const crane = selectedCrane();
+            if (!crane) return;
             const lift = readInputs();
             const jibM = Number(jibSelect.value);
             const plan = evaluateTowerPlan({ scene, crane, jibM, ...lift });
@@ -235,6 +440,26 @@ export function createPlannerController({
         } catch (error) {
             resultMessage.textContent = errorMessage(error);
         }
+    };
+
+    const setPlannerMode = (mode: PlannerMode): void => {
+        plannerMode = mode;
+        const isMobile = mode === "mobile";
+        towerFields.hidden = isMobile;
+        mobileFields.hidden = !isMobile;
+        propertiesHeading.textContent = isMobile
+            ? mobileSweepEnabled.checked
+                ? "Mobile swing sweep (M7)"
+                : "Mobile boom clearance (M6)"
+            : "Tower lift check";
+        for (const button of modeButtons) {
+            const active = button.dataset.plannerMode === mode;
+            button.classList.toggle("is-active", active);
+            button.setAttribute("aria-pressed", active ? "true" : "false");
+        }
+        const hasScene = Boolean(store.getScene());
+        fields.disabled = isMobile ? !hasScene : !hasScene || !catalogue.ok;
+        recalculate();
     };
 
     const updateJibs = (): void => {
@@ -246,12 +471,14 @@ export function createPlannerController({
         jibSelect.value = String(crane.defaultJibM.value);
     };
 
-    const loadSite = (dxfText: string, name: string, lift: SampleSite["lift"] | null, unitOverride?: UnitOverride): void => {
+    const loadSite = (dxfText: string, name: string, sample: SampleSite | null, unitOverride?: UnitOverride): void => {
         // Parse and build first, so a bad file leaves the current site untouched.
         const scene = importSiteFromDxf(dxfText, unitOverride ? { name, unitOverride } : { name });
         const nextSite = buildSiteGroup(scene);
         nextSite.name = "Site";
 
+        // A replacement site invalidates any measurement on the previous ground plane.
+        viewport.clearMeasurement();
         viewport.removeReferenceObject();
         if (siteObject) viewport.removeObject(siteObject);
         siteObject = nextSite;
@@ -260,16 +487,34 @@ export function createPlannerController({
         store.setScene(scene);
 
         for (const input of Object.values(inputs)) input.value = "";
-        if (lift) {
+        for (const input of Object.values(mobileInputs)) input.value = "";
+        if (sample) {
+            const { lift, mobileBoom } = sample;
             inputs.mastX.value = String(lift.mastX);
             inputs.mastY.value = String(lift.mastY);
             inputs.loadT.value = String(lift.loadT);
             inputs.radiusM.value = String(lift.radiusM);
             inputs.clearanceM.value = String(lift.clearanceM);
+            inputs.heightClearanceM.value = String(lift.heightClearanceM);
+            mobileInputs.powerLineClearanceM.value = String(lift.clearanceM);
+            if (mobileBoom) {
+                mobileInputs.x.value = String(mobileBoom.x);
+                mobileInputs.y.value = String(mobileBoom.y);
+                mobileInputs.boomLengthM.value = String(mobileBoom.boomLengthM);
+                mobileInputs.boomRadiusM.value = String(mobileBoom.boomRadiusM);
+                mobileInputs.elevationDeg.value = String(mobileBoom.elevationDeg);
+                mobileInputs.slewDeg.value = String(mobileBoom.slewDeg);
+                mobileInputs.buildingClearanceM.value = String(mobileBoom.buildingClearanceM);
+                mobileInputs.sweepStartDeg.value = String(mobileBoom.sweepStartDeg);
+                mobileInputs.sweepEndDeg.value = String(mobileBoom.sweepEndDeg);
+                mobileInputs.sweepStepDeg.value = String(mobileBoom.sweepStepDeg);
+            }
         }
-        clearanceField.hidden = !scene.powerLines.some((line) => line.clearanceM === null);
-        sampleNote.hidden = lift === null;
-        fields.disabled = !catalogue.ok;
+        const needsPowerClearance = scene.powerLines.some((line) => line.clearanceM === null);
+        clearanceField.hidden = !needsPowerClearance;
+        mobilePowerClearanceField.hidden = !needsPowerClearance;
+        sampleNote.hidden = sample === null;
+        fields.disabled = plannerMode === "mobile" ? false : !catalogue.ok;
         projectName.textContent = scene.name;
         projectFooter.textContent = `${scene.name} loaded`;
         siteDetails.replaceChildren(...describeSite(scene));
@@ -303,6 +548,95 @@ export function createPlannerController({
         tryLoadSite(() => loadSite(text, file.name.replace(/\.dxf$/i, ""), null, unit || undefined));
     };
 
+    const viewModeButtons = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-view-mode]"));
+    const viewportHeading = requireElement<HTMLElement>(root, "#viewport-heading");
+    const interactionHint = requireElement<HTMLElement>(root, "#viewport-interaction-hint");
+    const measureButton = requireElement<HTMLButtonElement>(root, "#measure-distance");
+    const measurementClearButton = requireElement<HTMLButtonElement>(root, "#measurement-clear");
+    const measurementPanel = requireElement<HTMLElement>(root, ".viewport-measurement");
+    const measurementStatus = requireElement<HTMLElement>(root, "#measurement-status");
+
+    const syncMeasurementUi = (state: MeasurementState = viewport.getMeasurement()): void => {
+        const isPlan = viewport.getViewMode() === "plan";
+        measurementPanel.dataset.mode = isPlan ? "plan" : "3d";
+        const awaitingPoint =
+            state.status === "awaiting-first" || state.status === "awaiting-second";
+
+        measureButton.disabled = !isPlan;
+        measureButton.setAttribute("aria-pressed", awaitingPoint ? "true" : "false");
+        measureButton.title = isPlan
+            ? "Measure a horizontal distance"
+            : "Switch to Plan view to measure a distance";
+        measurementClearButton.disabled = state.status === "idle";
+        measurementClearButton.textContent = awaitingPoint ? "Cancel" : "Clear";
+        measurementClearButton.setAttribute(
+            "aria-label",
+            awaitingPoint ? "Cancel measurement" : "Clear measurement",
+        );
+        measurementStatus.dataset.status = state.status;
+
+        if (!isPlan) {
+            measurementStatus.textContent = "Switch to Plan view to measure a distance.";
+            return;
+        }
+
+        switch (state.status) {
+            case "idle":
+                measurementStatus.textContent = "Select Measure to measure a distance.";
+                break;
+            case "awaiting-first":
+                measurementStatus.textContent = "Select the first point. Esc to cancel.";
+                break;
+            case "awaiting-second":
+                measurementStatus.textContent = "Select the second point. Esc to cancel.";
+                break;
+            case "completed": {
+                const formatted = formatMeasurementDistance(state.distanceM);
+                measurementStatus.textContent = formatted
+                    ? `Horizontal distance: ${formatted}`
+                    : "Measurement unavailable.";
+                break;
+            }
+        }
+    };
+
+    const syncViewModeUi = (): void => {
+        const mode = viewport.getViewMode();
+        for (const button of viewModeButtons) {
+            const isActive = button.dataset.viewMode === mode;
+            button.classList.toggle("is-active", isActive);
+            button.setAttribute("aria-pressed", isActive ? "true" : "false");
+        }
+        const isPlan = mode === "plan";
+        viewportHeading.textContent = isPlan ? "Plan Viewport" : "3D Viewport";
+        interactionHint.textContent = isPlan
+            ? "Drag to pan; scroll or pinch to zoom."
+            : "Orbit · pan · zoom";
+        syncMeasurementUi();
+    };
+
+    for (const button of viewModeButtons) {
+        button.addEventListener("click", () => {
+            const mode = button.dataset.viewMode;
+            if (mode !== "3d" && mode !== "plan") return;
+            viewport.setViewMode(mode);
+            syncViewModeUi();
+        });
+    }
+
+    measureButton.addEventListener("click", () => {
+        viewport.beginMeasurement();
+        syncMeasurementUi();
+    });
+    measurementClearButton.addEventListener("click", () => {
+        viewport.clearMeasurement();
+        syncMeasurementUi();
+    });
+
+    viewport.onMeasurementChange((state) => syncMeasurementUi(state));
+    viewport.onViewModeChange(() => syncViewModeUi());
+    syncViewModeUi();
+
     if (catalogue.ok) {
         craneSelect.append(...cranes.map((crane) => optionElement(crane.name, crane.id)));
         craneSelect.value = catalogue.catalogue.defaultCraneId;
@@ -317,7 +651,7 @@ export function createPlannerController({
         loadSequence += 1;
         lastFile = null;
         unitSelect.value = "";
-        tryLoadSite(() => loadSite(sample.dxf, sample.name, sample.lift));
+        tryLoadSite(() => loadSite(sample.dxf, sample.name, sample));
     };
     requireElement<HTMLButtonElement>(root, "#load-low-rise").addEventListener("click", () => loadSample(LOW_RISE_SAMPLE));
     requireElement<HTMLButtonElement>(root, "#load-sample").addEventListener("click", () => loadSample(HIGH_RISE_SAMPLE));
@@ -336,7 +670,43 @@ export function createPlannerController({
         recalculate();
     });
     jibSelect.addEventListener("change", recalculate);
+    // A sweep can take tens of milliseconds, so typing in a Mobile field with the sweep on waits for a short
+    // pause (or for the field to be committed with Tab/Enter) instead of recalculating on every key press.
+    let sweepTimer: ReturnType<typeof setTimeout> | undefined;
+    const recalculateNow = (): void => {
+        if (sweepTimer !== undefined) clearTimeout(sweepTimer);
+        sweepTimer = undefined;
+        recalculate();
+    };
+    const recalculateSoon = (): void => {
+        if (plannerMode !== "mobile" || !mobileSweepEnabled.checked) {
+            recalculateNow();
+            return;
+        }
+        if (sweepTimer !== undefined) clearTimeout(sweepTimer);
+        sweepTimer = setTimeout(recalculateNow, SWEEP_RECALCULATION_DELAY_MS);
+    };
     for (const input of Object.values(inputs)) input.addEventListener("input", recalculate);
+    for (const input of Object.values(mobileInputs)) {
+        input.addEventListener("input", recalculateSoon);
+        input.addEventListener("change", recalculateNow);
+    }
+    mobileSweepEnabled.addEventListener("change", () => {
+        mobileSweepFields.hidden = !mobileSweepEnabled.checked;
+        mobileSlewInput.disabled = mobileSweepEnabled.checked;
+        if (plannerMode === "mobile") {
+            propertiesHeading.textContent = mobileSweepEnabled.checked
+                ? "Mobile swing sweep (M7)"
+                : "Mobile boom clearance (M6)";
+        }
+        recalculateNow();
+    });
+    for (const button of modeButtons) {
+        button.addEventListener("click", () => {
+            const mode = button.dataset.plannerMode;
+            if (mode === "tower" || mode === "mobile") setPlannerMode(mode);
+        });
+    }
     root.querySelectorAll<HTMLButtonElement>("[data-scroll-target]").forEach((button) => {
         button.addEventListener("click", () => {
             const section = requireElement<HTMLElement>(root, `#${button.dataset.scrollTarget}`);

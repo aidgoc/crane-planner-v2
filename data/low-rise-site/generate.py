@@ -71,7 +71,7 @@ def build():
 META = {
     "name": "DGOC low-rise sample site (synthetic)",
     "disclaimer": "Synthetic teaching site. Not a real project. Loads and clearances are INDICATIVE sample values, not sourced data.",
-    "example_lift": {"mast_x": 40, "mast_y": 36, "load_t": 2, "radius_m": 20},
+    "example_lift": {"mast_x": 40, "mast_y": 36, "load_t": 2, "radius_m": 20, "height_clearance_m": 5},
     "power_line": {
         "clearance_m": 6,
         "clearance_note": "INDICATIVE sample value; the real figure comes from the local electricity authority",
