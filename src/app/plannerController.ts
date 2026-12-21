@@ -21,6 +21,8 @@ import { createSceneStore, type SceneStore } from "../scene/sceneStore";
 import type { DxfLengthUnit } from "../scene/units";
 import { importSiteFromDxf } from "../site/dxfImporter";
 import { loadTowerCatalogue } from "../tower/catalogue";
+import { assessedLoadT, describeLiftLoad } from "../tower/liftLoad";
+import type { LiftLoad, LiftLoadMode } from "../tower/liftLoad";
 import type { PickEvaluationResult } from "../tower/pick";
 import type { CraneCatalogueEntry } from "../tower/types";
 import { buildMobileBoomGroup } from "../viewport/mobileLayer";
@@ -64,7 +66,7 @@ type UnitOverride = Exclude<DxfLengthUnit, "unitless">;
 
 interface LiftInputs {
     readonly positionM: { readonly x: number; readonly y: number };
-    readonly loadT: number;
+    readonly load: LiftLoad;
     readonly radiusM: number;
     readonly slewDeg: number;
     readonly windKmh: number | null;
@@ -146,11 +148,12 @@ function resultRow(status: CheckStatus | PickEvaluationResult["status"], title: 
     return row;
 }
 
-function describePick(pick: PickEvaluationResult, crane: CraneCatalogueEntry): string[] {
-    if ("message" in pick) return [pick.message];
+function describePick(pick: PickEvaluationResult, crane: CraneCatalogueEntry, load: LiftLoad): string[] {
+    if ("message" in pick) return [pick.message, describeLiftLoad(load)];
     const source = crane.sources[pick.capacityProvenance.sourceId];
     return [
         `${formatNumber(pick.loadT, 3)} t load against ${pick.adjustedCapacityT.toFixed(2)} t capacity: ${pick.utilisationPct.toFixed(1)}% used.`,
+        describeLiftLoad(load),
         `Chart radius used: ${formatNumber(pick.chartRadiusM)} m for a ${formatNumber(pick.requestedRadiusM)} m hook radius.`,
         source ? `Source: ${source.document}, page ${source.page}.` : "Source not recorded.",
         ...(pick.windFactor === 1
@@ -216,10 +219,14 @@ export function createPlannerController({
     const sampleNote = requireElement<HTMLElement>(root, "#sample-note");
     const resultMessage = requireElement<HTMLElement>(root, "#result-message");
     const results = requireElement<HTMLElement>(root, "#results");
+    const loadModeSelect = requireElement<HTMLSelectElement>(root, "#load-mode");
+    const suspendedFields = requireElement<HTMLElement>(root, "#suspended-fields");
     const inputs = {
         mastX: requireElement<HTMLInputElement>(root, "#mast-x"),
         mastY: requireElement<HTMLInputElement>(root, "#mast-y"),
-        loadT: requireElement<HTMLInputElement>(root, "#load-t"),
+        payloadT: requireElement<HTMLInputElement>(root, "#load-t"),
+        riggingT: requireElement<HTMLInputElement>(root, "#rigging-t"),
+        hookBlockT: requireElement<HTMLInputElement>(root, "#hook-block-t"),
         radiusM: requireElement<HTMLInputElement>(root, "#radius-m"),
         slewDeg: requireElement<HTMLInputElement>(root, "#slew-deg"),
         windKmh: requireElement<HTMLInputElement>(root, "#wind-kmh"),
@@ -267,9 +274,25 @@ export function createPlannerController({
         return Number(value);
     };
 
+    const setLoadMode = (mode: LiftLoadMode): void => {
+        loadModeSelect.value = mode;
+        suspendedFields.hidden = mode === "payload_only";
+    };
+
+    const readLoad = (): LiftLoad => {
+        const payloadT = readRequired(inputs.payloadT, "the payload");
+        if (loadModeSelect.value === "payload_only") return { mode: "payload_only", payloadT };
+        return {
+            mode: "total_suspended",
+            payloadT,
+            riggingT: readRequired(inputs.riggingT, "the rigging mass (0 if none)"),
+            hookBlockT: readRequired(inputs.hookBlockT, "the hook block mass (0 if none)"),
+        };
+    };
+
     const readInputs = (): LiftInputs => ({
         positionM: { x: readRequired(inputs.mastX, "the mast X position"), y: readRequired(inputs.mastY, "the mast Y position") },
-        loadT: readRequired(inputs.loadT, "the load"),
+        load: readLoad(),
         radiusM: readRequired(inputs.radiusM, "the hook radius"),
         slewDeg: readOptional(inputs.slewDeg, "jib direction", () => true) ?? 0,
         windKmh: readOptional(inputs.windKmh, "wind speed", (value) => value >= 0),
@@ -307,9 +330,9 @@ export function createPlannerController({
         return craneRings(options);
     };
 
-    const showResults = (plan: TowerPlanResult, crane: CraneCatalogueEntry, rings: readonly CraneRing[]): void => {
+    const showResults = (plan: TowerPlanResult, crane: CraneCatalogueEntry, load: LiftLoad, rings: readonly CraneRing[]): void => {
         results.replaceChildren(
-            resultRow(plan.pick.status, "Load against crane capacity", describePick(plan.pick, crane)),
+            resultRow(plan.pick.status, "Load against crane capacity", describePick(plan.pick, crane, load)),
             ...plan.checks.map((check) => resultRow(check.status, check.title, [check.message])),
             ...(rings.length > 0 ? [ringLegend(rings)] : []),
             textElement("p", SLEW_RADIUS_NOTE, "field-note"),
@@ -522,8 +545,8 @@ export function createPlannerController({
             if (!crane) return;
             const lift = readInputs();
             const jibM = Number(jibSelect.value);
-            const plan = evaluateTowerPlan({ scene, crane, jibM, ...lift });
-            showResults(plan, crane, showCrane(crane, jibM, lift, plan));
+            const plan = evaluateTowerPlan({ scene, crane, jibM, ...lift, loadT: assessedLoadT(lift.load) });
+            showResults(plan, crane, lift.load, showCrane(crane, jibM, lift, plan));
         } catch (error) {
             resultMessage.textContent = errorMessage(error);
         } finally {
@@ -577,12 +600,13 @@ export function createPlannerController({
         store.setScene(scene);
 
         for (const input of Object.values(inputs)) input.value = "";
+        setLoadMode("payload_only");
         for (const input of Object.values(mobileInputs)) input.value = "";
         if (sample) {
             const { lift, mobileBoom } = sample;
             inputs.mastX.value = String(lift.mastX);
             inputs.mastY.value = String(lift.mastY);
-            inputs.loadT.value = String(lift.loadT);
+            inputs.payloadT.value = String(lift.loadT);
             inputs.radiusM.value = String(lift.radiusM);
             inputs.clearanceM.value = String(lift.clearanceM);
             inputs.heightClearanceM.value = String(lift.heightClearanceM);
@@ -766,6 +790,10 @@ export function createPlannerController({
         recalculate();
     });
     jibSelect.addEventListener("change", recalculate);
+    loadModeSelect.addEventListener("change", () => {
+        setLoadMode(loadModeSelect.value as LiftLoadMode);
+        recalculate();
+    });
     // A sweep can take tens of milliseconds, so typing in a Mobile field with the sweep on waits for a short
     // pause (or for the field to be committed with Tab/Enter) instead of recalculating on every key press.
     let sweepTimer: ReturnType<typeof setTimeout> | undefined;
