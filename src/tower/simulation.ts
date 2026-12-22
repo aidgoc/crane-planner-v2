@@ -39,7 +39,12 @@ const POSITION_TOLERANCE = 1e-6;
 /**
  * Validates a crane simulation state for finite, reasonable values.
  */
-function validateState(state: CraneSimulationState, label: string): SimulationStepFailure | null {
+function validateState(
+    state: CraneSimulationState,
+    label: string,
+    trolleyRangeM: Readonly<[number, number]>,
+    hookHeightRangeM: Readonly<[number, number]>,
+): SimulationStepFailure | null {
     const isCurrent = label === "Current";
     const issuePrefix = isCurrent ? "current" : "target";
     if (
@@ -64,11 +69,18 @@ function validateState(state: CraneSimulationState, label: string): SimulationSt
             message: `${label} state contains non-finite values.`,
         };
     }
-    if (state.pose.trolleyRadiusM < 0 || state.pose.hookHeightM < 0) {
+    if (state.pose.trolleyRadiusM < trolleyRangeM[0] || state.pose.trolleyRadiusM > trolleyRangeM[1]) {
         return {
             status: "INVALID",
             issue: `invalid-${issuePrefix}-pose` as SimulationIssue,
-            message: `${label} state has negative radius or height.`,
+            message: `${label} trolley radius ${state.pose.trolleyRadiusM} is outside travel range [${trolleyRangeM[0]}, ${trolleyRangeM[1]}].`,
+        };
+    }
+    if (state.pose.hookHeightM < hookHeightRangeM[0] || state.pose.hookHeightM > hookHeightRangeM[1]) {
+        return {
+            status: "INVALID",
+            issue: `invalid-${issuePrefix}-pose` as SimulationIssue,
+            message: `${label} hook height ${state.pose.hookHeightM} is outside travel range [${hookHeightRangeM[0]}, ${hookHeightRangeM[1]}].`,
         };
     }
     // Velocity limit validation is done in stepSimulation with the input limits
@@ -629,10 +641,20 @@ function stepLinearAxis(
     // a direction-transformed interval with potentially inverted bounds.
     const clampedPos = clamp(result.newPos, minPos, maxPos);
 
+    // If the integrator overshot the travel range, the crane hit a hard
+    // boundary. Zero outward velocity at the boundary (physical hard stop).
+    let newVel = result.newVel;
+    if (result.newPos < minPos && newVel < -POSITION_TOLERANCE) {
+        newVel = 0;
+    }
+    if (result.newPos > maxPos && newVel > POSITION_TOLERANCE) {
+        newVel = 0;
+    }
+
     return {
         status: "ok",
         newPos: clampedPos,
-        newVel: result.newVel,
+        newVel,
         complete: result.complete,
         distance: result.distance,
         averageVelocity: result.averageVelocity,
@@ -737,7 +759,10 @@ export function stepSimulation(input: SimulationStepInput): SimulationStepOutcom
     const dtError = validateDt(input.dt);
     if (dtError) return dtError;
 
-    const currentError = validateState(input.current, "Current");
+    const rangesError = validateRanges(input.trolleyRangeM, input.hookHeightRangeM);
+    if (rangesError) return rangesError;
+
+    const currentError = validateState(input.current, "Current", input.trolleyRangeM, input.hookHeightRangeM);
     if (currentError) return currentError;
 
     const targetError = validatePose(input.target, "Target");
@@ -745,9 +770,6 @@ export function stepSimulation(input: SimulationStepInput): SimulationStepOutcom
 
     const limitsError = validateLimits(input.limits);
     if (limitsError) return limitsError;
-
-    const rangesError = validateRanges(input.trolleyRangeM, input.hookHeightRangeM);
-    if (rangesError) return rangesError;
 
     // Validate initial velocities against configured limits
     const velocityError = validateVelocities(input.current, input.limits, "Current");

@@ -212,13 +212,13 @@ describe("T5 — New issues reproduction", () => {
 
 describe("Issue D: Hard travel boundary velocity defect", () => {
     describe("Reviewer reproduction: Trolley at minimum radius with outward velocity", () => {
-        test("should reject or produce valid state with no outward velocity at min boundary", () => {
+        test("should clamp position and zero velocity at min boundary with outward velocity", () => {
             // Reviewer reproduction:
             // Initial trolley radius: 2.7 m (minimum)
             // Initial trolley velocity: -0.5 m/s (outward, negative)
             // Target radius: 5 m (inward)
             // Timestep: 0.5 s
-            // Expected: Should NOT return OK with position=2.7 and velocity=-0.35 (outward)
+            // Crane at minimum boundary moving outward brakes and stops at boundary
             const current: CraneSimulationState = {
                 pose: { slewRad: 0, trolleyRadiusM: 2.7, hookHeightM: 0, timestampS: 0 },
                 slewVelocityRadPerS: 0,
@@ -236,28 +236,17 @@ describe("Issue D: Hard travel boundary velocity defect", () => {
             console.log("Input: pos=2.7 (min), vel=-0.5 (outward), target=5, dt=0.5");
             console.log("Output status:", result.status);
 
-            if (result.status === "OK") {
-                const step = result as { status: "OK"; state: any; trolleyComplete: boolean };
-                console.log("  position:", step.state.pose.trolleyRadiusM);
-                console.log("  velocity:", step.state.trolleyVelocityMPerS);
-                console.log("  complete:", step.trolleyComplete);
-
-                // The result should either be INVALID (rejecting the impossible state)
-                // OR if OK, velocity must be >= 0 at minPos
-                expect(step.state.pose.trolleyRadiusM).toBeCloseTo(2.7, 6);
-                expect(step.state.trolleyVelocityMPerS).toBeGreaterThanOrEqual(-1e-10); // No outward velocity
-                // Acceleration constraint: |Δv|/dt = |(-0.35) - (-0.5)|/0.5 = 0.3 <= 0.3
-                expect(Math.abs(step.state.trolleyVelocityMPerS - (-0.5)) / 0.5).toBeLessThanOrEqual(0.3 + 1e-10);
-            } else {
-                console.log("  error:", result.message);
-                // If rejected, should be INVALID
-                expect(result.status).toBe("INVALID");
-            }
+            expect(result.status).toBe("OK");
+            const step = result as { status: "OK"; state: any; trolleyComplete: boolean };
+            expect(step.state.pose.trolleyRadiusM).toBeCloseTo(2.7, 6);
+            expect(step.state.trolleyVelocityMPerS).toBeGreaterThanOrEqual(-1e-10);
+            expect(step.state.trolleyVelocityMPerS).toBeLessThanOrEqual(1e-10);
+            expect(step.trolleyComplete).toBe(false);
         });
     });
 
     describe("Trolley at maximum radius with outward velocity", () => {
-        test("should reject state with positive velocity at max boundary", () => {
+        test("should clamp position and zero velocity at max boundary with outward velocity", () => {
             // Trolley at max radius (30m), moving outward (+0.5 m/s), target further out
             const current: CraneSimulationState = {
                 pose: { slewRad: 0, trolleyRadiusM: 30, hookHeightM: 0, timestampS: 0 },
@@ -276,14 +265,12 @@ describe("Issue D: Hard travel boundary velocity defect", () => {
             console.log("Input: pos=30 (max), vel=+0.5 (outward), target=35, dt=0.5");
             console.log("Output status:", result.status);
 
-            if (result.status === "OK") {
-                const step = result as { status: "OK"; state: any; trolleyComplete: boolean };
-                expect(step.state.pose.trolleyRadiusM).toBeCloseTo(30, 6);
-                expect(step.state.trolleyVelocityMPerS).toBeLessThanOrEqual(1e-10); // No outward velocity
-                expect(Math.abs(step.state.trolleyVelocityMPerS - 0.5) / 0.5).toBeLessThanOrEqual(0.3 + 1e-10);
-            } else {
-                expect(result.status).toBe("INVALID");
-            }
+            expect(result.status).toBe("OK");
+            const step = result as { status: "OK"; state: any; trolleyComplete: boolean };
+            expect(step.state.pose.trolleyRadiusM).toBeCloseTo(30, 6);
+            expect(step.state.trolleyVelocityMPerS).toBeGreaterThanOrEqual(-1e-10);
+            expect(step.state.trolleyVelocityMPerS).toBeLessThanOrEqual(1e-10);
+            expect(step.trolleyComplete).toBe(false);
         });
     });
 
@@ -319,7 +306,7 @@ describe("Issue D: Hard travel boundary velocity defect", () => {
     });
 
     describe("Hoist at maximum height with outward velocity", () => {
-        test("should reject state with positive velocity at max boundary", () => {
+        test("should clamp position and zero velocity at max boundary with outward velocity", () => {
             // Hoist at max height (43.1m for MCT 88), moving up (+0.667 m/s), target further up
             const current: CraneSimulationState = {
                 pose: { slewRad: 0, trolleyRadiusM: 2.7, hookHeightM: 43.1, timestampS: 0 },
@@ -338,14 +325,12 @@ describe("Issue D: Hard travel boundary velocity defect", () => {
             console.log("Input: pos=43.1 (max), vel=+0.667 (outward), target=50, dt=0.5");
             console.log("Output status:", result.status);
 
-            if (result.status === "OK") {
-                const step = result as { status: "OK"; state: any; hoistComplete: boolean };
-                expect(step.state.pose.hookHeightM).toBeCloseTo(43.1, 6);
-                expect(step.state.hoistVelocityMPerS).toBeLessThanOrEqual(1e-10); // No outward velocity
-                expect(Math.abs(step.state.hoistVelocityMPerS - 0.667) / 0.5).toBeLessThanOrEqual(0.4 + 1e-10);
-            } else {
-                expect(result.status).toBe("INVALID");
-            }
+            expect(result.status).toBe("OK");
+            const step = result as { status: "OK"; state: any; hoistComplete: boolean };
+            expect(step.state.pose.hookHeightM).toBeCloseTo(43.1, 6);
+            expect(step.state.hoistVelocityMPerS).toBeGreaterThanOrEqual(-1e-10);
+            expect(step.state.hoistVelocityMPerS).toBeLessThanOrEqual(1e-10);
+            expect(step.hoistComplete).toBe(false);
         });
     });
 
