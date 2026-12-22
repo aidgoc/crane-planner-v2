@@ -76,7 +76,7 @@ export function buildMobileBoomGroup(
     sweepSector?: SweepSectorOverlay,
 ): THREE.Group {
     const group = new THREE.Group();
-    group.name = "Mobile boom (M6)";
+    group.name = "Mobile boom";
     group.userData.underClearance = result.underClearance;
     group.userData.collides = result.collides;
 
