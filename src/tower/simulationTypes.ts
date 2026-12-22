@@ -123,7 +123,8 @@ export type SimulationIssue =
     | "invalid-limits"
     | "invalid-ranges"
     | "unsupported-crane-type"
-    | "missing-catalogue-data";
+    | "missing-catalogue-data"
+    | "integration-failure";
 
 /**
  * Successful simulation step result with metadata.

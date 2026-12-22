@@ -563,17 +563,15 @@ describe("T5 — stepSimulation: velocity accumulation across steps", () => {
             }
         }
 
-        // With dt=0.1 and no damping, the system oscillates around the target.
-        // Verify it oscillates around the target (5m) - position should be within
-        // the oscillation bounds (approximately 3.4 to 5.1 for this setup)
-        expect(state.pose.trolleyRadiusM).toBeGreaterThanOrEqual(3.0);
-        expect(state.pose.trolleyRadiusM).toBeLessThanOrEqual(6.0);
-        // Velocity should be bounded by max velocity
+        // The crane decelerates and converges to the target without sustained
+        // oscillation. Small per-step overshoot is expected with discrete dt.
+        expect(state.pose.trolleyRadiusM).toBeCloseTo(5.0, 2);
+        expect(state.trolleyVelocityMPerS).toBeCloseTo(0.0, 2);
+        // Velocity should be bounded by max velocity throughout
         expect(Math.abs(state.trolleyVelocityMPerS)).toBeLessThanOrEqual(0.5 + 1e-10);
-        // The oscillation should be centered roughly around the target (5m)
-        // The min/max observed during the run should bracket the target
-        expect(minPos).toBeLessThan(5);
-        expect(maxPos).toBeGreaterThan(5);
+        // Position stays within [start, target + small overshoot]
+        expect(minPos).toBeGreaterThanOrEqual(2.7);
+        expect(maxPos).toBeLessThanOrEqual(5.05);
     });
 });
 

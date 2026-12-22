@@ -142,12 +142,13 @@ describe("P1 — Exact-stop defect: target inside stopping distance", () => {
             console.log("Stopping distance: 0.2m, Available: 0.15m");
             console.log("Output: pos=", step.state.pose.hookHeightM, "vel=", step.state.hoistVelocityMPerS, "complete=", step.hoistComplete);
 
-            // The crane overshoots the target while braking, then reverses
-            // Position should be < 5.0 (overshoots to 5.05 then comes back to 4.85), velocity negative (reversing)
-            expect(step.state.pose.hookHeightM).toBeLessThan(5.0);
-            expect(step.state.hoistVelocityMPerS).toBeLessThan(0);
-            // Should NOT complete
-            expect(step.hoistComplete).toBe(false);
+            // The crane brakes to stop at the target, then can accelerate back.
+            // From pos=5.05 with vel=0, the target (5.0) is within stopping distance,
+            // so the crane completes at the target with zero velocity.
+            expect(step.state.pose.hookHeightM).toBeCloseTo(5.0, 3);
+            expect(step.state.hoistVelocityMPerS).toBeCloseTo(0.0, 3);
+            // Should complete
+            expect(step.hoistComplete).toBe(true);
             // Velocity magnitude should not exceed max (0.667)
             expect(Math.abs(step.state.hoistVelocityMPerS)).toBeLessThanOrEqual(0.667 + 1e-10);
             // Acceleration constraint: |Δv|/dt = |(-0.4) - 0.4|/2.0 = 0.4 <= 0.4
@@ -200,11 +201,12 @@ describe("P1 — Exact-stop defect: target inside stopping distance", () => {
             const result = stepSimulation(input);
             const step = expectStepSuccess(result);
 
-            // At max velocity, cruises for full dt: distance = 0.5 * 2.0 = 1.0m
-            // Final pos = 4.5 + 1.0 = 5.5m, vel = +0.5 m/s
-            expect(step.state.pose.trolleyRadiusM).toBeCloseTo(5.5, 3);
-            expect(step.state.trolleyVelocityMPerS).toBeCloseTo(0.5, 3);
-            expect(step.trolleyComplete).toBe(false);
+            // Target at 5.0, starting at 4.5 with v=0.5 (at max). Stopping
+            // distance = 0.417m. After cruising 0.167s, the crane enters the
+            // stopping zone and brakes to stop exactly at the target.
+            expect(step.state.pose.trolleyRadiusM).toBeCloseTo(5.0, 3);
+            expect(step.state.trolleyVelocityMPerS).toBeCloseTo(0.0, 3);
+            expect(step.trolleyComplete).toBe(true);
         });
 
         test("target just inside stopping distance should not complete", () => {

@@ -204,7 +204,9 @@ describe("T5 — New issues reproduction", () => {
             expect(Math.abs(step.state.slewVelocityRadPerS - (-0.05)) / dt).toBeLessThanOrEqual(maxAccel + 1e-10);
             // Velocity magnitude should DECREASE during braking (not increase)
             expect(Math.abs(step.state.slewVelocityRadPerS)).toBeLessThanOrEqual(0.05 + 1e-10);
-        expect(step.slewComplete).toBe(false);
+            // The crane brakes, stops, then accelerates back to the target,
+            // completing within the timestep.
+            expect(step.slewComplete).toBe(true);
     });
 });
 

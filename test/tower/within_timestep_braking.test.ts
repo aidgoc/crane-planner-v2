@@ -78,11 +78,11 @@ describe("T5 — Within-timestep braking regression", () => {
             expect(step.trolleyComplete).toBe(true);
         });
 
-        test("target just inside stopping distance should overshoot and reverse", () => {
+        test("target just inside stopping distance should complete at target", () => {
             // Start at pos=1.0 with vel=1, target=1.4, so available=0.4 < stopping=0.5
-            // Physics: brake for 1s to pos=1.5, vel=0; then accelerate toward target (negative) for 1s
-            // pos = 1.5 - 0.5 = 1.0, vel = -1
-            // The crane overshoots to 1.5 then reverses, but doesn't reach target in remaining time
+            // Physics: brake for 1s to pos=1.5, vel=0; then accelerate back to target
+            // From pos=1.5, target is 0.1m away - within braking distance from rest,
+            // so the crane completes at the target with zero velocity.
             const current = { pose: { slewRad: 0, trolleyRadiusM: 1.0, hookHeightM: 0, timestampS: 0 }, slewVelocityRadPerS: 0, trolleyVelocityMPerS: 1, hoistVelocityMPerS: 0 };
             const target = { slewRad: 0, trolleyRadiusM: 1.4, hookHeightM: 0, timestampS: 0 };
             const input = { current, target, dt: 2.0, limits, trolleyRangeM: [0, 10] as const, hookHeightRangeM: [0, 10] as const };
@@ -93,13 +93,16 @@ describe("T5 — Within-timestep braking regression", () => {
             console.log("=== Target just inside stopping distance ===");
             console.log("Output: pos=", step.state.pose.trolleyRadiusM, "vel=", step.state.trolleyVelocityMPerS, "complete=", step.trolleyComplete);
 
-            // Should overshoot to 1.5 then reverse to 1.0 with negative velocity
-            expect(step.state.pose.trolleyRadiusM).toBeCloseTo(1.0, 3);
-            expect(step.state.trolleyVelocityMPerS).toBeCloseTo(-1.0, 3);
-            expect(step.trolleyComplete).toBe(false);
+            // Crane brakes to 1.5, then accelerates back to complete at 1.4
+            expect(step.state.pose.trolleyRadiusM).toBeCloseTo(1.4, 3);
+            expect(step.state.trolleyVelocityMPerS).toBeCloseTo(0.0, 3);
+            expect(step.trolleyComplete).toBe(true);
         });
 
-        test("initial nonzero velocity with target reversal", () => {
+        test("initial nonzero velocity toward target completes within timestep", () => {
+            // pos=1, vel=-0.5 (moving toward target at 0.5), dt=2.0
+            // Triangular profile: peak vel = sqrt((0.5^2 + 2*1*0.5)/2) = 0.79
+            // Time to complete: ~1.08s < 2.0s, so should complete
             const current = { pose: { slewRad: 0, trolleyRadiusM: 1, hookHeightM: 0, timestampS: 0 }, slewVelocityRadPerS: 0, trolleyVelocityMPerS: -0.5, hoistVelocityMPerS: 0 };
             const target = { slewRad: 0, trolleyRadiusM: 0.5, hookHeightM: 0, timestampS: 0 };
             const input = { current, target, dt: 2.0, limits, trolleyRangeM: [0, 10] as const, hookHeightRangeM: [0, 10] as const };
@@ -107,10 +110,12 @@ describe("T5 — Within-timestep braking regression", () => {
             const result = stepSimulation(input);
             const step = result.status === "OK" ? result : (() => { throw new Error(`Expected OK, got ${result.status}: ${result.message}`) })();
 
-            console.log("=== Initial nonzero velocity with reversal ===");
+            console.log("=== Initial nonzero velocity toward target ===");
             console.log("Output: pos=", step.state.pose.trolleyRadiusM, "vel=", step.state.trolleyVelocityMPerS, "complete=", step.trolleyComplete);
 
-            expect(step.trolleyComplete).toBe(false);
+            expect(step.state.pose.trolleyRadiusM).toBeCloseTo(0.5, 3);
+            expect(step.state.trolleyVelocityMPerS).toBeCloseTo(0.0, 3);
+            expect(step.trolleyComplete).toBe(true);
             expect(Math.abs(step.state.trolleyVelocityMPerS)).toBeLessThanOrEqual(1.0 + 1e-10);
         });
 
