@@ -298,6 +298,11 @@ describe("planner controller", () => {
         expect(rowStatus("Load against crane capacity")).toBe("PASS");
         enter("#hook-block-t", "0.5");
         expect(rowStatus("Load against crane capacity")).toBe("FAIL");
+        // Rushikesh's #31 case: 3.9000000004 t is over 3.90 t, though it displays as 3.9 t.
+        enter("#rigging-t", "1.9000000004");
+        enter("#hook-block-t", "0");
+        expect(rowStatus("Load against crane capacity")).toBe("FAIL");
+        enter("#rigging-t", "1.5");
         enter("#hook-block-t", "-0.5");
         expect(element("#result-message").textContent).toBe("Enter a hook block mass of 0 t or more.");
         expect(viewport.objects).toHaveLength(1);

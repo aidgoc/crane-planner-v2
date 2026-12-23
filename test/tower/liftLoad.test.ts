@@ -12,7 +12,11 @@ describe("lift load", () => {
     it("adds payload, rigging and hook block in total mode", () => {
         expect(assessedLoadT(total(2, 0.4, 0.25))).toBe(2.65);
         expect(assessedLoadT(total(2, 0, 0))).toBe(2);
-        expect(assessedLoadT(total(0.1, 0.2, 0))).toBe(0.3);
+        expect(assessedLoadT(total(0.1, 0.2, 0))).toBeCloseTo(0.3, 12);
+    });
+
+    it("does not round away a small excess", () => {
+        expect(assessedLoadT(total(2, 1.9000000004, 0))).toBeGreaterThan(3.9);
     });
 
     it("rejects a bad part even when the sum is positive", () => {
