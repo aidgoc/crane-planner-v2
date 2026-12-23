@@ -1,4 +1,4 @@
-import { checkClearance, circlePolygonRelation, pointInPolygon } from "../geometry/clearance2d";
+import { checkClearance, circlePolygonRelation, distancePointToPolygon, pointInPolygon } from "../geometry/clearance2d";
 import type { SiteScene } from "../scene/sceneModel";
 import { evaluatePick } from "../tower/pick";
 import type { PickEvaluationResult } from "../tower/pick";
@@ -75,7 +75,7 @@ function formatSourcedProvenance(value: { readonly provenance: { readonly source
     return `sourced (${value.provenance.sourceId})`;
 }
 
-function resolveHeightUnderHookM(crane: CraneCatalogueEntry, jibM: number): HeightUnderHookResolution {
+export function resolveHeightUnderHookM(crane: CraneCatalogueEntry, jibM: number): HeightUnderHookResolution {
     const ranges = crane.heightUnderHookByJibM;
     if (ranges && ranges.length > 0) {
         const range = ranges.find((candidate) => jibM >= candidate.minJibM && jibM <= candidate.maxJibM);
@@ -185,6 +185,18 @@ export function evaluateTowerPlan(input: TowerPlanInput): TowerPlanResult {
     const mastBuilding = Object.values(scene.buildings).find((building) => pointInPolygon(mast, building.polygonM) !== "outside");
     checks.push({ id: "mast-footprint", title: "Mast clear of building footprints", status: mastBuilding ? "REVIEW" : "PASS", message: mastBuilding ? `Mast is inside or on building ${mastBuilding.label}.` : "Mast is outside all building footprints." });
 
+    const boundary = { id: "oversail:boundary", title: "Oversail: plot boundary" };
+    if (!slewAvailable) {
+        checks.push({ ...boundary, status: "NOT_CHECKED", message: unavailableReason });
+    } else if (plotLocation === "outside") {
+        checks.push({ ...boundary, status: "REVIEW", message: "Mast is outside the plot, so the jib works over land outside it." });
+    } else {
+        const spareM = distancePointToPolygon(mast, scene.boundary.closedPolygonM).distance - slewRadiusM;
+        checks.push(spareM < -TOUCH_TOLERANCE_M
+            ? { ...boundary, status: "REVIEW", message: `Jib oversails the plot boundary by ${(-spareM).toFixed(2)} m; check permission for the land outside.`, actualM: -spareM }
+            : { ...boundary, status: "PASS", message: `Jib stays inside the plot with ${Math.max(0, spareM).toFixed(2)} m to spare.`, actualM: Math.max(0, spareM) });
+    }
+
     for (const building of Object.values(scene.buildings).filter((item) => item.kind === "neighbour")) {
         if (!slewAvailable) {
             checks.push({ id: `oversail:${building.id}`, title: `Oversail: ${building.label}`, status: "NOT_CHECKED", message: unavailableReason });
@@ -194,11 +206,11 @@ export function evaluateTowerPlan(input: TowerPlanInput): TowerPlanResult {
         if (!relation.intersects) {
             checks.push({ id: `oversail:${building.id}`, title: `Oversail: ${building.label}`, status: "PASS", message: `Slew circle clears ${building.label} by ${relation.clearance.toFixed(2)} m.`, actualM: relation.clearance });
         } else if (building.oversailRule === "no_oversail") {
-            checks.push({ id: `oversail:${building.id}`, title: `Oversail: ${building.label}`, status: "FAIL", message: `Slew circle overlaps ${building.label} by ${relation.oversail.toFixed(2)} m; no oversail is allowed.`, actualM: relation.oversail });
+            checks.push({ id: `oversail:${building.id}`, title: `Oversail: ${building.label}`, status: "FAIL", message: `Jib oversails ${building.label} by ${relation.oversail.toFixed(2)} m; no oversail permitted.`, actualM: relation.oversail });
         } else if (building.oversailRule === "oversail_by_permission") {
-            checks.push({ id: `oversail:${building.id}`, title: `Oversail: ${building.label}`, status: "REVIEW", message: `Slew circle overlaps ${building.label}; permission is needed.`, actualM: relation.oversail });
+            checks.push({ id: `oversail:${building.id}`, title: `Oversail: ${building.label}`, status: "REVIEW", message: `Jib oversails ${building.label} by ${relation.oversail.toFixed(2)} m; permission needed.`, actualM: relation.oversail });
         } else {
-            checks.push({ id: `oversail:${building.id}`, title: `Oversail: ${building.label}`, status: "REVIEW", message: `Slew circle overlaps ${building.label}; no oversail rule is recorded.`, actualM: relation.oversail });
+            checks.push({ id: `oversail:${building.id}`, title: `Oversail: ${building.label}`, status: "REVIEW", message: `Jib oversails ${building.label} by ${relation.oversail.toFixed(2)} m; no oversail rule is recorded.`, actualM: relation.oversail });
         }
     }
 

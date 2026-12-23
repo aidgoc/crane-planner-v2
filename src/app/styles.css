@@ -1048,6 +1048,42 @@ button.ribbon-tab {
     background: #fde2e5;
 }
 
+.ring-legend {
+    margin: 0;
+    padding: 8px 0;
+    border-top: 1px solid var(--line);
+    list-style: none;
+}
+
+.ring-legend li {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+}
+
+.ring-swatch {
+    flex: 0 0 auto;
+    width: 14px;
+    height: 6px;
+    border: 1px solid var(--ink-500);
+}
+
+.move-crane {
+    grid-column: 1 / -1;
+}
+
+.primary-button.move-crane[aria-pressed="true"] {
+    color: var(--navy-950);
+    background: var(--accent);
+}
+
+.primary-button.move-crane:disabled {
+    color: var(--ink-500);
+    background: var(--canvas);
+    border: 1px solid var(--line);
+    cursor: not-allowed;
+}
+
 .planner-mode-row {
     display: flex;
     flex-wrap: wrap;
