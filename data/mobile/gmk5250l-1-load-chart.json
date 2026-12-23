@@ -1,0 +1,26 @@
+{
+    "schemaVersion": 1,
+    "configuration": {
+        "crane": "Grove GMK5250L-1",
+        "counterweightT": 80,
+        "outriggerWidthM": 7.8,
+        "outriggers": "full",
+        "workingSectorDeg": 360,
+        "standard": "EN 13000"
+    },
+    "source": {
+        "document": "Grove GMK5250L-1 Product Guide",
+        "publisher": "Manitowoc",
+        "page": 17,
+        "url": "https://www.manitowoc.com/media/15016/download"
+    },
+    "boomLengthsM": [13.3, 23.6, 38.0, 52.4, 70.0],
+    "radiiM": [5, 8, 10, 11, 12, 15, 20, 30],
+    "capacitiesT": {
+        "13.3": [121.0, 84.5, 64.5, null, null, null, null, null],
+        "23.6": [111.0, 83.5, 68.0, 62.0, 57.0, 45.0, 27.0, null],
+        "38.0": [59.0, 58.5, 53.0, 50.5, 47.5, 40.0, 30.5, 17.2],
+        "52.4": [null, null, 31.0, 31.0, 31.0, 28.5, 23.5, 15.0],
+        "70.0": [null, null, null, null, 14.5, 14.5, 14.5, 12.1]
+    }
+}

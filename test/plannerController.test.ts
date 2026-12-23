@@ -1,26 +1,199 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as THREE from "three";
 import { createAppShellMarkup } from "../src/app/app-shell";
 import { createPlannerController } from "../src/app/plannerController";
 import { createSceneStore, type SceneStore } from "../src/scene/sceneStore";
+import {
+    addMeasurementPoint,
+    IDLE_MEASUREMENT_STATE,
+    MeasurementController,
+    type MeasurementState,
+} from "../src/viewport/measurement";
+import { configurePlanCamera } from "../src/viewport/planCamera";
 
 const sampleDxf = readFileSync(resolve(process.cwd(), "data/sample-site/sample-site.dxf"), "utf8");
 
 class FakeViewport {
     readonly objects: THREE.Object3D[] = [];
+    private mode: "3d" | "plan" = "3d";
+    private measurement: MeasurementState = IDLE_MEASUREMENT_STATE;
+    private readonly measurementListeners = new Set<(state: MeasurementState) => void>();
+    private readonly viewModeListeners = new Set<(mode: "3d" | "plan") => void>();
+
     addObject(object: THREE.Object3D): void { this.objects.push(object); }
     removeObject(object: THREE.Object3D): void { const index = this.objects.indexOf(object); if (index >= 0) this.objects.splice(index, 1); }
-    frameBounds(): void {}
-    removeReferenceObject(): void {}
+    frameBounds(): void { this.clearMeasurement(); }
+    removeReferenceObject(): void { }
+    getViewMode(): "3d" | "plan" { return this.mode; }
+    setViewMode(mode: "3d" | "plan"): void {
+        if (mode === this.mode) return;
+        this.mode = mode;
+        if (mode === "3d") this.clearMeasurement();
+        for (const listener of [...this.viewModeListeners]) listener(mode);
+    }
+    getMeasurement(): MeasurementState { return this.measurement; }
+    beginMeasurement(): boolean {
+        if (this.mode !== "plan") return false;
+        this.setMeasurement({ status: "awaiting-first" });
+        return true;
+    }
+    clearMeasurement(): void {
+        if (this.measurement.status === "idle") return;
+        this.setMeasurement(IDLE_MEASUREMENT_STATE);
+    }
+    onMeasurementChange(listener: (state: MeasurementState) => void): () => void {
+        this.measurementListeners.add(listener);
+        return () => { this.measurementListeners.delete(listener); };
+    }
+    onViewModeChange(listener: (mode: "3d" | "plan") => void): () => void {
+        this.viewModeListeners.add(listener);
+        return () => { this.viewModeListeners.delete(listener); };
+    }
+    placeMeasurementPoint(x: number, y: number): void {
+        if (this.mode !== "plan") return;
+        this.setMeasurement(addMeasurementPoint(this.measurement, { x, y }));
+    }
+    private setMeasurement(state: MeasurementState): void {
+        this.measurement = state;
+        for (const listener of [...this.measurementListeners]) listener(state);
+    }
 }
+
+class MeasurementBackedViewport {
+    readonly objects: THREE.Object3D[] = [];
+    readonly canvas: HTMLCanvasElement;
+    private mode: "3d" | "plan" = "3d";
+    private readonly controller: MeasurementController;
+    private readonly measurementListeners = new Set<(state: MeasurementState) => void>();
+    private readonly viewModeListeners = new Set<(mode: "3d" | "plan") => void>();
+
+    constructor() {
+        this.canvas = document.createElement("canvas");
+        vi.spyOn(this.canvas, "getBoundingClientRect").mockReturnValue({
+            x: 100,
+            y: 50,
+            left: 100,
+            top: 50,
+            width: 800,
+            height: 400,
+            right: 900,
+            bottom: 450,
+            toJSON: () => ({}),
+        } as DOMRect);
+        const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 1000);
+        configurePlanCamera(
+            camera,
+            { min: { x: 0, y: 0, z: 0 }, max: { x: 20, y: 10, z: 0 } },
+            2,
+        );
+        this.controller = new MeasurementController({
+            canvas: this.canvas,
+            getCamera: () => camera,
+            getViewMode: () => this.mode,
+            addObject: (object) => this.addObject(object),
+            removeObject: (object) => this.removeObject(object),
+            onChange: (state) => {
+                for (const listener of [...this.measurementListeners]) listener(state);
+            },
+        });
+        measurementControllers.push(this.controller);
+    }
+
+    addObject(object: THREE.Object3D): void {
+        this.objects.push(object);
+    }
+
+    removeObject(object: THREE.Object3D): void {
+        const index = this.objects.indexOf(object);
+        if (index >= 0) this.objects.splice(index, 1);
+    }
+
+    frameBounds(): void {
+        this.clearMeasurement();
+    }
+
+    removeReferenceObject(): void { }
+
+    getViewMode(): "3d" | "plan" {
+        return this.mode;
+    }
+
+    setViewMode(mode: "3d" | "plan"): void {
+        if (mode === this.mode) return;
+        this.mode = mode;
+        this.controller.handleViewModeChange(mode);
+        for (const listener of [...this.viewModeListeners]) listener(mode);
+    }
+
+    getMeasurement(): MeasurementState {
+        return this.controller.getState();
+    }
+
+    beginMeasurement(): boolean {
+        return this.controller.begin();
+    }
+
+    clearMeasurement(): void {
+        this.controller.clear();
+    }
+
+    onMeasurementChange(listener: (state: MeasurementState) => void): () => void {
+        this.measurementListeners.add(listener);
+        return () => {
+            this.measurementListeners.delete(listener);
+        };
+    }
+
+    onViewModeChange(listener: (mode: "3d" | "plan") => void): () => void {
+        this.viewModeListeners.add(listener);
+        return () => {
+            this.viewModeListeners.delete(listener);
+        };
+    }
+
+    click(clientX: number, clientY: number): void {
+        for (const type of ["pointerdown", "pointerup"]) {
+            const event = new MouseEvent(type, {
+                bubbles: true,
+                cancelable: true,
+                clientX,
+                clientY,
+                button: 0,
+            });
+            Object.defineProperty(event, "pointerId", { value: 1 });
+            Object.defineProperty(event, "pointerType", { value: "mouse" });
+            this.canvas.dispatchEvent(event);
+        }
+    }
+
+    destroy(): void {
+        this.controller.destroy();
+    }
+}
+
+const measurementControllers: MeasurementController[] = [];
+
+afterEach(() => {
+    while (measurementControllers.length > 0) {
+        measurementControllers.pop()?.destroy();
+    }
+});
 
 function setup(store?: SceneStore): FakeViewport {
     document.body.innerHTML = createAppShellMarkup();
     const root = document.querySelector<HTMLElement>("#app") ?? document.body;
     const viewport = new FakeViewport();
-    createPlannerController({ root, viewport, sampleDxf, ...(store ? { store } : {}) });
+    createPlannerController({ root, viewport, ...(store ? { store } : {}) });
+    return viewport;
+}
+
+function setupMeasurementBacked(): MeasurementBackedViewport {
+    document.body.innerHTML = createAppShellMarkup();
+    const root = document.querySelector<HTMLElement>("#app") ?? document.body;
+    const viewport = new MeasurementBackedViewport();
+    createPlannerController({ root, viewport });
     return viewport;
 }
 
@@ -30,6 +203,12 @@ function field(selector: string): HTMLInputElement {
     const element = document.querySelector<HTMLInputElement>(selector);
     if (!element) throw new Error(`Field missing: ${selector}`);
     return element;
+}
+
+function element<T extends Element>(selector: string): T {
+    const found = document.querySelector<T>(selector);
+    if (!found) throw new Error(`Element missing: ${selector}`);
+    return found;
 }
 
 function enter(selector: string, value: string): void {
@@ -60,9 +239,44 @@ describe("planner controller", () => {
         expect(document.querySelector("#site-details")?.textContent).toContain("90 × 72 m");
         expect(document.querySelector("#site-details")?.textContent).toContain("SCHOOL");
         expect(document.querySelector("#results")?.textContent).toContain("PASS");
-        expect(document.querySelector("#results")?.textContent).toContain("NOT CHECKED");
         expect(document.querySelector("#results")?.textContent).toContain("TOWER A");
         expect(viewport.objects).toHaveLength(2);
+    });
+
+    it("passes every check on the low-rise sample except height, which needs review, and fails when the load is too heavy", () => {
+        setup();
+        field("#load-low-rise").click();
+        expect(document.querySelector("#header-project-name")?.textContent).toBe("DGOC low-rise sample site (synthetic)");
+        const statuses = [...document.querySelectorAll<HTMLElement>(".check-row")].map((row) => [
+            row.querySelector(".check-title")?.textContent,
+            row.dataset.status,
+        ]);
+        expect(statuses).toEqual([
+            ["Load against crane capacity", "PASS"],
+            ["Mast inside plot", "PASS"],
+            ["Mast clear of building footprints", "PASS"],
+            ["Oversail: NEIGHBOUR - CLINIC  9.0 m  (NO OVERSAIL)", "PASS"],
+            ["Oversail: NEIGHBOUR - HOUSES  7.0 m", "PASS"],
+            ["Power line 1", "PASS"],
+            ["Road clearance", "PASS"],
+            ["No-go zone: NO-GO: BOREWELL", "PASS"],
+            ["Height clearance", "REVIEW"],
+        ]);
+        // HAND CHECK: distances are worked out in data/low-rise-site/README.md.
+        const text = document.querySelector("#results")?.textContent ?? "";
+        for (const distance of ["14.00 m", "12.00 m", "22.00 m", "10.52 m", "clears the road by 10.00 m"]) expect(text).toContain(distance);
+        expect(document.querySelector("#site-details")?.textContent).not.toContain("height unknown");
+        enter("#load-t", "4");
+        expect(rowStatus("Load against crane capacity")).toBe("FAIL");
+    });
+
+    it("clears the high-rise mobile example when the low-rise sample loads", () => {
+        setup();
+        field("#load-sample").click();
+        expect(field("#mobile-x").value).toBe("10");
+        field("#load-low-rise").click();
+        expect(field("#mobile-x").value).toBe("");
+        expect(field("#height-clearance-m").value).toBe("5");
     });
 
     it("recalculates, clears stale result and crane when a required load is empty", () => {
@@ -113,6 +327,8 @@ describe("planner controller", () => {
         expect(document.querySelector<HTMLInputElement>("#radius-m")?.value).toBe("");
         expect(document.querySelector<HTMLInputElement>("#wind-kmh")?.value).toBe("");
         expect(document.querySelector<HTMLInputElement>("#clearance-m")?.value).toBe("");
+        expect(document.querySelector<HTMLInputElement>("#height-clearance-m")?.value).toBe("");
+        expect(document.querySelector<HTMLInputElement>("#tie-in-spacing-m")?.value).toBe("");
         expect(viewport.objects.filter((object) => object.name === "Site")).toHaveLength(1);
     });
 
@@ -149,11 +365,13 @@ describe("planner controller", () => {
         expect(rowStatus("Load against crane capacity")).toBe("PASS");
         expect(rowStatus("SCHOOL")).toBe("FAIL");
         expect(rowStatus("Power line")).toBe("PASS");
-        expect(rowStatus("Height clearance")).toBe("NOT_CHECKED");
+        // HAND CHECK (T9): 75 m building + 5 m INDICATIVE clearance = 80 m required; MCT 88 hook 43.1 m => FAIL.
+        expect(rowStatus("Height clearance")).toBe("FAIL");
         const results = document.querySelector("#results")?.textContent ?? "";
         expect(results).toContain("Planning aid, not a certified lift plan.");
         expect(results).toContain("schematic");
         expect(results).toContain("page 4");
+        expect(results).toContain("INDICATIVE");
         expect(results.toLowerCase()).not.toContain("safe");
     });
 
@@ -175,6 +393,34 @@ describe("planner controller", () => {
         expect(rowStatus("Power line")).toBe("NOT_CHECKED");
         enter("#clearance-m", "0");
         expect(document.querySelectorAll(".check-row")).toHaveLength(0);
+    });
+
+    it("treats height clearance as optional INDICATIVE input and reports missing-clearance behavior", () => {
+        setup();
+        field("#load-sample").click();
+        expect(field("#height-clearance-m").value).toBe("5");
+        expect(document.querySelector("#height-clearance-note")?.textContent).toContain("INDICATIVE");
+        expect(rowStatus("Height clearance")).toBe("FAIL");
+        expect(document.querySelector("#results")?.textContent).toContain("INDICATIVE");
+        enter("#height-clearance-m", "");
+        // MCT 88 hook (43.1 m) is below Tower A (75 m), so missing clearance is still a definite FAIL.
+        expect(rowStatus("Height clearance")).toBe("FAIL");
+        expect(document.querySelector("#results")?.textContent?.toLowerCase()).toContain("clearance is not provided");
+        expect(document.querySelector("#results")?.textContent).toContain("below the governing building height");
+    });
+
+    it("accepts optional indicative tie-in spacing and rejects values below the software limit", () => {
+        setup();
+        field("#load-sample").click();
+        expect(field("#tie-in-spacing-m").value).toBe("");
+        expect(document.querySelector("#tie-in-spacing-note")?.textContent).toContain("not engineering limits");
+        enter("#tie-in-spacing-m", "20");
+        expect(rowStatus("Height clearance")).toBe("FAIL");
+        enter("#tie-in-spacing-m", "0.05");
+        expect(document.querySelector("#results")?.textContent).toBe("");
+        expect(document.querySelector("#result-message")?.textContent).toContain("at least 0.1 m");
+        enter("#tie-in-spacing-m", "");
+        expect(rowStatus("Height clearance")).toBe("FAIL");
     });
 
     it("shows the wind assumption as SIMULATED and INDICATIVE", () => {
@@ -245,5 +491,418 @@ describe("planner controller", () => {
         await settle();
         expect(document.querySelector("#header-project-name")?.textContent).toBe("DGOC sample site (synthetic)");
         expect(field("#mast-x").value).toBe("45");
+    });
+
+    it("switches to Mobile (M6) mode, shows numeric distance readout, red FAIL highlight, and disclaimer", () => {
+        const viewport = setup();
+        field("#load-sample").click();
+        const mobileBtn = document.querySelector<HTMLButtonElement>('[data-planner-mode="mobile"]');
+        if (!mobileBtn) throw new Error("Mobile mode button missing");
+        mobileBtn.click();
+
+        expect(document.querySelector("#properties-heading")?.textContent).toBe("Mobile boom clearance");
+        const resultsText = document.querySelector("#results")?.textContent ?? "";
+        expect(resultsText).toContain("Minimum 3D distance");
+        expect(resultsText).toContain("INDICATIVE");
+        expect(resultsText).toContain("Planning aid, not a certified lift plan.");
+        expect(document.querySelector(".clearance-readout")?.getAttribute("data-status")).toBe("FAIL");
+        expect(resultsText).toContain("bounding boxes of their footprint");
+        expect(resultsText).toContain("Only the boom is checked");
+
+        const boomGroup = viewport.objects.find((obj) => obj.name === "Mobile boom");
+        expect(boomGroup).toBeDefined();
+        expect(boomGroup?.userData.underClearance).toBe(true);
+    });
+
+    it("shows plain messages for an invalid boom length, radius or elevation, and asks for a site first", () => {
+        setup();
+        document.querySelector<HTMLButtonElement>('[data-planner-mode="mobile"]')?.click();
+        expect(document.querySelector("#result-message")?.textContent).toBe("Load a site to start.");
+
+        field("#load-sample").click();
+        const message = (): string => document.querySelector("#result-message")?.textContent ?? "";
+        const change = (selector: string, value: string): void => {
+            const input = field(selector);
+            input.value = value;
+            input.dispatchEvent(new Event("change", { bubbles: true }));
+        };
+
+        change("#mobile-boom-length", "0");
+        expect(message()).toBe("Enter a boom length above 0 m.");
+        change("#mobile-boom-length", "20");
+        change("#mobile-boom-radius", "0");
+        expect(message()).toBe("Enter a boom radius above 0 m.");
+        change("#mobile-boom-radius", "0.5");
+        change("#mobile-elevation", "95");
+        expect(message()).toBe("Enter a boom elevation from 0° to 90°.");
+        change("#mobile-elevation", "-5");
+        expect(message()).toBe("Enter a boom elevation from 0° to 90°.");
+        change("#mobile-elevation", "30");
+        expect(message()).toBe("");
+        for (const text of ["boom.", "boomLengthM", "boomRadiusM", "elevationDeg"]) expect(message()).not.toContain(text);
+    });
+
+    it("rejects an M7 sweep step outside 2° to 5° with a clear message and shows the turn direction", () => {
+        vi.useFakeTimers();
+        try {
+            setup();
+            field("#load-sample").click();
+            document.querySelector<HTMLButtonElement>('[data-planner-mode="mobile"]')?.click();
+            const sweepCheckbox = field("#mobile-sweep-enabled");
+            sweepCheckbox.checked = true;
+            sweepCheckbox.dispatchEvent(new Event("change", { bubbles: true }));
+
+            const step = field("#mobile-sweep-step");
+            step.value = "0.5";
+            step.dispatchEvent(new Event("change", { bubbles: true }));
+            expect(document.querySelector("#result-message")?.textContent).toContain("2° to 5°");
+
+            step.value = "5";
+            step.dispatchEvent(new Event("change", { bubbles: true }));
+            expect(document.querySelector("#result-message")?.textContent ?? "").not.toContain("2° to 5°");
+            expect(document.querySelector("#results")?.textContent).toContain("counter-clockwise");
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it("waits for a short pause before recalculating the sweep while typing, and not at all for committed values", () => {
+        vi.useFakeTimers();
+        try {
+            setup();
+            field("#load-sample").click();
+            document.querySelector<HTMLButtonElement>('[data-planner-mode="mobile"]')?.click();
+            const sweepCheckbox = field("#mobile-sweep-enabled");
+            sweepCheckbox.checked = true;
+            sweepCheckbox.dispatchEvent(new Event("change", { bubbles: true }));
+            const before = document.querySelector("#results")?.textContent ?? "";
+            expect(before).toContain("step 5°");
+
+            // Typing: three quick key presses do not recalculate until 150 ms after the last one.
+            const step = field("#mobile-sweep-step");
+            for (const value of ["2", "2.", "2.5"]) {
+                step.value = value;
+                step.dispatchEvent(new Event("input", { bubbles: true }));
+                vi.advanceTimersByTime(100);
+            }
+            expect(document.querySelector("#results")?.textContent).toContain("step 5°");
+            vi.advanceTimersByTime(60);
+            expect(document.querySelector("#results")?.textContent).toContain("step 2.5°");
+
+            // Committing the field (Tab / Enter) recalculates at once.
+            step.value = "4";
+            step.dispatchEvent(new Event("input", { bubbles: true }));
+            step.dispatchEvent(new Event("change", { bubbles: true }));
+            expect(document.querySelector("#results")?.textContent).toContain("step 4°");
+            vi.advanceTimersByTime(500);
+            expect(document.querySelector("#results")?.textContent).toContain("step 4°");
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it("runs M7 swing sweep in Mobile mode and reports worst distance and angle", () => {
+        const viewport = setup();
+        field("#load-sample").click();
+        const mobileBtn = document.querySelector<HTMLButtonElement>('[data-planner-mode="mobile"]');
+        if (!mobileBtn) throw new Error("Mobile mode button missing");
+        mobileBtn.click();
+
+        const sweepCheckbox = field("#mobile-sweep-enabled");
+        sweepCheckbox.checked = true;
+        sweepCheckbox.dispatchEvent(new Event("change", { bubbles: true }));
+
+        expect(document.querySelector("#properties-heading")?.textContent).toBe("Mobile swing sweep");
+        const resultsText = document.querySelector("#results")?.textContent ?? "";
+        expect(resultsText).toContain("Worst 3D distance along swing");
+        expect(resultsText).toContain("°");
+        expect(resultsText).toContain("Sweep 0° → 90°");
+        expect(resultsText).toContain("Planning aid, not a certified lift plan.");
+
+        const boomGroup = viewport.objects.find((obj) => obj.name === "Mobile boom");
+        expect(boomGroup?.children.some((child) => child.userData.kind === "mobile-sweep-sector")).toBe(true);
+    });
+
+    it("switches the viewport between 3D and plan modes from the viewport toggle", () => {
+        const viewport = setup();
+        const plan = document.querySelector<HTMLButtonElement>('[data-view-mode="plan"]');
+        const threeD = document.querySelector<HTMLButtonElement>('[data-view-mode="3d"]');
+        if (!plan || !threeD) throw new Error("View mode toggle missing");
+
+        expect(viewport.getViewMode()).toBe("3d");
+        expect(threeD.getAttribute("aria-pressed")).toBe("true");
+        expect(plan.getAttribute("aria-pressed")).toBe("false");
+        expect(element<HTMLElement>(".viewport-measurement").dataset.mode).toBe("3d");
+
+        plan.click();
+
+        expect(viewport.getViewMode()).toBe("plan");
+        expect(plan.getAttribute("aria-pressed")).toBe("true");
+        expect(threeD.getAttribute("aria-pressed")).toBe("false");
+        expect(plan.classList.contains("is-active")).toBe(true);
+        expect(document.querySelector("#viewport-heading")?.textContent).toBe("Plan Viewport");
+        expect(document.querySelector("#viewport-interaction-hint")?.textContent).toBe(
+            "Drag to pan; scroll or pinch to zoom.",
+        );
+        expect(element<HTMLElement>(".viewport-measurement").dataset.mode).toBe("plan");
+
+        threeD.click();
+
+        expect(viewport.getViewMode()).toBe("3d");
+        expect(threeD.getAttribute("aria-pressed")).toBe("true");
+        expect(plan.getAttribute("aria-pressed")).toBe("false");
+        expect(document.querySelector("#viewport-heading")?.textContent).toBe("3D Viewport");
+        expect(document.querySelector("#viewport-interaction-hint")?.textContent).toBe("Orbit · pan · zoom");
+        expect(element<HTMLElement>(".viewport-measurement").dataset.mode).toBe("3d");
+    });
+
+    it("does not change the site, crane inputs or results when the view mode changes", () => {
+        const viewport = setup();
+        field("#load-sample").click();
+        const results = document.querySelector("#results")?.textContent ?? "";
+        const mastX = field("#mast-x").value;
+        const objects = [...viewport.objects];
+
+        document.querySelector<HTMLButtonElement>('[data-view-mode="plan"]')?.click();
+        document.querySelector<HTMLButtonElement>('[data-view-mode="3d"]')?.click();
+
+        expect(document.querySelector("#results")?.textContent).toBe(results);
+        expect(field("#mast-x").value).toBe(mastX);
+        expect(viewport.objects).toHaveLength(objects.length);
+        objects.forEach((object, index) => expect(viewport.objects[index]).toBe(object));
+    });
+
+    it("explains that measurement is unavailable until Plan view is active", () => {
+        setup();
+        const measure = element<HTMLButtonElement>("#measure-distance");
+        const clear = element<HTMLButtonElement>("#measurement-clear");
+        const status = element<HTMLElement>("#measurement-status");
+
+        expect(measure.disabled).toBe(true);
+        expect(measure.getAttribute("aria-pressed")).toBe("false");
+        expect(clear.disabled).toBe(true);
+        expect(status.textContent).toBe("Switch to Plan view to measure a distance.");
+    });
+
+    it("refuses to start a measurement from 3D even when invoked directly", () => {
+        const viewport = setup();
+
+        expect(viewport.beginMeasurement()).toBe(false);
+        expect(viewport.getMeasurement()).toEqual(IDLE_MEASUREMENT_STATE);
+        expect(element<HTMLElement>("#measurement-status").textContent).toBe(
+            "Switch to Plan view to measure a distance.",
+        );
+    });
+
+    it("measures a horizontal distance from two plan-view points", () => {
+        const viewport = setup();
+        const measure = element<HTMLButtonElement>("#measure-distance");
+        const clear = element<HTMLButtonElement>("#measurement-clear");
+        const status = element<HTMLElement>("#measurement-status");
+
+        document.querySelector<HTMLButtonElement>('[data-view-mode="plan"]')?.click();
+        expect(measure.disabled).toBe(false);
+        expect(status.textContent).toBe("Select Measure to measure a distance.");
+
+        measure.click();
+        expect(measure.getAttribute("aria-pressed")).toBe("true");
+        expect(clear.disabled).toBe(false);
+        expect(clear.textContent).toBe("Cancel");
+        expect(clear.getAttribute("aria-label")).toBe("Cancel measurement");
+        expect(status.textContent).toBe("Select the first point. Esc to cancel.");
+
+        viewport.placeMeasurementPoint(0, 0);
+        expect(status.textContent).toBe("Select the second point. Esc to cancel.");
+        expect(measure.getAttribute("aria-pressed")).toBe("true");
+
+        viewport.placeMeasurementPoint(30, 40);
+        expect(status.textContent).toBe("Horizontal distance: 50.000 m");
+        expect(status.dataset.status).toBe("completed");
+        expect(measure.getAttribute("aria-pressed")).toBe("false");
+        expect(clear.textContent).toBe("Clear");
+        expect(clear.getAttribute("aria-label")).toBe("Clear measurement");
+        expect(clear.disabled).toBe(false);
+    });
+
+    it("cancels an incomplete measurement and clears a completed one", () => {
+        const viewport = setup();
+        const measure = element<HTMLButtonElement>("#measure-distance");
+        const clear = element<HTMLButtonElement>("#measurement-clear");
+        const status = element<HTMLElement>("#measurement-status");
+
+        document.querySelector<HTMLButtonElement>('[data-view-mode="plan"]')?.click();
+        measure.click();
+        viewport.placeMeasurementPoint(5, 5);
+        expect(status.textContent).toBe("Select the second point. Esc to cancel.");
+
+        clear.click();
+        expect(viewport.getMeasurement()).toEqual(IDLE_MEASUREMENT_STATE);
+        expect(status.textContent).toBe("Select Measure to measure a distance.");
+        expect(clear.disabled).toBe(true);
+        expect(clear.textContent).toBe("Clear");
+
+        measure.click();
+        viewport.placeMeasurementPoint(0, 0);
+        viewport.placeMeasurementPoint(0, 12);
+        expect(status.textContent).toBe("Horizontal distance: 12.000 m");
+
+        clear.click();
+        expect(viewport.getMeasurement()).toEqual(IDLE_MEASUREMENT_STATE);
+        expect(status.textContent).toBe("Select Measure to measure a distance.");
+    });
+
+    it("returns measurement UI to idle when Escape is pressed from the focused Measure toolbar button", () => {
+        const viewport = setupMeasurementBacked();
+        const measure = element<HTMLButtonElement>("#measure-distance");
+        const clear = element<HTMLButtonElement>("#measurement-clear");
+        const status = element<HTMLElement>("#measurement-status");
+        const panel = element<HTMLElement>(".viewport-measurement");
+
+        document.querySelector<HTMLButtonElement>('[data-view-mode="plan"]')?.click();
+        measure.focus();
+        measure.click();
+        expect(viewport.getMeasurement().status).toBe("awaiting-first");
+        expect(status.textContent).toBe("Select the first point. Esc to cancel.");
+        expect(status.dataset.status).toBe("awaiting-first");
+        expect(measure.getAttribute("aria-pressed")).toBe("true");
+        expect(clear.disabled).toBe(false);
+        expect(clear.textContent).toBe("Cancel");
+
+        measure.dispatchEvent(
+            new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+        );
+
+        expect(viewport.getMeasurement()).toEqual(IDLE_MEASUREMENT_STATE);
+        expect(status.textContent).toBe("Select Measure to measure a distance.");
+        expect(status.dataset.status).toBe("idle");
+        expect(panel.dataset.mode).toBe("plan");
+        expect(measure.getAttribute("aria-pressed")).toBe("false");
+        expect(clear.disabled).toBe(true);
+        expect(clear.textContent).toBe("Clear");
+        expect(clear.getAttribute("aria-label")).toBe("Clear measurement");
+        expect(viewport.objects).toHaveLength(0);
+    });
+
+    it("cancels an armed second-point measurement on Escape from the viewport canvas and preserves completed UI", () => {
+        const viewport = setupMeasurementBacked();
+        const measure = element<HTMLButtonElement>("#measure-distance");
+        const clear = element<HTMLButtonElement>("#measurement-clear");
+        const status = element<HTMLElement>("#measurement-status");
+
+        document.querySelector<HTMLButtonElement>('[data-view-mode="plan"]')?.click();
+        measure.click();
+        viewport.click(500, 250);
+        expect(viewport.getMeasurement().status).toBe("awaiting-second");
+        expect(status.textContent).toBe("Select the second point. Esc to cancel.");
+        expect(status.dataset.status).toBe("awaiting-second");
+        expect(viewport.objects).toHaveLength(1);
+
+        document.querySelector("#viewport-container")?.append(viewport.canvas);
+        viewport.canvas.tabIndex = 0;
+        viewport.canvas.focus();
+        expect(document.activeElement).toBe(viewport.canvas);
+        viewport.canvas.dispatchEvent(
+            new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+        );
+
+        expect(viewport.getMeasurement()).toEqual(IDLE_MEASUREMENT_STATE);
+        expect(status.textContent).toBe("Select Measure to measure a distance.");
+        expect(status.dataset.status).toBe("idle");
+        expect(measure.getAttribute("aria-pressed")).toBe("false");
+        expect(clear.disabled).toBe(true);
+        expect(clear.textContent).toBe("Clear");
+        expect(viewport.objects).toHaveLength(0);
+
+        measure.click();
+        viewport.click(400, 250);
+        viewport.click(600, 250);
+        const completed = viewport.getMeasurement();
+        expect(completed.status).toBe("completed");
+        if (completed.status !== "completed") throw new Error("Expected completion");
+        expect(completed.distanceM).toBeCloseTo(5.75);
+        const completedText = status.textContent;
+        expect(completedText).toBe("Horizontal distance: 5.750 m");
+        expect(clear.disabled).toBe(false);
+        expect(clear.textContent).toBe("Clear");
+
+        document.dispatchEvent(
+            new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+        );
+
+        expect(viewport.getMeasurement()).toEqual(completed);
+        expect(status.textContent).toBe(completedText);
+        expect(status.dataset.status).toBe("completed");
+        expect(clear.disabled).toBe(false);
+        expect(viewport.objects).toHaveLength(1);
+    });
+
+    it("synchronizes measurement controls when the viewport mode changes programmatically", () => {
+        const viewport = setup();
+        const measure = element<HTMLButtonElement>("#measure-distance");
+        const clear = element<HTMLButtonElement>("#measurement-clear");
+        const status = element<HTMLElement>("#measurement-status");
+        const plan = element<HTMLButtonElement>('[data-view-mode="plan"]');
+        const threeD = element<HTMLButtonElement>('[data-view-mode="3d"]');
+
+        viewport.setViewMode("plan");
+        expect(plan.getAttribute("aria-pressed")).toBe("true");
+        expect(threeD.getAttribute("aria-pressed")).toBe("false");
+        expect(document.querySelector("#viewport-heading")?.textContent).toBe("Plan Viewport");
+        expect(measure.disabled).toBe(false);
+        expect(status.textContent).toBe("Select Measure to measure a distance.");
+
+        measure.click();
+        viewport.placeMeasurementPoint(0, 0);
+        expect(status.textContent).toBe("Select the second point. Esc to cancel.");
+
+        viewport.setViewMode("3d");
+        expect(threeD.getAttribute("aria-pressed")).toBe("true");
+        expect(plan.getAttribute("aria-pressed")).toBe("false");
+        expect(document.querySelector("#viewport-heading")?.textContent).toBe("3D Viewport");
+        expect(measure.disabled).toBe(true);
+        expect(clear.disabled).toBe(true);
+        expect(status.textContent).toBe("Switch to Plan view to measure a distance.");
+        expect(viewport.getMeasurement()).toEqual(IDLE_MEASUREMENT_STATE);
+    });
+
+    it("clears a measurement on site replacement but preserves it after a failed import", async () => {
+        const viewport = setup();
+        const status = element<HTMLElement>("#measurement-status");
+
+        viewport.setViewMode("plan");
+        element<HTMLButtonElement>("#measure-distance").click();
+        viewport.placeMeasurementPoint(0, 0);
+        viewport.placeMeasurementPoint(10, 0);
+        expect(status.textContent).toBe("Horizontal distance: 10.000 m");
+
+        openFile("bad.dxf", "not a DXF");
+        await settle();
+        expect(document.querySelector("#site-error")?.textContent).toBeTruthy();
+        expect(viewport.getMeasurement().status).toBe("completed");
+        expect(status.textContent).toBe("Horizontal distance: 10.000 m");
+
+        field("#load-sample").click();
+        expect(viewport.getMeasurement()).toEqual(IDLE_MEASUREMENT_STATE);
+        expect(status.textContent).toBe("Select Measure to measure a distance.");
+        expect(element<HTMLButtonElement>("#measurement-clear").disabled).toBe(true);
+    });
+
+    it("does not change crane inputs, results or scene objects while measuring", () => {
+        const viewport = setup();
+        field("#load-sample").click();
+        const results = document.querySelector("#results")?.textContent ?? "";
+        const mastX = field("#mast-x").value;
+        const objectCount = viewport.objects.length;
+        const firstObject = viewport.objects[0];
+
+        viewport.setViewMode("plan");
+        element<HTMLButtonElement>("#measure-distance").click();
+        viewport.placeMeasurementPoint(0, 0);
+        viewport.placeMeasurementPoint(20, 0);
+
+        expect(document.querySelector("#results")?.textContent).toBe(results);
+        expect(field("#mast-x").value).toBe(mastX);
+        expect(viewport.objects).toHaveLength(objectCount);
+        expect(viewport.objects[0]).toBe(firstObject);
     });
 });

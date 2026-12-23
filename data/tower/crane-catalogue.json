@@ -2198,7 +2198,7 @@
                                 }
                             },
                             "capacityT": {
-                                "value": 3.0,
+                                "value": 3,
                                 "provenance": {
                                     "kind": "source",
                                     "sourceId": "datasheetLoadCharts"
@@ -2344,7 +2344,7 @@
                                 }
                             },
                             "capacityT": {
-                                "value": 3.0,
+                                "value": 3,
                                 "provenance": {
                                     "kind": "source",
                                     "sourceId": "datasheetLoadCharts"
@@ -2522,7 +2522,7 @@
                                 }
                             },
                             "capacityT": {
-                                "value": 3.0,
+                                "value": 3,
                                 "provenance": {
                                     "kind": "source",
                                     "sourceId": "datasheetLoadCharts"
@@ -2732,7 +2732,7 @@
                                 }
                             },
                             "capacityT": {
-                                "value": 3.0,
+                                "value": 3,
                                 "provenance": {
                                     "kind": "source",
                                     "sourceId": "datasheetLoadCharts"
@@ -3070,7 +3070,7 @@
                                 }
                             },
                             "capacityT": {
-                                "value": 2.0,
+                                "value": 2,
                                 "provenance": {
                                     "kind": "source",
                                     "sourceId": "datasheetLoadCharts"
@@ -3328,7 +3328,7 @@
                                 }
                             },
                             "capacityT": {
-                                "value": 2.0,
+                                "value": 2,
                                 "provenance": {
                                     "kind": "source",
                                     "sourceId": "datasheetLoadCharts"
@@ -3521,7 +3521,31 @@
             "freestandingHeightM": {
                 "kind": "notStated",
                 "reason": "The inspected MCT 85 F5 datasheet does not label a freestanding-height limit. The p. 2 P12D table's 41.6 m is a height under hook for the 30 m default jib, recorded separately in heightUnderHookM; no freestanding height is inferred from it."
-            }
+            },
+            "heightUnderHookByJibM": [
+                {
+                    "minJibM": 20,
+                    "maxJibM": 40,
+                    "heightUnderHookM": {
+                        "value": 41.6,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetMastReactions"
+                        }
+                    }
+                },
+                {
+                    "minJibM": 45,
+                    "maxJibM": 52,
+                    "heightUnderHookM": {
+                        "value": 40.1,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "datasheetMastReactions"
+                        }
+                    }
+                }
+            ]
         },
         {
             "id": "jaso-j438pa-2r-td-213",
