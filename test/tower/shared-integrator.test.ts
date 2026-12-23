@@ -932,4 +932,189 @@ describe("T5 — Shared integrator: hard travel boundary regressions", () => {
             expect(result.status).toBe("OK");
         });
     });
+
+    describe("Issue 1 & 2: Boundary-aware linear-axis integration", () => {
+        const limits = {
+            slew: { maxVelocity: 0.5, maxAcceleration: 0.3, provenance: { kind: "indicative" as const, basis: "test" } },
+            trolley: { maxVelocity: 0.5, maxAcceleration: 0.3, provenance: { kind: "indicative" as const, basis: "test" } },
+            hoist: { maxVelocity: 0.5, maxAcceleration: 0.3, provenance: { kind: "indicative" as const, basis: "test" } },
+        };
+
+        test("exact min boundary stop: position clamped, outward velocity zeroed", () => {
+            const current: CraneSimulationState = {
+                pose: { slewRad: 0, trolleyRadiusM: 2.8125, hookHeightM: 0, timestampS: 0 },
+                slewVelocityRadPerS: 0,
+                trolleyVelocityMPerS: -0.3,
+                hoistVelocityMPerS: 0,
+            };
+            const target: CranePose = { slewRad: 0, trolleyRadiusM: 2.7, hookHeightM: 0, timestampS: 0 };
+
+            const input = makeDirectInput(current, target, 0.5, [2.7, 30], [0, 43.1], limits);
+            const result = stepSimulation(input);
+
+            expect(result.status).toBe("OK");
+            const step = result as { status: "OK"; state: any };
+            expect(step.state.pose.trolleyRadiusM).toBeCloseTo(2.7, 6);
+            expect(step.state.trolleyVelocityMPerS).toBeGreaterThanOrEqual(-1e-10);
+            expect(step.state.trolleyVelocityMPerS).toBeLessThanOrEqual(1e-10);
+        });
+
+        test("near min boundary stop: position clamped, outward velocity zeroed", () => {
+            const current: CraneSimulationState = {
+                pose: { slewRad: 0, trolleyRadiusM: 2.8125005, hookHeightM: 0, timestampS: 0 },
+                slewVelocityRadPerS: 0,
+                trolleyVelocityMPerS: -0.3,
+                hoistVelocityMPerS: 0,
+            };
+            const target: CranePose = { slewRad: 0, trolleyRadiusM: 2.7, hookHeightM: 0, timestampS: 0 };
+
+            const input = makeDirectInput(current, target, 0.5, [2.7, 30], [0, 43.1], limits);
+            const result = stepSimulation(input);
+
+            expect(result.status).toBe("OK");
+            const step = result as { status: "OK"; state: any };
+            expect(step.state.pose.trolleyRadiusM).toBeCloseTo(2.7, 6);
+            expect(step.state.trolleyVelocityMPerS).toBeGreaterThanOrEqual(-1e-10);
+            expect(step.state.trolleyVelocityMPerS).toBeLessThanOrEqual(1e-10);
+        });
+
+        test("max boundary stop: position clamped, outward velocity zeroed", () => {
+            const current: CraneSimulationState = {
+                pose: { slewRad: 0, trolleyRadiusM: 29.8874995, hookHeightM: 0, timestampS: 0 },
+                slewVelocityRadPerS: 0,
+                trolleyVelocityMPerS: 0.3,
+                hoistVelocityMPerS: 0,
+            };
+            const target: CranePose = { slewRad: 0, trolleyRadiusM: 30, hookHeightM: 0, timestampS: 0 };
+
+            const input = makeDirectInput(current, target, 0.5, [2.7, 30], [0, 43.1], limits);
+            const result = stepSimulation(input);
+
+            expect(result.status).toBe("OK");
+            const step = result as { status: "OK"; state: any };
+            expect(step.state.pose.trolleyRadiusM).toBeCloseTo(30, 6);
+            expect(step.state.trolleyVelocityMPerS).toBeGreaterThanOrEqual(-1e-10);
+            expect(step.state.trolleyVelocityMPerS).toBeLessThanOrEqual(1e-10);
+        });
+
+        test("mid-step min crossing (dt=3): hard stop at boundary, no crossing/re-entry", () => {
+            const current: CraneSimulationState = {
+                pose: { slewRad: 0, trolleyRadiusM: 2.75, hookHeightM: 0, timestampS: 0 },
+                slewVelocityRadPerS: 0,
+                trolleyVelocityMPerS: -0.5,
+                hoistVelocityMPerS: 0,
+            };
+            const target: CranePose = { slewRad: 0, trolleyRadiusM: 5, hookHeightM: 0, timestampS: 0 };
+
+            const input = makeDirectInput(current, target, 3.0, [2.7, 30], [0, 43.1], limits);
+            const result = stepSimulation(input);
+
+            expect(result.status).toBe("OK");
+            const step = result as { status: "OK"; state: any };
+            expect(step.state.pose.trolleyRadiusM).toBeGreaterThanOrEqual(2.7 - 1e-6);
+            expect(step.state.pose.trolleyRadiusM).toBeLessThanOrEqual(2.7 + 1e-6);
+            expect(step.state.trolleyVelocityMPerS).toBeGreaterThanOrEqual(-1e-10);
+            expect(step.state.trolleyVelocityMPerS).toBeLessThanOrEqual(1e-10);
+        });
+
+        test("mid-step min crossing (dt=5): hard stop at boundary, no crossing/re-entry", () => {
+            const current: CraneSimulationState = {
+                pose: { slewRad: 0, trolleyRadiusM: 2.75, hookHeightM: 0, timestampS: 0 },
+                slewVelocityRadPerS: 0,
+                trolleyVelocityMPerS: -0.5,
+                hoistVelocityMPerS: 0,
+            };
+            const target: CranePose = { slewRad: 0, trolleyRadiusM: 5, hookHeightM: 0, timestampS: 0 };
+
+            const input = makeDirectInput(current, target, 5.0, [2.7, 30], [0, 43.1], limits);
+            const result = stepSimulation(input);
+
+            expect(result.status).toBe("OK");
+            const step = result as { status: "OK"; state: any };
+            expect(step.state.pose.trolleyRadiusM).toBeGreaterThanOrEqual(2.7 - 1e-6);
+            expect(step.state.pose.trolleyRadiusM).toBeLessThanOrEqual(2.7 + 1e-6);
+            expect(step.state.trolleyVelocityMPerS).toBeGreaterThanOrEqual(-1e-10);
+            expect(step.state.trolleyVelocityMPerS).toBeLessThanOrEqual(1e-10);
+        });
+
+        test("mid-step max crossing: hard stop at boundary, no crossing/re-entry", () => {
+            const current: CraneSimulationState = {
+                pose: { slewRad: 0, trolleyRadiusM: 29.9, hookHeightM: 0, timestampS: 0 },
+                slewVelocityRadPerS: 0,
+                trolleyVelocityMPerS: 0.5,
+                hoistVelocityMPerS: 0,
+            };
+            const target: CranePose = { slewRad: 0, trolleyRadiusM: 10, hookHeightM: 0, timestampS: 0 };
+
+            const input = makeDirectInput(current, target, 3.0, [2.7, 30], [0, 43.1], limits);
+            const result = stepSimulation(input);
+
+            expect(result.status).toBe("OK");
+            const step = result as { status: "OK"; state: any };
+            expect(step.state.pose.trolleyRadiusM).toBeGreaterThanOrEqual(30 - 1e-6);
+            expect(step.state.pose.trolleyRadiusM).toBeLessThanOrEqual(30 + 1e-6);
+            expect(step.state.trolleyVelocityMPerS).toBeGreaterThanOrEqual(-1e-10);
+            expect(step.state.trolleyVelocityMPerS).toBeLessThanOrEqual(1e-10);
+        });
+
+        test("inward velocity at min boundary: not treated as hard stop", () => {
+            const current: CraneSimulationState = {
+                pose: { slewRad: 0, trolleyRadiusM: 2.7, hookHeightM: 0, timestampS: 0 },
+                slewVelocityRadPerS: 0,
+                trolleyVelocityMPerS: 0.5,
+                hoistVelocityMPerS: 0,
+            };
+            const target: CranePose = { slewRad: 0, trolleyRadiusM: 5, hookHeightM: 0, timestampS: 0 };
+
+            const input = makeDirectInput(current, target, 0.5, [2.7, 30], [0, 43.1], limits);
+            const result = stepSimulation(input);
+
+            expect(result.status).toBe("OK");
+            const step = result as { status: "OK"; state: any };
+            expect(step.state.pose.trolleyRadiusM).toBeGreaterThan(2.7);
+            expect(step.state.trolleyVelocityMPerS).toBeGreaterThan(0);
+        });
+    });
+
+    describe("Issue 4: Preserve small positive slew angles", () => {
+        const slewLimits = {
+            slew: { maxVelocity: 0.0733, maxAcceleration: 0.05, provenance: { kind: "indicative" as const, basis: "test" } },
+            trolley: { maxVelocity: 0.5, maxAcceleration: 0.3, provenance: { kind: "indicative" as const, basis: "test" } },
+            hoist: { maxVelocity: 0.5, maxAcceleration: 0.3, provenance: { kind: "indicative" as const, basis: "test" } },
+        };
+
+        test("small positive slew angle is preserved, not snapped to zero", () => {
+            const current: CraneSimulationState = {
+                pose: { slewRad: 5e-7, trolleyRadiusM: 2.7, hookHeightM: 0, timestampS: 0 },
+                slewVelocityRadPerS: 0,
+                trolleyVelocityMPerS: 0,
+                hoistVelocityMPerS: 0,
+            };
+            const target: CranePose = { slewRad: 0.5, trolleyRadiusM: 2.7, hookHeightM: 0, timestampS: 0 };
+
+            const input = makeDirectInput(current, target, 0.001, [2.7, 30], [0, 43.1], slewLimits);
+            const result = stepSimulation(input);
+
+            expect(result.status).toBe("OK");
+            const step = result as { status: "OK"; state: any };
+            expect(step.state.pose.slewRad).toBeGreaterThan(0);
+        });
+
+        test("tiny negative wraparound noise is snapped to zero", () => {
+            const current: CraneSimulationState = {
+                pose: { slewRad: -1e-17, trolleyRadiusM: 2.7, hookHeightM: 0, timestampS: 0 },
+                slewVelocityRadPerS: 0,
+                trolleyVelocityMPerS: 0,
+                hoistVelocityMPerS: 0,
+            };
+            const target: CranePose = { slewRad: 0, trolleyRadiusM: 2.7, hookHeightM: 0, timestampS: 0 };
+
+            const input = makeDirectInput(current, target, 0.001, [2.7, 30], [0, 43.1], slewLimits);
+            const result = stepSimulation(input);
+
+            expect(result.status).toBe("OK");
+            const step = result as { status: "OK"; state: any };
+            expect(step.state.pose.slewRad).toBe(0);
+        });
+    });
 });

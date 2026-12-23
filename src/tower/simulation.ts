@@ -262,6 +262,45 @@ function stoppingDistance(velocity: number, maxAcceleration: number): number {
 }
 
 /**
+ * Computes the time at which a trajectory reaches a boundary, solving:
+ *   position + velocity * t + 0.5 * acceleration * t^2 = boundary
+ *
+ * Returns the smallest positive time t, or null if the boundary is never
+ * reached for t > 0.
+ */
+function timeToBoundaryContact(
+    position: number,
+    velocity: number,
+    acceleration: number,
+    boundary: number,
+): number | null {
+    const a = 0.5 * acceleration;
+    const b = velocity;
+    const c = position - boundary;
+
+    if (Math.abs(a) < 1e-15) {
+        if (Math.abs(b) < 1e-15) return null;
+        const t = -c / b;
+        return t > TIME_EPSILON ? t : null;
+    }
+
+    const disc = b * b - 4 * a * c;
+    if (disc < 0) return null;
+
+    const sqrtDisc = Math.sqrt(disc);
+    const t1 = (-b - sqrtDisc) / (2 * a);
+    const t2 = (-b + sqrtDisc) / (2 * a);
+
+    let minT: number | null = null;
+    for (const t of [t1, t2]) {
+        if (t > TIME_EPSILON && (minT === null || t < minT)) {
+            minT = t;
+        }
+    }
+    return minT;
+}
+
+/**
  * Result of a successful 1D integration step.
  */
 interface Step1DOkResult {
@@ -357,6 +396,8 @@ export function step1DAxis(
     amax: number,
     tolerance: number,
     axis: string,
+    minPos?: number,
+    maxPos?: number,
 ): Step1DResult {
     let remaining = dt;
     let position = pos;
@@ -366,6 +407,30 @@ export function step1DAxis(
 
     while (remaining > TIME_EPSILON && iterations < MAX_EVENT_ITERATIONS) {
         iterations += 1;
+
+        // ---- Boundary hard-stop: at a travel boundary with outward velocity ----
+        // If the crane is already at (or within tolerance of) a boundary and
+        // moving outward, it has hit a hard stop. Zero velocity and hold position.
+        if (minPos !== undefined && position <= minPos + tolerance && velocity < -tolerance) {
+            return {
+                status: "ok",
+                newPos: minPos,
+                newVel: 0,
+                complete: false,
+                distance: totalDistance,
+                averageVelocity: totalDistance / dt,
+            };
+        }
+        if (maxPos !== undefined && position >= maxPos - tolerance && velocity > tolerance) {
+            return {
+                status: "ok",
+                newPos: maxPos,
+                newVel: 0,
+                complete: false,
+                distance: totalDistance,
+                averageVelocity: totalDistance / dt,
+            };
+        }
 
         const distToTarget = target - position;
         const absDist = Math.abs(distToTarget);
@@ -392,6 +457,34 @@ export function step1DAxis(
         if (movingAway || absDist <= stopDist + tolerance) {
             const tStop = Math.abs(velocity) / amax;
 
+            // Check for boundary crossing during braking. If the crane would
+            // cross a travel boundary while decelerating, hard-stop at the
+            // boundary instead of crossing it.
+            const brakeBoundary =
+                velocity < 0 ? minPos : velocity > 0 ? maxPos : undefined;
+            if (brakeBoundary !== undefined) {
+                const brakeAccel = velocity > 0 ? -amax : amax;
+                const tContact = timeToBoundaryContact(
+                    position,
+                    velocity,
+                    brakeAccel,
+                    brakeBoundary,
+                );
+                if (tContact !== null && tContact <= remaining + tolerance) {
+                    const contactDist =
+                        velocity * tContact + 0.5 * brakeAccel * tContact * tContact;
+                    totalDistance += Math.abs(contactDist);
+                    return {
+                        status: "ok",
+                        newPos: brakeBoundary,
+                        newVel: 0,
+                        complete: false,
+                        distance: totalDistance,
+                        averageVelocity: totalDistance / dt,
+                    };
+                }
+            }
+
             if (tStop >= remaining) {
                 // Cannot reach zero velocity within remaining time: decelerate
                 // for the whole remaining timestep.
@@ -399,6 +492,32 @@ export function step1DAxis(
                 const newVel = velocity + accel * remaining;
                 const dist = velocity * remaining + 0.5 * accel * remaining * remaining;
                 const newPos = position + dist;
+
+                // Check if braking put us at a boundary with outward velocity.
+                // The crane may not have zeroed its velocity within the timestep,
+                // but if it's at (or within tolerance of) the boundary moving
+                // outward, it has hit a hard stop.
+                const brakeBoundary =
+                    velocity < 0 ? minPos : velocity > 0 ? maxPos : undefined;
+                if (brakeBoundary !== undefined) {
+                    const atBoundary =
+                        velocity < 0
+                            ? newPos <= brakeBoundary + tolerance
+                            : newPos >= brakeBoundary - tolerance;
+                    const outwardVel =
+                        velocity < 0 ? newVel < -tolerance : newVel > tolerance;
+                    if (atBoundary && outwardVel) {
+                        totalDistance += Math.abs(dist);
+                        return {
+                            status: "ok",
+                            newPos: brakeBoundary,
+                            newVel: 0,
+                            complete: false,
+                            distance: totalDistance,
+                            averageVelocity: totalDistance / dt,
+                        };
+                    }
+                }
 
                 totalDistance += Math.abs(dist);
 
@@ -522,6 +641,32 @@ export function step1DAxis(
             const tToVmax = (vmax - vToward) / amax;
             const tAccel = Math.min(tToVmax, remaining);
             const accel = dir * amax;
+
+            // Check for boundary crossing during acceleration
+            const accelBoundary =
+                velocity < 0 ? minPos : velocity > 0 ? maxPos : undefined;
+            if (accelBoundary !== undefined && tAccel > 0) {
+                const tContact = timeToBoundaryContact(
+                    position,
+                    velocity,
+                    accel,
+                    accelBoundary,
+                );
+                if (tContact !== null && tContact <= tAccel + tolerance) {
+                    const contactDist =
+                        velocity * tContact + 0.5 * accel * tContact * tContact;
+                    totalDistance += Math.abs(contactDist);
+                    return {
+                        status: "ok",
+                        newPos: accelBoundary,
+                        newVel: 0,
+                        complete: false,
+                        distance: totalDistance,
+                        averageVelocity: totalDistance / dt,
+                    };
+                }
+            }
+
             const newVel = velocity + accel * tAccel;
             const dist = velocity * tAccel + 0.5 * accel * tAccel * tAccel;
 
@@ -564,6 +709,25 @@ export function step1DAxis(
         }
 
         // Not enough time to stop at target: cruise for the remaining time.
+        // Check for boundary crossing during cruise
+        const cruiseBoundary =
+            velocity < 0 ? minPos : velocity > 0 ? maxPos : undefined;
+        if (cruiseBoundary !== undefined) {
+            const tContact = timeToBoundaryContact(position, velocity, 0, cruiseBoundary);
+            if (tContact !== null && tContact <= remaining + tolerance) {
+                const contactDist = velocity * tContact;
+                totalDistance += Math.abs(contactDist);
+                return {
+                    status: "ok",
+                    newPos: cruiseBoundary,
+                    newVel: 0,
+                    complete: false,
+                    distance: totalDistance,
+                    averageVelocity: totalDistance / dt,
+                };
+            }
+        }
+
         const dist = vmax * remaining * dir;
         position += dist;
         velocity = dir * vmax;
@@ -631,30 +795,22 @@ function stepLinearAxis(
         limits.maxAcceleration,
         POSITION_TOLERANCE,
         "linear",
+        minPos,
+        maxPos,
     );
 
     if (result.status === "integration-failure") {
         return result;
     }
 
-    // Clamp the actual physical position to the valid travel range. Never clamp
-    // a direction-transformed interval with potentially inverted bounds.
+    // Safety clamp: boundary-aware integration should already keep position
+    // within bounds, but clamp as a final safety net.
     const clampedPos = clamp(result.newPos, minPos, maxPos);
-
-    // If the integrator overshot the travel range, the crane hit a hard
-    // boundary. Zero outward velocity at the boundary (physical hard stop).
-    let newVel = result.newVel;
-    if (result.newPos < minPos && newVel < -POSITION_TOLERANCE) {
-        newVel = 0;
-    }
-    if (result.newPos > maxPos && newVel > POSITION_TOLERANCE) {
-        newVel = 0;
-    }
 
     return {
         status: "ok",
         newPos: clampedPos,
-        newVel,
+        newVel: result.newVel,
         complete: result.complete,
         distance: result.distance,
         averageVelocity: result.averageVelocity,
@@ -727,8 +883,9 @@ function stepSlewAxis(
     let newPos = normalizeAngle(result.newPos);
 
     // Snap near-zero raw positions to exactly 0 to avoid floating-point
-    // wraparound to 2π (e.g., -1e-17 normalizes to 2π - 1e-17).
-    if (Math.abs(result.newPos) <= POSITION_TOLERANCE) {
+    // wraparound to 2π (e.g., -1e-17 normalizes to 2π - 1e-17). Only snap
+    // tiny negative values; legitimate small positive angles must be preserved.
+    if (result.newPos < 0 && Math.abs(result.newPos) <= POSITION_TOLERANCE) {
         newPos = 0;
     }
 
@@ -956,11 +1113,34 @@ export function getTrolleyRangeFromCatalogue(
  * Extracts hook height range from a crane catalogue entry.
  *
  * Returns [0, heightUnderHookM] in metres. If heightUnderHookM is notStated,
- * returns null.
+ * returns null. When jibM is provided and the catalogue has jib-specific
+ * heightUnderHookByJibM data, the matching jib range is used; otherwise the
+ * general heightUnderHookM is used as a fallback.
  */
 export function getHookHeightRangeFromCatalogue(
     crane: CraneCatalogueEntry,
+    jibM?: number,
 ): Readonly<[number, number]> | null {
+    // 1. Try jib-specific lookup first
+    if (jibM !== undefined && crane.heightUnderHookByJibM) {
+        const range = crane.heightUnderHookByJibM.find(
+            (r) => jibM >= r.minJibM && jibM <= r.maxJibM
+        );
+        if (range) {
+            const h = range.heightUnderHookM;
+            if ("kind" in h && h.kind === "notStated") {
+                return null;
+            }
+            const heightValue = ("value" in h ? h.value : null);
+            if (heightValue === null) {
+                return null;
+            }
+            return [0, heightValue] as const;
+        }
+        // JibM provided but no matching range → unsupported configuration
+        return null;
+    }
+    // 2. Fall back to general heightUnderHookM
     const h = crane.heightUnderHookM;
     if ("kind" in h && h.kind === "notStated") {
         return null;
@@ -1030,7 +1210,7 @@ export function createSimulationInput(
         };
     }
 
-    const hookHeightRange = getHookHeightRangeFromCatalogue(crane);
+    const hookHeightRange = getHookHeightRangeFromCatalogue(crane, jibM);
     if (!hookHeightRange) {
         return {
             status: "INVALID",
@@ -1041,6 +1221,8 @@ export function createSimulationInput(
 
     // Validate initial velocities against configured limits
     const effectiveLimits = limits ?? createMotionLimitsFromCatalogue(crane);
+    const limitsError = validateLimits(effectiveLimits);
+    if (limitsError) return limitsError;
     const velocityError = validateVelocities(current, effectiveLimits, "Current");
     if (velocityError) return velocityError;
 

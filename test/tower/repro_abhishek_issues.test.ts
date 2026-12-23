@@ -1,6 +1,6 @@
 import { describe, expect, test, beforeAll } from "vitest";
 import { loadTowerCatalogue } from "../../src/tower/catalogue";
-import { stepSimulation, createSimulationInput, createDefaultState } from "../../src/tower/simulation";
+import { stepSimulation, createSimulationInput, createDefaultState, getHookHeightRangeFromCatalogue } from "../../src/tower/simulation";
 import type { CranePose, CraneSimulationState, SimulationStepInput, SimulationStepOutcome, SimulationStepFailure, SimulationStepSuccess, CraneMotionLimits } from "../../src/tower/simulationTypes";
 import type { TowerCraneCatalogue, CraneCatalogueEntry } from "../../src/tower/types";
 
@@ -466,6 +466,57 @@ describe("T5 — Abhishek issues reproduction", () => {
             // Some invalid may be expected (e.g., outward velocity at boundary)
             // But the rate should be low
             expect(invalidCount).toBeLessThan(50); // Less than 5% invalid rate
+        });
+    });
+
+    describe("Issue 3: Jib-aware hook-height limits", () => {
+        let mct85f5: CraneCatalogueEntry;
+
+        test.beforeAll(() => {
+            mct85f5 = findCrane(catalogue, "potain-mct-85-f5");
+        });
+
+        test("MCT 88 without jib-specific data falls back to general heightUnderHookM", () => {
+            const result = getHookHeightRangeFromCatalogue(mct88);
+            expect(result).not.toBeNull();
+            if (result) {
+                expect(result[0]).toBe(0);
+                expect(result[1]).toBe(43.1);
+            }
+        });
+
+        test("MCT 88 with jibM also falls back to general heightUnderHookM", () => {
+            const result = getHookHeightRangeFromCatalogue(mct88, 30);
+            expect(result).not.toBeNull();
+            if (result) {
+                expect(result[0]).toBe(0);
+                expect(result[1]).toBe(43.1);
+            }
+        });
+
+        test("MCT 85 F5 with jib 30m returns jib-specific range [0, 41.6]", () => {
+            const result = getHookHeightRangeFromCatalogue(mct85f5, 30);
+            expect(result).not.toBeNull();
+            if (result) {
+                expect(result[0]).toBe(0);
+                expect(result[1]).toBe(41.6);
+            }
+        });
+
+        test("MCT 85 F5 with jib 50m returns jib-specific range [0, 40.1]", () => {
+            const result = getHookHeightRangeFromCatalogue(mct85f5, 50);
+            expect(result).not.toBeNull();
+            if (result) {
+                expect(result[0]).toBe(0);
+                expect(result[1]).toBe(40.1);
+            }
+        });
+
+        test("MCT 85 F5 with jib outside jib-specific ranges returns null", () => {
+            // MCT 85 F5 has jib-specific ranges 20-40m and 45-52m
+            // Jib 42m falls between them → no matching range
+            const result = getHookHeightRangeFromCatalogue(mct85f5, 42);
+            expect(result).toBeNull();
         });
     });
 });

@@ -275,15 +275,15 @@ describe("Issue D: Hard travel boundary velocity defect", () => {
     });
 
     describe("Hoist at minimum height with outward velocity", () => {
-        test("should reject state with negative velocity at min boundary", () => {
-            // Hoist at min height (0m), moving down (-0.667 m/s), target further down
+        test("should clamp position and zero velocity at min boundary with outward velocity", () => {
+            // Hoist at min height (0m), moving down (-0.667 m/s), target further up
             const current: CraneSimulationState = {
                 pose: { slewRad: 0, trolleyRadiusM: 2.7, hookHeightM: 0, timestampS: 0 },
                 slewVelocityRadPerS: 0,
                 trolleyVelocityMPerS: 0,
                 hoistVelocityMPerS: -0.667,
             };
-            const target: CranePose = { slewRad: 0, trolleyRadiusM: 2.7, hookHeightM: -5, timestampS: 0 };
+            const target: CranePose = { slewRad: 0, trolleyRadiusM: 2.7, hookHeightM: 5, timestampS: 0 };
 
             const inputResult = createSimulationInput(mct88, current, target, 0.5, 30);
             const input = expectInputSuccess(inputResult);
@@ -291,17 +291,15 @@ describe("Issue D: Hard travel boundary velocity defect", () => {
             const result = stepSimulation(input);
 
             console.log("=== Boundary Issue: Hoist at min with outward velocity ===");
-            console.log("Input: pos=0 (min), vel=-0.667 (outward), target=-5, dt=0.5");
+            console.log("Input: pos=0 (min), vel=-0.667 (outward), target=5, dt=0.5");
             console.log("Output status:", result.status);
 
-            if (result.status === "OK") {
-                const step = result as { status: "OK"; state: any; hoistComplete: boolean };
-                expect(step.state.pose.hookHeightM).toBeCloseTo(0, 6);
-                expect(step.state.hoistVelocityMPerS).toBeGreaterThanOrEqual(-1e-10); // No outward velocity
-                expect(Math.abs(step.state.hoistVelocityMPerS - (-0.667)) / 0.5).toBeLessThanOrEqual(0.4 + 1e-10);
-            } else {
-                expect(result.status).toBe("INVALID");
-            }
+            expect(result.status).toBe("OK");
+            const step = result as { status: "OK"; state: any; hoistComplete: boolean };
+            expect(step.state.pose.hookHeightM).toBeCloseTo(0, 6);
+            expect(step.state.hoistVelocityMPerS).toBeGreaterThanOrEqual(-1e-10); // No outward velocity
+            expect(step.state.hoistVelocityMPerS).toBeLessThanOrEqual(1e-10);
+            expect(step.hoistComplete).toBe(false);
         });
     });
 
