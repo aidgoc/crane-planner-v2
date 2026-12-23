@@ -16,15 +16,15 @@ export type LiftLoadMode = LiftLoad["mode"];
 /**
  * The mass to compare with crane capacity. A payload-only mass is passed on
  * unchanged because the pick engine validates it. A total is validated part
- * by part, since a sum can hide a negative part.
+ * by part, since a sum can hide a negative part. The sum is not rounded.
  */
 export function assessedLoadT(load: LiftLoad): number {
     if (load.mode === "payload_only") return load.payloadT;
     if (!Number.isFinite(load.payloadT) || load.payloadT <= 0) throw new RangeError("Enter a payload above 0 t.");
     if (!Number.isFinite(load.riggingT) || load.riggingT < 0) throw new RangeError("Enter a rigging mass of 0 t or more.");
     if (!Number.isFinite(load.hookBlockT) || load.hookBlockT < 0) throw new RangeError("Enter a hook block mass of 0 t or more.");
-    // Decimal inputs such as 0.1 + 0.2 must not exceed an equal capacity through binary rounding.
-    return Number((load.payloadT + load.riggingT + load.hookBlockT).toFixed(9));
+    // Unrounded on purpose: rounding could hide a small excess and turn a FAIL into a PASS.
+    return load.payloadT + load.riggingT + load.hookBlockT;
 }
 
 const tonnes = (value: number): string => `${Number(value.toFixed(3))} t`;
