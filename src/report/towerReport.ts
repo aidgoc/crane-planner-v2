@@ -22,15 +22,22 @@ export interface TowerReportInput {
 const ENTERED = "Entered by the user";
 const metres = (value: number): string => `${Number(value.toFixed(2))} m`;
 const describeSource = (source: SourceMetadata): string => `${source.document}, page ${source.page}`;
+/** Source qualifications per crane, from data/tower/T10-REPORT-SOURCES-ASSUMPTIONS.md section 2.5. */
+const CHART_NOTES: Readonly<Record<string, (jibM: number) => readonly string[]>> = {
+    "potain-mct-88": () => ["The lower 3 t hook table on the same page is not used."],
+    "potain-mct-85-f5": (jibM) => jibM === 25
+        ? ["25 m jib: the page 1 overview gives a 3.00 t tip load; the page 3 chart gives 3.02 t. Capacity uses the chart."]
+        : [],
+};
 
-function inputRows({ input, load }: TowerReportInput): ReportMetricRow[] {
+function inputRows({ input, plan, load }: TowerReportInput): ReportMetricRow[] {
     const row = (label: string, value: string, source = ENTERED): ReportMetricRow => ({
         label, value, status: "INFO", source, sourceStatus: "INDICATIVE",
     });
     return [
         row("Crane", `${input.crane.name}, ${metres(input.jibM)} jib`, "Selected from the catalogue"),
         row("Mast position", `X ${metres(input.positionM.x)} east, Y ${metres(input.positionM.y)} north`),
-        row("Load", describeLiftLoad(load)),
+        row("Load", describeLiftLoad(load, "message" in plan.pick ? undefined : plan.pick.loadT)),
         row("Hook radius", metres(input.radiusM)),
         row("Wind", input.windKmh === null ? "Not entered" : `${input.windKmh} km/h`),
     ];
@@ -39,14 +46,14 @@ function inputRows({ input, load }: TowerReportInput): ReportMetricRow[] {
 function capacityRow(pick: PickEvaluationResult, crane: CraneCatalogueEntry): ReportMetricRow {
     const label = "Load against crane capacity";
     if ("message" in pick) {
-        return { label, value: pick.message, status: pick.status, source: "Capacity check", sourceStatus: "UNKNOWN" };
+        return { label, value: `Capacity was not assessed: ${pick.message}`, status: pick.status, source: "Capacity check", sourceStatus: "UNKNOWN" };
     }
     const source = crane.sources[pick.capacityProvenance.sourceId];
     return {
         label,
-        value: `${Number(pick.loadT.toFixed(3))} t against ${pick.adjustedCapacityT.toFixed(2)} t capacity: ${pick.utilisationPct.toFixed(1)}% used. Chart radius ${metres(pick.chartRadiusM)} for a ${metres(pick.requestedRadiusM)} hook radius.`,
+        value: `${Number(pick.loadT.toFixed(3))} t against ${pick.windFactor === 1 ? `${pick.capacityT.toFixed(2)} t published capacity` : `${pick.capacityT.toFixed(2)} t published capacity and ${pick.adjustedCapacityT.toFixed(2)} t wind-adjusted capacity`}: ${pick.utilisationPct.toFixed(1)}% used. Chart radius ${metres(pick.chartRadiusM)} for a ${metres(pick.requestedRadiusM)} hook radius.`,
         status: pick.status,
-        source: source ? `Load chart, page ${source.page}` : "Source not recorded",
+        source: source ? `${source.section ?? "Load chart"}, page ${source.page}` : "Source not recorded",
         // A simulated wind factor makes the compared capacity a project figure, not the published one.
         sourceStatus: !source ? "UNKNOWN" : pick.windFactor === 1 ? "SOURCED" : "INDICATIVE",
     };
@@ -84,9 +91,10 @@ function assumptions({ input, plan, load }: TowerReportInput): string[] {
         load.mode === "payload_only"
             ? "The load is the payload alone. Rigging and hook block masses are excluded and need separate confirmation."
             : "The load is the payload, rigging and hook block together. Lifting attachments must be included in the rigging mass.",
-        "Confirm how the manufacturer's load chart accounts for the hook block and attachments.",
-        "Capacity is taken from the published chart for the selected jib, at the requested radius or the next larger published radius. Nothing is interpolated.",
-        windAssumption(plan.pick),
+        "Each mass (payload, rigging and lifting attachments, hook block) is counted once. Do not add the hook block if the chart already deducts it.",
+        ...("message" in plan.pick
+            ? [`Capacity was not assessed: ${plan.pick.message}`]
+            : ["Capacity is taken from the published chart for the selected jib, at the requested radius or the next larger published radius. Nothing is interpolated.", windAssumption(plan.pick)]),
         SLEW_RADIUS_NOTE,
         ...(scene.powerLines.length > 0
             ? ["Power lines are treated as running north-south without end. Confirm the required distance with the electricity authority."]
@@ -104,7 +112,8 @@ function sources({ input, plan }: TowerReportInput): string[] {
     const height = resolveHeightUnderHookM(crane, input.jibM);
     const heightSource = Object.entries(crane.sources).find(([id]) => height.provenance.includes(`(${id})`));
     return [
-        ...cited.map(([, source]) => `Load chart: ${describeSource(source)}.`),
+        ...cited.map(([, source]) => `${source.section ?? "Load chart"}: ${describeSource(source)}.`),
+        ...(cited.length > 0 ? CHART_NOTES[crane.id]?.(input.jibM) ?? [] : []),
         height.valueM !== null && heightSource
             ? `Height under hook, ${metres(height.valueM)}: ${describeSource(heightSource[1])}.`
             : `Height under hook: ${height.provenance}.`,

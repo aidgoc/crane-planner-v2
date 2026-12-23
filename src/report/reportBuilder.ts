@@ -169,6 +169,8 @@ function validateReportData(data: ReportData): void {
     }
 }
 
+const statusLabel = (status: ReportStatus): string => status.replaceAll("_", " ");
+
 function statusClass(status: ReportStatus): string {
     if (status === "PASS") return "status-pass";
     if (status === "FAIL" || status === "INVALID") return "status-fail";
@@ -198,7 +200,7 @@ export function generateReportHtml(data: ReportData): string {
                     return `<tr class="${statusClass(row.status)}">
                         <td>${escapeHtml(row.label)}${noteHtml}</td>
                         <td class="num">${valueText}</td>
-                        <td><span class="badge ${statusClass(row.status)}">${escapeHtml(row.status)}</span></td>
+                        <td><span class="badge ${statusClass(row.status)}">${escapeHtml(statusLabel(row.status))}</span></td>
                         <td>${escapeHtml(row.source)} <span class="prov">[${escapeHtml(row.sourceStatus)}]</span></td>
                     </tr>`;
                 })
@@ -226,7 +228,7 @@ export function generateReportHtml(data: ReportData): string {
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<title>${escapeHtml(data.metadata.title)} — ${escapeHtml(data.metadata.projectName)}</title>
+<title>${escapeHtml(data.metadata.title)} - ${escapeHtml(data.metadata.projectName)}</title>
 <style>
   @page { size: A4; margin: 14mm; }
   * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -273,7 +275,10 @@ export function generateReportHtml(data: ReportData): string {
   .compact .plan-figure + .report-section th:nth-child(3) { width: 12%; }
   .compact .plan-figure + .report-section th:nth-child(4) { width: 27%; }
   .compact .plan-figure figcaption { font-size: 8px; text-align: left; }
-  .compact .badge { font-size: 8px; padding: 0 4px; white-space: nowrap; }
+  .compact .badge { font-size: 8px; padding: 0 4px; text-align: center; }
+  .compact td:nth-child(3) { white-space: normal; }
+  .compact .report-header, .compact .report-header > div, .compact .meta-grid { min-width: 0; }
+  .compact .report-header > div, .compact .meta-grid > div { overflow-wrap: anywhere; }
   .compact .prov { font-size: 8px; }
   .compact ul { margin: 0; padding-left: 14px; }
   .compact .report-footer { margin-top: 6px; padding-top: 4px; }
@@ -297,7 +302,7 @@ export function generateReportHtml(data: ReportData): string {
     </div>
   </header>
   <div class="verdict-box ${statusClass(data.verdict)}">
-    <span class="badge ${statusClass(data.verdict)}">${escapeHtml(data.verdict)}</span>
+    <span class="badge ${statusClass(data.verdict)}">${escapeHtml(statusLabel(data.verdict))}</span>
     <div>${escapeHtml(data.verdictSummary)}</div>
   </div>
   <main class="report-content">

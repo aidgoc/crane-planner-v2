@@ -52,7 +52,7 @@ describe("S7 — Shared A4 print-ready HTML report helper", () => {
         expect(html).toContain("@page { size: A4;");
         expect(html).toContain("print-color-adjust: exact");
         expect(html).toContain("10 t");
-        expect(html).toContain("NOT_CHECKED");
+        expect(html).toContain(">NOT CHECKED<");
         // Missing value prints em-dash without unit
         expect(html).toContain('<td class="num">—</td>');
         expect(html).not.toContain("— m");

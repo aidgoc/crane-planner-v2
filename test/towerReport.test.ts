@@ -37,8 +37,10 @@ describe("tower report (T10)", () => {
         expect(data.verdict).toBe("REVIEW");
         expect(data.verdictSummary).toContain("9 of 10 checks pass. Not passed: Height clearance (REVIEW).");
         const capacity = row(data, "Load against crane capacity");
-        expect(capacity?.value).toContain("2 t against 3.90 t capacity: 51.3% used.");
+        expect(capacity?.value).toContain("2 t against 3.90 t published capacity: 51.3% used.");
         expect(capacity?.source).toContain("page 4");
+        expect(capacity?.source).toContain("upper 5 t hook table");
+        expect(data.sources.join(" ")).toContain("upper 5 t hook table");
         expect(capacity?.sourceStatus).toBe("SOURCED");
         expect(data.sources.join(" ")).toContain("Freestanding height: not stated");
         expect(html.split(PLANNING_DISCLAIMER).length - 1).toBeGreaterThanOrEqual(2);
@@ -67,21 +69,49 @@ describe("tower report (T10)", () => {
         const { data } = report(LOW_RISE_SAMPLE, {}, load);
         expect(row(data, "Load")?.value).toBe("Total suspended load: payload 2 t + rigging 1.5 t + hook block 0.3 t = 3.8 t.");
         expect(data.assumptions.join(" ")).toContain("payload, rigging and hook block together");
+        expect(data.assumptions.join(" ")).toContain("Each mass (payload, rigging and lifting attachments, hook block) is counted once");
         expect(report(LOW_RISE_SAMPLE).data.assumptions.join(" ")).toContain("payload alone");
     });
 
     it("marks a wind-reduced capacity as INDICATIVE and explains it", () => {
         const { data } = report(LOW_RISE_SAMPLE, { windKmh: 20 });
+        const capacity = row(data, "Load against crane capacity");
         expect(row(data, "Load against crane capacity")?.sourceStatus).toBe("INDICATIVE");
+        expect(capacity?.value).toContain("3.90 t published capacity and 3.12 t wind-adjusted capacity");
         expect(data.assumptions.join(" ")).toContain("multiplied by 0.8 exactly once");
     });
 
     it("reports an unsupported luffing crane without drawing its reach", () => {
         const { data, svg } = report(LOW_RISE_SAMPLE, { jibM: 64.9224 }, undefined, "jaso-j438pa-2r-td-213");
         expect(row(data, "Load against crane capacity")?.status).toBe("UNSUPPORTED");
+        expect(data.assumptions.join(" ")).toContain("Capacity was not assessed: Crane \"jaso-j438pa-2r-td-213\" is a luffing-jib");
+        expect(data.assumptions.join(" ")).not.toContain("Nothing is interpolated");
+        expect(data.assumptions.join(" ")).not.toContain("wind");
         expect(data.verdict).toBe("UNSUPPORTED");
         expect(svg).not.toContain('data-kind="slew"');
         expect(svg).toContain('data-kind="mast"');
+    });
+
+    it("does not describe chart selection or wind for an out of range radius", () => {
+        const { data, plan } = report(LOW_RISE_SAMPLE, { radiusM: 100, windKmh: 25 });
+        expect(plan.pick.status).toBe("OUT_OF_RANGE");
+        expect(data.assumptions.join(" ")).toContain("Capacity was not assessed: Radius 100 m exceeds the installed 30 m jib.");
+        expect(data.assumptions.join(" ")).not.toContain("Nothing is interpolated");
+        expect(data.assumptions.join(" ")).not.toContain("SIMULATED");
+    });
+
+    it("names the MCT 85 F5 chart and its 25 m discrepancy only for a 25 m jib", () => {
+        const at25 = report(LOW_RISE_SAMPLE, { jibM: 25, radiusM: 20 }, undefined, "potain-mct-85-f5").data;
+        expect(row(at25, "Load against crane capacity")?.source).toBe("Load curves - 5 t hook curve, page 3");
+        expect(at25.sources.join(" ")).toContain("3.00 t tip load; the page 3 chart gives 3.02 t");
+        const at30 = report(LOW_RISE_SAMPLE, {}, undefined, "potain-mct-85-f5").data;
+        expect(at30.sources.join(" ")).not.toContain("3.02 t");
+    });
+
+    it("uses the assessed total mass in the load row while retaining its parts", () => {
+        const load: LiftLoad = { mode: "total_suspended", payloadT: 2, riggingT: 1.5, hookBlockT: 0.3 };
+        const { data } = report(LOW_RISE_SAMPLE, { loadT: 3.81 }, load);
+        expect(row(data, "Load")?.value).toContain("payload 2 t + rigging 1.5 t + hook block 0.3 t = 3.81 t.");
     });
 
     it("draws the mast, jib and slew circle to one scale, north up", () => {
