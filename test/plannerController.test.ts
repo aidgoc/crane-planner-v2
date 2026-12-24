@@ -274,6 +274,49 @@ describe("planner controller", () => {
         expect(rowStatus("Load against crane capacity")).toBe("FAIL");
     });
 
+    it("checks the payload alone or the total suspended load, as chosen", () => {
+        const viewport = setup();
+        const results = (): string => element("#results").textContent ?? "";
+        const mode = element<HTMLSelectElement>("#load-mode");
+        const setMode = (value: string): void => { mode.value = value; mode.dispatchEvent(new Event("change")); };
+        field("#load-low-rise").click();
+        expect(element<HTMLElement>("#suspended-fields").hidden).toBe(true);
+        expect(results()).toContain("2 t load against 3.90 t capacity");
+        expect(results()).toContain("Payload only: 2 t. Rigging and hook block are not included");
+
+        setMode("total_suspended");
+        expect(element<HTMLElement>("#suspended-fields").hidden).toBe(false);
+        expect(field("#rigging-t").value).toBe("");
+        expect(element("#result-message").textContent).toBe("Enter the rigging mass (0 if none).");
+        expect(results()).toBe("");
+        enter("#rigging-t", "1.5");
+        expect(element("#result-message").textContent).toBe("Enter the hook block mass (0 if none).");
+        enter("#hook-block-t", "0.3");
+        // HAND CHECK: 2 + 1.5 + 0.3 = 3.8 t; 3.8 / 3.90 = 97.4%.
+        expect(results()).toContain("3.8 t load against 3.90 t capacity: 97.4% used.");
+        expect(results()).toContain("payload 2 t + rigging 1.5 t + hook block 0.3 t = 3.8 t");
+        expect(rowStatus("Load against crane capacity")).toBe("PASS");
+        enter("#hook-block-t", "0.5");
+        expect(rowStatus("Load against crane capacity")).toBe("FAIL");
+        // Rushikesh's #31 case: 3.9000000004 t is over 3.90 t, though it displays as 3.9 t.
+        enter("#rigging-t", "1.9000000004");
+        enter("#hook-block-t", "0");
+        expect(rowStatus("Load against crane capacity")).toBe("FAIL");
+        enter("#rigging-t", "1.5");
+        enter("#hook-block-t", "-0.5");
+        expect(element("#result-message").textContent).toBe("Enter a hook block mass of 0 t or more.");
+        expect(viewport.objects).toHaveLength(1);
+
+        setMode("payload_only");
+        expect(results()).toContain("2 t load against 3.90 t capacity");
+        field("#load-sample").click();
+        setMode("total_suspended");
+        expect(field("#rigging-t").value).toBe("");
+        field("#load-low-rise").click();
+        expect(mode.value).toBe("payload_only");
+        expect(element<HTMLElement>("#suspended-fields").hidden).toBe(true);
+    });
+
     it("moves the crane, its rings and the results while dragging on the plan", () => {
         const viewport = setup();
         const ringX = (): number | undefined => viewport.objects
@@ -360,7 +403,7 @@ describe("planner controller", () => {
         expect(document.querySelector("#results")?.textContent).toContain("2.50");
         load.value = ""; load.dispatchEvent(new Event("input", { bubbles: true }));
         expect(document.querySelector("#results")?.textContent).toBe("");
-        expect(document.querySelector("#result-message")?.textContent).toBe("Enter the load.");
+        expect(document.querySelector("#result-message")?.textContent).toBe("Enter the payload.");
         expect(viewport.objects).toHaveLength(1);
     });
 
