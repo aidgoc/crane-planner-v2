@@ -15,6 +15,7 @@ import type {
     SimulationStepOutcome,
     SimulationStepSuccess,
     SimulationBoundaryImpactFailure,
+    SimulationIssue,
 } from "../../src/tower/simulationTypes";
 import type { TowerCraneCatalogue, CraneCatalogueEntry } from "../../src/tower/types";
 
@@ -99,7 +100,7 @@ function makeDirectInput(
     };
 }
 
-describe("T5 ??? Shared integrator: generic invariants", () => {
+describe("T5 — Shared integrator: generic invariants", () => {
     const vmax = 1;
 
     test("position remains within travel bounds", () => {
@@ -250,7 +251,7 @@ describe("T5 ??? Shared integrator: generic invariants", () => {
     });
 });
 
-describe("T5 ??? Shared integrator: 1000 deterministic randomized scenarios", () => {
+describe("T5 — Shared integrator: 1000 deterministic randomized scenarios", () => {
     // Fixed seed for reproducibility
     let seed = 12345;
     function random(): number {
@@ -279,7 +280,7 @@ describe("T5 ??? Shared integrator: 1000 deterministic randomized scenarios", ()
             const hoistTarget = randomRange(0, 10);
             const hoistVel = randomRange(-1, 1);
 
-            // Random slew (angle in [0, 2??), velocity within MCT 88 limit)
+            // Random slew (angle in [0, 2π), velocity within MCT 88 limit)
             const slewPos = randomRange(0, 2 * Math.PI);
             const slewTarget = randomRange(0, 2 * Math.PI);
             const slewVel = randomRange(-0.0733, 0.0733);
@@ -373,7 +374,7 @@ describe("T5 ??? Shared integrator: 1000 deterministic randomized scenarios", ()
                 process.stdout.write(`SCENARIO ${scenario}: HOIST ACCEL VIOLATION: accel=${hoistAccel.toFixed(6)} oldVel=${hoistVel.toFixed(6)} newVel=${step.state.hoistVelocityMPerS.toFixed(6)} dt=${dt.toFixed(6)} pos=${step.state.pose.hookHeightM.toFixed(6)} target=${hoistTarget.toFixed(6)}\n`);
             }
 
-            // Slew invariants (angular; result normalized to [0, 2??) by integrator)
+            // Slew invariants (angular; result normalized to [0, 2π) by integrator)
             if (step.state.pose.slewRad < 0 || step.state.pose.slewRad >= 2 * Math.PI + 1e-10) {
                 constraintViolations++;
                 failureSeeds.push(`scenario ${scenario}: slew pos=${step.state.pose.slewRad}`);
@@ -437,7 +438,7 @@ describe("T5 ??? Shared integrator: 1000 deterministic randomized scenarios", ()
 
             const step = expectStepSuccess(result);
 
-            // Slew angle should be normalized to [0, 2??)
+            // Slew angle should be normalized to [0, 2π)
             if (step.state.pose.slewRad < 0 || step.state.pose.slewRad >= 2 * Math.PI + 1e-10) {
                 violations++;
             }
@@ -452,11 +453,12 @@ describe("T5 ??? Shared integrator: 1000 deterministic randomized scenarios", ()
     });
 });
 
-describe("T5 ??? Shared integrator: bounded iteration and explicit failure", () => {
+describe("T5 — Shared integrator: bounded iteration and explicit failure", () => {
     test("integration-failure issue code exists in the error model", () => {
-        // The "integration-failure" issue code is part of the SimulationIssue
-        // union type. Verify it is a valid issue value at runtime.
-        const validIssue: "integration-failure" = "integration-failure";
+        // "integration-failure" must be assignable to the public SimulationIssue
+        // union type. This test fails at TypeScript compilation if the issue code
+        // is removed or renamed from the public type.
+        const validIssue: SimulationIssue = "integration-failure";
         expect(validIssue).toBe("integration-failure");
     });
 
@@ -558,18 +560,9 @@ describe("T5 ??? Shared integrator: bounded iteration and explicit failure", () 
         expect(failure.target).toBe(2.0);
         expect(failure.message).toContain("100 events");
     });
-
-    test("stepSimulation integration-failure is a valid SimulationIssue", () => {
-        // The "integration-failure" issue code is part of the SimulationIssue
-        // union type. This test verifies it is a valid issue value by using it
-        // in a type assertion context. If it were not in the union, typecheck
-        // would fail.
-        const validIssue: "integration-failure" = "integration-failure";
-        expect(validIssue).toBe("integration-failure");
-    });
 });
 
-describe("T5 ??? Shared integrator: hard travel boundary regressions", () => {
+describe("T5 — Shared integrator: hard travel boundary regressions", () => {
     const trolleyLimits = {
         maxVelocity: 0.5,
         maxAcceleration: 0.3,
@@ -1109,8 +1102,8 @@ describe("T5 ??? Shared integrator: hard travel boundary regressions", () => {
         });
     });
 
-    describe("T5 ??? Issue regressions (Issue A, B, C)", () => {
-    describe("T5 ??? Issue regressions (Issue A, B, C)", () => {
+    describe("T5 — Issue regressions (Issue A, B, C)", () => {
+    describe("T5 — Issue regressions (Issue A, B, C)", () => {
         const mct88Limits: CraneMotionLimits = {
             slew: { maxVelocity: 0.0733, maxAcceleration: 0.05, provenance: { kind: "indicative", basis: "test" } },
             trolley: { maxVelocity: 0.5, maxAcceleration: 0.3, provenance: { kind: "indicative", basis: "test" } },
@@ -1175,7 +1168,7 @@ describe("T5 ??? Shared integrator: hard travel boundary regressions", () => {
         }
 
         describe("Issue A: Short-distance convergence", () => {
-            test("Slew 1.2878 ??? 1.3176 rad, dt=0.1s converges", () => {
+            test("Slew 1.2878 → 1.3176 rad, dt=0.1s converges", () => {
                 const current: CraneSimulationState = {
                     pose: { slewRad: 1.2878, trolleyRadiusM: 2.7, hookHeightM: 0, timestampS: 0 },
                     slewVelocityRadPerS: 0,
@@ -1197,7 +1190,7 @@ describe("T5 ??? Shared integrator: hard travel boundary regressions", () => {
                 expect(Math.abs(result.finalVel)).toBeLessThanOrEqual(1e-6);
             });
 
-            test("Trolley 15.2214 ??? 15.9698 m, dt=0.05s converges", () => {
+            test("Trolley 15.2214 → 15.9698 m, dt=0.05s converges", () => {
                 const current: CraneSimulationState = {
                     pose: { slewRad: 0, trolleyRadiusM: 15.2214, hookHeightM: 0, timestampS: 0 },
                     slewVelocityRadPerS: 0,
@@ -1220,7 +1213,7 @@ describe("T5 ??? Shared integrator: hard travel boundary regressions", () => {
                 expect(Math.abs(result.finalVel)).toBeLessThanOrEqual(1e-6);
             });
 
-            test("Slew 0 ??? 0.3 rad, dt=1/60s converges within 1500 steps", () => {
+            test("Slew 0 → 0.3 rad, dt=1/60s converges within 1500 steps", () => {
                 const current: CraneSimulationState = {
                     pose: { slewRad: 0, trolleyRadiusM: 2.7, hookHeightM: 0, timestampS: 0 },
                     slewVelocityRadPerS: 0,
@@ -1245,7 +1238,7 @@ describe("T5 ??? Shared integrator: hard travel boundary regressions", () => {
         });
 
         describe("Issue B: Target crossing within a timestep", () => {
-            test("Trolley 10 ??? 4.3 m, dt=1s completes without excessive oscillation", () => {
+            test("Trolley 10 → 4.3 m, dt=1s completes without excessive oscillation", () => {
                 const current: CraneSimulationState = {
                     pose: { slewRad: 0, trolleyRadiusM: 10, hookHeightM: 0, timestampS: 0 },
                     slewVelocityRadPerS: 0,
