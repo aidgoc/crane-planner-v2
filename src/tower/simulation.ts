@@ -25,6 +25,7 @@ import type {
     SimulationStepInput,
     SimulationStepOutcome,
     SimulationStepFailure,
+    SimulationBoundaryImpactFailure,
     SimulationIssue,
 } from "./simulationTypes";
 import {
@@ -261,6 +262,11 @@ function stoppingDistance(velocity: number, maxAcceleration: number): number {
     return (v * v) / (2 * maxAcceleration);
 }
 
+/** Floating-point slack for comparing two independently computed distances. */
+function distanceRoundoffTolerance(...values: number[]): number {
+    return Number.EPSILON * Math.max(1, ...values.map(Math.abs)) * 8;
+}
+
 /**
  * Computes the time at which a trajectory reaches a boundary, solving:
  *   position + velocity * t + 0.5 * acceleration * t^2 = boundary
@@ -328,7 +334,15 @@ interface Step1DFailureResult {
     readonly message: string;
 }
 
-type Step1DResult = Step1DOkResult | Step1DFailureResult;
+interface Step1DBoundaryImpactResult extends Omit<Step1DOkResult, "status"> {
+    readonly status: "boundary-impact";
+    readonly boundaryPositionM: number;
+    readonly requiredStoppingDistanceM: number;
+    readonly availableStoppingDistanceM: number;
+}
+
+type Step1DResult = Step1DOkResult | Step1DFailureResult | Step1DBoundaryImpactResult;
+type LinearAxisName = "trolley" | "hoist";
 
 /**
  * Maximum number of event-loop iterations allowed per integration call.
@@ -384,8 +398,8 @@ const TIME_EPSILON = 1e-12;
  * @param amax - Maximum acceleration magnitude
  * @param tolerance - Position and velocity tolerance for completion
  * @param axis - Axis name used in diagnostic messages
- * @returns { status: "ok", ... } on success, or
- *          { status: "integration-failure", ... } on bounded failure
+ * @returns a successful 1D state, an explicit boundary-impact result when a
+ *          finite-amax stop is infeasible, or an integration-failure result
  */
 export function step1DAxis(
     pos: number,
@@ -405,38 +419,153 @@ export function step1DAxis(
     let totalDistance = 0;
     let iterations = 0;
 
+    /**
+     * Integrates one constant-acceleration event, splitting at a travel-boundary
+     * collision when necessary. `snapVelocity` is used only when this segment
+     * reaches a mathematically calculated event (stop, vmax, or braking switch).
+     */
+    const boundaryImpactResult = (
+        boundary: number,
+        startPosition: number,
+        startVelocity: number,
+    ): Step1DBoundaryImpactResult => ({
+        status: "boundary-impact",
+        newPos: boundary,
+        newVel: 0,
+        complete: false,
+        distance: totalDistance,
+        averageVelocity: totalDistance / dt,
+        boundaryPositionM: boundary,
+        requiredStoppingDistanceM: stoppingDistance(startVelocity, amax),
+        availableStoppingDistanceM: Math.max(0, Math.abs(boundary - startPosition)),
+    });
+
+    const advance = (
+        acceleration: number,
+        eventTime: number,
+        snapVelocity?: number,
+    ): Step1DOkResult | Step1DFailureResult | Step1DBoundaryImpactResult | null => {
+        const duration = Math.min(eventTime, remaining);
+        if (duration <= 0) return null;
+
+        const segmentStartPosition = position;
+        const segmentStartVelocity = velocity;
+        const movingDirection = velocity > 0
+            ? 1
+            : velocity < 0
+                ? -1
+                : acceleration >= 0
+                    ? 1
+                    : -1;
+        const boundary = movingDirection < 0 ? minPos : maxPos;
+        if (boundary !== undefined) {
+            const contactTime = timeToBoundaryContact(position, velocity, acceleration, boundary);
+            if (contactTime !== null && contactTime <= duration) {
+                const displacement = velocity * contactTime + 0.5 * acceleration * contactTime * contactTime;
+                const contactVelocity = velocity + acceleration * contactTime;
+                totalDistance += Math.abs(displacement);
+
+                const requiredStoppingDistance = stoppingDistance(segmentStartVelocity, amax);
+                const availableStoppingDistance = Math.abs(boundary - segmentStartPosition);
+                const distanceEpsilon = distanceRoundoffTolerance(
+                    requiredStoppingDistance,
+                    availableStoppingDistance,
+                    boundary,
+                );
+                if (requiredStoppingDistance > availableStoppingDistance + distanceEpsilon) {
+                    return boundaryImpactResult(boundary, segmentStartPosition, segmentStartVelocity);
+                }
+
+                const velocityEpsilon = Number.EPSILON * Math.max(
+                    1,
+                    Math.abs(segmentStartVelocity),
+                    Math.abs(acceleration * contactTime),
+                ) * 8;
+                // Reaching the boundary at numerical rest is a feasible amax-limited stop.
+                if (Math.abs(contactVelocity) <= velocityEpsilon) {
+                    return {
+                        status: "ok",
+                        newPos: boundary,
+                        newVel: 0,
+                        complete: false,
+                        distance: totalDistance,
+                        averageVelocity: totalDistance / dt,
+                    };
+                }
+
+                return {
+                    status: "integration-failure",
+                    axis,
+                    eventCount: iterations,
+                    remainingDt: remaining,
+                    position,
+                    velocity,
+                    target,
+                    message: `${axis} reached travel boundary ${boundary} with residual velocity ` +
+                        `${contactVelocity} despite sufficient stopping distance.`,
+                };
+            }
+        }
+
+        const displacement = velocity * duration + 0.5 * acceleration * duration * duration;
+        position += displacement;
+        velocity += acceleration * duration;
+        remaining -= duration;
+        totalDistance += Math.abs(displacement);
+
+        if (snapVelocity !== undefined && duration === eventTime) {
+            velocity = snapVelocity;
+        }
+
+        // If tolerance-level proximity leaves insufficient distance to brake,
+        // report the same explicit impact as a mathematically detected contact.
+        if (minPos !== undefined && position <= minPos + tolerance && velocity < -tolerance) {
+            const availableNow = Math.max(0, position - minPos);
+            const requiredNow = stoppingDistance(velocity, amax);
+            if (requiredNow > availableNow + distanceRoundoffTolerance(requiredNow, availableNow, minPos)) {
+                return boundaryImpactResult(minPos, position, velocity);
+            }
+            if (position <= minPos) {
+                return {
+                    status: "integration-failure",
+                    axis,
+                    eventCount: iterations,
+                    remainingDt: remaining,
+                    position,
+                    velocity,
+                    target,
+                    message: `${axis} reached its minimum travel limit with residual outward velocity despite sufficient stopping distance.`,
+                };
+            }
+        }
+        if (maxPos !== undefined && position >= maxPos - tolerance && velocity > tolerance) {
+            const availableNow = Math.max(0, maxPos - position);
+            const requiredNow = stoppingDistance(velocity, amax);
+            if (requiredNow > availableNow + distanceRoundoffTolerance(requiredNow, availableNow, maxPos)) {
+                return boundaryImpactResult(maxPos, position, velocity);
+            }
+            if (position >= maxPos) {
+                return {
+                    status: "integration-failure",
+                    axis,
+                    eventCount: iterations,
+                    remainingDt: remaining,
+                    position,
+                    velocity,
+                    target,
+                    message: `${axis} reached its maximum travel limit with residual outward velocity despite sufficient stopping distance.`,
+                };
+            }
+        }
+        return null;
+    };
+
     while (remaining > TIME_EPSILON && iterations < MAX_EVENT_ITERATIONS) {
         iterations += 1;
 
-        // ---- Boundary hard-stop: at a travel boundary with outward velocity ----
-        // If the crane is already at (or within tolerance of) a boundary and
-        // moving outward, it has hit a hard stop. Zero velocity and hold position.
-        if (minPos !== undefined && position <= minPos + tolerance && velocity < -tolerance) {
-            return {
-                status: "ok",
-                newPos: minPos,
-                newVel: 0,
-                complete: false,
-                distance: totalDistance,
-                averageVelocity: totalDistance / dt,
-            };
-        }
-        if (maxPos !== undefined && position >= maxPos - tolerance && velocity > tolerance) {
-            return {
-                status: "ok",
-                newPos: maxPos,
-                newVel: 0,
-                complete: false,
-                distance: totalDistance,
-                averageVelocity: totalDistance / dt,
-            };
-        }
-
+        // A state already at the target is complete only when it is also at rest.
         const distToTarget = target - position;
         const absDist = Math.abs(distToTarget);
-        const dir = distToTarget >= 0 ? 1 : -1;
-
-        // Completion: at target with zero velocity
         if (absDist <= tolerance && Math.abs(velocity) <= tolerance) {
             return {
                 status: "ok",
@@ -448,294 +577,98 @@ export function step1DAxis(
             };
         }
 
-        const movingAway = velocity * dir < 0;
-        const stopDist = stoppingDistance(velocity, amax);
+        // An input already on a travel limit and moving outward cannot stop
+        // within the zero distance available; return an explicit impact failure.
+        if (minPos !== undefined && position <= minPos && velocity < 0) {
+            return boundaryImpactResult(minPos, position, velocity);
+        }
+        if (maxPos !== undefined && position >= maxPos && velocity > 0) {
+            return boundaryImpactResult(maxPos, position, velocity);
+        }
 
-        // ---- Phase 1: BRAKE ----
-        // Brake when moving away from target, or when within stopping distance.
-        // Deceleration always opposes velocity (reduces magnitude).
-        if (movingAway || absDist <= stopDist + tolerance) {
-            const tStop = Math.abs(velocity) / amax;
-
-            // Check for boundary crossing during braking. If the crane would
-            // cross a travel boundary while decelerating, hard-stop at the
-            // boundary instead of crossing it.
-            const brakeBoundary =
-                velocity < 0 ? minPos : velocity > 0 ? maxPos : undefined;
-            if (brakeBoundary !== undefined) {
-                const brakeAccel = velocity > 0 ? -amax : amax;
-                const tContact = timeToBoundaryContact(
-                    position,
-                    velocity,
-                    brakeAccel,
-                    brakeBoundary,
-                );
-                if (tContact !== null && tContact <= remaining + tolerance) {
-                    const contactDist =
-                        velocity * tContact + 0.5 * brakeAccel * tContact * tContact;
-                    totalDistance += Math.abs(contactDist);
-                    return {
-                        status: "ok",
-                        newPos: brakeBoundary,
-                        newVel: 0,
-                        complete: false,
-                        distance: totalDistance,
-                        averageVelocity: totalDistance / dt,
-                    };
-                }
-            }
-
-            if (tStop >= remaining) {
-                // Cannot reach zero velocity within remaining time: decelerate
-                // for the whole remaining timestep.
-                const accel = velocity > 0 ? -amax : amax;
-                const newVel = velocity + accel * remaining;
-                const dist = velocity * remaining + 0.5 * accel * remaining * remaining;
-                const newPos = position + dist;
-
-                // Check if braking put us at a boundary with outward velocity.
-                // The crane may not have zeroed its velocity within the timestep,
-                // but if it's at (or within tolerance of) the boundary moving
-                // outward, it has hit a hard stop.
-                const brakeBoundary =
-                    velocity < 0 ? minPos : velocity > 0 ? maxPos : undefined;
-                if (brakeBoundary !== undefined) {
-                    const atBoundary =
-                        velocity < 0
-                            ? newPos <= brakeBoundary + tolerance
-                            : newPos >= brakeBoundary - tolerance;
-                    const outwardVel =
-                        velocity < 0 ? newVel < -tolerance : newVel > tolerance;
-                    if (atBoundary && outwardVel) {
-                        totalDistance += Math.abs(dist);
-                        return {
-                            status: "ok",
-                            newPos: brakeBoundary,
-                            newVel: 0,
-                            complete: false,
-                            distance: totalDistance,
-                            averageVelocity: totalDistance / dt,
-                        };
-                    }
-                }
-
-                totalDistance += Math.abs(dist);
-
-                // Check if we arrived at target with zero velocity.
-                const newDist = target - newPos;
-                if (Math.abs(newDist) <= tolerance && Math.abs(newVel) <= tolerance) {
-                    return {
-                        status: "ok",
-                        newPos: target,
-                        newVel: 0,
-                        complete: true,
-                        distance: totalDistance,
-                        averageVelocity: totalDistance / dt,
-                    };
-                }
-
-                position = newPos;
-                velocity = newVel;
-                remaining = 0;
-            } else {
-                // Will reach zero velocity within this timestep.
-                const velDir = velocity > 0 ? 1 : velocity < 0 ? -1 : 0;
-                const posAfterStop = position + velDir * stopDist;
-                const remainingAfterStop = remaining - tStop;
-
-                totalDistance += stopDist;
-
-                const newDistToTarget = target - posAfterStop;
-                if (Math.abs(newDistToTarget) <= tolerance) {
-                    // Stopped exactly at the target.
-                    return {
-                        status: "ok",
-                        newPos: target,
-                        newVel: 0,
-                        complete: true,
-                        distance: totalDistance,
-                        averageVelocity: totalDistance / dt,
-                    };
-                }
-
-                // Continue from the stopped position; the next loop iteration
-                // will accelerate toward the target from rest.
-                position = posAfterStop;
-                velocity = 0;
-                remaining = remainingAfterStop;
-            }
+        // At the target with residual speed, first brake in the direction
+        // opposite velocity. Recompute target direction after reaching rest.
+        if (absDist <= tolerance && velocity !== 0) {
+            const stopTime = Math.abs(velocity) / amax;
+            const acceleration = velocity > 0 ? -amax : amax;
+            const stopVelocity = advance(acceleration, stopTime, 0);
+            if (stopVelocity) return stopVelocity;
             continue;
         }
 
-        // ---- Phase 2: ACCELERATE toward target ----
-        // Not in braking zone: accelerate toward vmax.
-        const vToward = velocity * dir; // >= 0 because not moving away
+        const direction = distToTarget > 0 ? 1 : -1;
+        const velocityTowardTarget = velocity * direction;
 
-        // If already at max velocity, go to cruise phase.
-        if (Math.abs(velocity) >= vmax) {
-            // Fall through to Phase 3 (cruise).
-        } else {
-            // ---- Phase 2a: TRAPEZOIDAL ----
-            // Accelerate to vmax, cruise, brake to stop exactly at target.
-            // Valid when target is beyond both acceleration and braking distance.
-            const dToVmax = (vmax * vmax - vToward * vToward) / (2 * amax);
-            const dFromVmax = vmax * vmax / (2 * amax);
-
-            if (absDist > dToVmax + dFromVmax + tolerance) {
-                const tToVmax = (vmax - vToward) / amax;
-                const tBrake = vmax / amax;
-                const tCruise = (absDist - dToVmax - dFromVmax) / vmax;
-                const tTotal = tToVmax + tCruise + tBrake;
-
-                if (tTotal <= remaining + tolerance) {
-                    // Can accelerate, cruise, and brake to stop at target.
-                    totalDistance += absDist;
-                    return {
-                        status: "ok",
-                        newPos: target,
-                        newVel: 0,
-                        complete: true,
-                        distance: totalDistance,
-                        averageVelocity: totalDistance / dt,
-                    };
-                }
-            }
-
-            // ---- Phase 2b: TRIANGULAR PROFILE ----
-            // Accelerate to peak velocity < vmax, then decelerate to zero.
-            const vPeakSquared = (vToward * vToward + 2 * amax * absDist) / 2;
-            const vPeak = Math.sqrt(Math.max(0, vPeakSquared));
-            const tTotal = (2 * vPeak - vToward) / amax;
-
-            if (vPeak <= vmax && tTotal <= remaining + tolerance) {
-                // Complete triangular profile: arrive at target with zero velocity.
-                totalDistance += absDist;
-                return {
-                    status: "ok",
-                    newPos: target,
-                    newVel: 0,
-                    complete: true,
-                    distance: totalDistance,
-                    averageVelocity: totalDistance / dt,
-                };
-            }
-
-            // ---- Phase 2c: REACH TARGET WITH NONZERO VELOCITY ----
-            // Pass through the target, then continue loop to handle overshoot/braking.
-            // Only valid if the arrival velocity does not exceed vmax.
-            const discriminant = vToward * vToward + 2 * amax * absDist;
-            if (discriminant >= 0) {
-                const tToTarget = (-vToward + Math.sqrt(discriminant)) / amax;
-                const finalVelToward = vToward + amax * tToTarget;
-                if (tToTarget <= remaining + tolerance && finalVelToward <= vmax + tolerance) {
-                    totalDistance += absDist;
-                    position = target;
-                    velocity = dir * finalVelToward;
-                    remaining -= tToTarget;
-                    continue;
-                }
-            }
-
-            // ---- Phase 2d: JUST ACCELERATE ----
-            // Cannot reach target: accelerate toward vmax for remaining time.
-            const tToVmax = (vmax - vToward) / amax;
-            const tAccel = Math.min(tToVmax, remaining);
-            const accel = dir * amax;
-
-            // Check for boundary crossing during acceleration
-            const accelBoundary =
-                velocity < 0 ? minPos : velocity > 0 ? maxPos : undefined;
-            if (accelBoundary !== undefined && tAccel > 0) {
-                const tContact = timeToBoundaryContact(
-                    position,
-                    velocity,
-                    accel,
-                    accelBoundary,
-                );
-                if (tContact !== null && tContact <= tAccel + tolerance) {
-                    const contactDist =
-                        velocity * tContact + 0.5 * accel * tContact * tContact;
-                    totalDistance += Math.abs(contactDist);
-                    return {
-                        status: "ok",
-                        newPos: accelBoundary,
-                        newVel: 0,
-                        complete: false,
-                        distance: totalDistance,
-                        averageVelocity: totalDistance / dt,
-                    };
-                }
-            }
-
-            const newVel = velocity + accel * tAccel;
-            const dist = velocity * tAccel + 0.5 * accel * tAccel * tAccel;
-
-            totalDistance += Math.abs(dist);
-            position += dist;
-            velocity = newVel;
-            remaining -= tAccel;
+        // If moving away, apply target-directed acceleration only until the
+        // velocity reaches zero. The next event recalculates the new distance.
+        if (velocityTowardTarget < 0) {
+            const stopTime = -velocityTowardTarget / amax;
+            const stopVelocity = advance(direction * amax, stopTime, 0);
+            if (stopVelocity) return stopVelocity;
             continue;
         }
 
-        // ---- Phase 3: CRUISE at vmax ----
-        // At max velocity, not in braking zone. Either cruise then brake to
-        // stop exactly at the target, or cruise for the remaining time.
-        const stopDistVmax = stoppingDistance(vmax, amax);
-
-        if (absDist <= stopDistVmax + tolerance) {
-            // Already in braking zone: next iteration will brake.
+        const stoppingDist = stoppingDistance(velocityTowardTarget, amax);
+        if (absDist <= stoppingDist + tolerance) {
+            // Brake at amax. If the target is inside the current stopping
+            // distance, crossing it is unavoidable; continue braking through
+            // the crossing, then re-plan from the actual stop position.
+            const stopTime = velocityTowardTarget / amax;
+            const stopVelocity = advance(-direction * amax, stopTime, 0);
+            if (stopVelocity) return stopVelocity;
             continue;
         }
 
-        // Distance we can cruise before braking to stop exactly at target.
-        // Brake distance from vmax to zero = stopDistVmax.
-        // Cruise distance = absDist - stopDistVmax.
-        const dCruiseToStop = absDist - stopDistVmax;
-        const tCruiseToStop = dCruiseToStop / vmax;
-        const tBrake = vmax / amax;
-        const tTotalToStop = tCruiseToStop + tBrake;
+        // Outside the braking region, solve the exact acceleration-to-braking
+        // switch. For a triangular profile:
+        //   d = (vPeak²-v0²)/(2a) + vPeak²/(2a)
+        //   vPeak² = (v0² + 2ad)/2
+        const peakVelocity = Math.sqrt(
+            Math.max(0, (velocityTowardTarget * velocityTowardTarget + 2 * amax * absDist) / 2),
+        );
 
-        if (tTotalToStop <= remaining + tolerance) {
-            // Can cruise then brake to stop exactly at the target.
-            totalDistance += dCruiseToStop + stopDistVmax;
-            return {
-                status: "ok",
-                newPos: target,
-                newVel: 0,
-                complete: true,
-                distance: totalDistance,
-                averageVelocity: totalDistance / dt,
-            };
-        }
-
-        // Not enough time to stop at target: cruise for the remaining time.
-        // Check for boundary crossing during cruise
-        const cruiseBoundary =
-            velocity < 0 ? minPos : velocity > 0 ? maxPos : undefined;
-        if (cruiseBoundary !== undefined) {
-            const tContact = timeToBoundaryContact(position, velocity, 0, cruiseBoundary);
-            if (tContact !== null && tContact <= remaining + tolerance) {
-                const contactDist = velocity * tContact;
-                totalDistance += Math.abs(contactDist);
-                return {
-                    status: "ok",
-                    newPos: cruiseBoundary,
-                    newVel: 0,
-                    complete: false,
-                    distance: totalDistance,
-                    averageVelocity: totalDistance / dt,
-                };
+        if (peakVelocity <= vmax) {
+            const switchTime = Math.max(0, (peakVelocity - velocityTowardTarget) / amax);
+            if (switchTime > 0) {
+                const switchVelocity = direction * peakVelocity;
+                const boundaryStop = advance(direction * amax, switchTime, switchVelocity);
+                if (boundaryStop) return boundaryStop;
+                continue;
             }
+
+            // Equality at the switching curve means braking begins now.
+            const stopTime = velocityTowardTarget / amax;
+            const stopVelocity = advance(-direction * amax, stopTime, 0);
+            if (stopVelocity) return stopVelocity;
+            continue;
         }
 
-        const dist = vmax * remaining * dir;
-        position += dist;
-        velocity = dir * vmax;
-        totalDistance += Math.abs(dist);
-        remaining = 0;
+        // A trapezoidal profile reaches vmax first, then cruises exactly until
+        // the vmax stopping distance remains. Each is a separate event so a
+        // timestep that straddles either event is split rather than overrun.
+        if (velocityTowardTarget < vmax) {
+            const maxVelocityTime = (vmax - velocityTowardTarget) / amax;
+            const boundaryStop = advance(direction * amax, maxVelocityTime, direction * vmax);
+            if (boundaryStop) return boundaryStop;
+            continue;
+        }
+
+        const cruiseStopDistance = stoppingDistance(vmax, amax);
+        const cruiseTime = Math.max(0, (absDist - cruiseStopDistance) / vmax);
+        if (cruiseTime > 0) {
+            const boundaryStop = advance(0, cruiseTime, direction * vmax);
+            if (boundaryStop) return boundaryStop;
+            continue;
+        }
+
+        // Round-off can leave the state infinitesimally beyond the switch.
+        // Enter the braking event without consuming an artificial extra phase.
+        const stopTime = velocityTowardTarget / amax;
+        const stopVelocity = advance(-direction * amax, stopTime, 0);
+        if (stopVelocity) return stopVelocity;
     }
 
-    if (iterations >= MAX_EVENT_ITERATIONS) {
+    if (iterations >= MAX_EVENT_ITERATIONS && remaining > TIME_EPSILON) {
         return {
             status: "integration-failure",
             axis,
@@ -750,12 +683,12 @@ export function step1DAxis(
         };
     }
 
-    // Timestep exhausted (remaining <= TIME_EPSILON): return current state.
+    const complete = Math.abs(target - position) <= tolerance && Math.abs(velocity) <= tolerance;
     return {
         status: "ok",
-        newPos: position,
-        newVel: velocity,
-        complete: false,
+        newPos: complete ? target : position,
+        newVel: complete ? 0 : velocity,
+        complete,
         distance: totalDistance,
         averageVelocity: totalDistance / dt,
     };
@@ -785,6 +718,7 @@ function stepLinearAxis(
     limits: AxisLimits,
     minPos: number,
     maxPos: number,
+    axisName: LinearAxisName,
 ): Step1DResult {
     const result = step1DAxis(
         currentPos,
@@ -794,12 +728,12 @@ function stepLinearAxis(
         limits.maxVelocity,
         limits.maxAcceleration,
         POSITION_TOLERANCE,
-        "linear",
+        axisName,
         minPos,
         maxPos,
     );
 
-    if (result.status === "integration-failure") {
+    if (result.status === "integration-failure" || result.status === "boundary-impact") {
         return result;
     }
 
@@ -875,7 +809,7 @@ function stepSlewAxis(
         "slew",
     );
 
-    if (result.status === "integration-failure") {
+    if (result.status !== "ok") {
         return result;
     }
 
@@ -902,6 +836,41 @@ function stepSlewAxis(
         complete: result.complete,
         distance: result.distance,
         averageVelocity: result.averageVelocity,
+    };
+}
+
+function createBoundaryImpactFailure(
+    current: CraneSimulationState,
+    axis: LinearAxisName,
+    impact: Step1DBoundaryImpactResult,
+): SimulationBoundaryImpactFailure {
+    const state: CraneSimulationState = axis === "trolley"
+        ? {
+            ...current,
+            pose: { ...current.pose, trolleyRadiusM: impact.boundaryPositionM },
+            trolleyVelocityMPerS: 0,
+        }
+        : {
+            ...current,
+            pose: { ...current.pose, hookHeightM: impact.boundaryPositionM },
+            hoistVelocityMPerS: 0,
+        };
+    const label = axis === "trolley" ? "Trolley" : "Hoist";
+
+    return {
+        status: "BOUNDARY_IMPACT",
+        issue: "infeasible-stop",
+        state,
+        slewComplete: false,
+        trolleyComplete: false,
+        hoistComplete: false,
+        axis,
+        boundaryPositionM: impact.boundaryPositionM,
+        requiredStoppingDistanceM: impact.requiredStoppingDistanceM,
+        availableStoppingDistanceM: impact.availableStoppingDistanceM,
+        message: `${label} cannot stop before its travel boundary: ` +
+            `required stopping distance ${impact.requiredStoppingDistanceM} m, ` +
+            `available distance ${impact.availableStoppingDistanceM} m.`,
     };
 }
 
@@ -955,6 +924,13 @@ export function stepSimulation(input: SimulationStepInput): SimulationStepOutcom
             message: slewResult.message,
         };
     }
+    if (slewResult.status === "boundary-impact") {
+        return {
+            status: "INVALID",
+            issue: "integration-failure",
+            message: "Slew axis cannot produce a linear travel-boundary impact.",
+        };
+    }
 
     const trolleyResult = stepLinearAxis(
         input.current.pose.trolleyRadiusM,
@@ -964,6 +940,7 @@ export function stepSimulation(input: SimulationStepInput): SimulationStepOutcom
         input.limits.trolley,
         input.trolleyRangeM[0],
         input.trolleyRangeM[1],
+        "trolley",
     );
     if (trolleyResult.status === "integration-failure") {
         return {
@@ -971,6 +948,9 @@ export function stepSimulation(input: SimulationStepInput): SimulationStepOutcom
             issue: "integration-failure",
             message: trolleyResult.message,
         };
+    }
+    if (trolleyResult.status === "boundary-impact") {
+        return createBoundaryImpactFailure(input.current, "trolley", trolleyResult);
     }
 
     const hoistResult = stepLinearAxis(
@@ -981,6 +961,7 @@ export function stepSimulation(input: SimulationStepInput): SimulationStepOutcom
         input.limits.hoist,
         input.hookHeightRangeM[0],
         input.hookHeightRangeM[1],
+        "hoist",
     );
     if (hoistResult.status === "integration-failure") {
         return {
@@ -989,6 +970,37 @@ export function stepSimulation(input: SimulationStepInput): SimulationStepOutcom
             message: hoistResult.message,
         };
     }
+    if (hoistResult.status === "boundary-impact") {
+        return createBoundaryImpactFailure(input.current, "hoist", hoistResult);
+    }
+
+    // C1: A travel-boundary stop that lands exactly on the (unclamped)
+    // target with zero velocity counts as completion. This only applies when
+    // the target was not clamped to the boundary (i.e. the target naturally
+    // equals min/max), distinguishing a target stop from a physical hard stop
+    // at a clamped target beyond which the crane cannot travel.
+    const trolleyNotClamped = clampedTarget.trolleyRadiusM === input.target.trolleyRadiusM;
+    const hoistNotClamped = clampedTarget.hookHeightM === input.target.hookHeightM;
+    const trolleyAtBoundary =
+        Math.abs(trolleyResult.newPos - input.trolleyRangeM[0]) <= POSITION_TOLERANCE ||
+        Math.abs(trolleyResult.newPos - input.trolleyRangeM[1]) <= POSITION_TOLERANCE;
+    const hoistAtBoundary =
+        Math.abs(hoistResult.newPos - input.hookHeightRangeM[0]) <= POSITION_TOLERANCE ||
+        Math.abs(hoistResult.newPos - input.hookHeightRangeM[1]) <= POSITION_TOLERANCE;
+
+    const trolleyComplete = trolleyResult.complete ||
+        (!trolleyResult.complete &&
+            trolleyNotClamped &&
+            Math.abs(trolleyResult.newPos - clampedTarget.trolleyRadiusM) <= POSITION_TOLERANCE &&
+            Math.abs(trolleyResult.newVel) <= POSITION_TOLERANCE &&
+            trolleyAtBoundary);
+
+    const hoistComplete = hoistResult.complete ||
+        (!hoistResult.complete &&
+            hoistNotClamped &&
+            Math.abs(hoistResult.newPos - clampedTarget.hookHeightM) <= POSITION_TOLERANCE &&
+            Math.abs(hoistResult.newVel) <= POSITION_TOLERANCE &&
+            hoistAtBoundary);
 
     const newPose: CranePose = {
         slewRad: slewResult.newPos,
@@ -1004,12 +1016,13 @@ export function stepSimulation(input: SimulationStepInput): SimulationStepOutcom
         hoistVelocityMPerS: hoistResult.newVel,
     };
 
-    // Validate hard travel boundaries: velocity must not point outward at min/max limits
-    // A state at minPos must not have negative velocity; at maxPos must not have positive velocity.
-    // Use POSITION_TOLERANCE for both position and velocity to allow for numerical noise.
-    const boundaryTol = POSITION_TOLERANCE;
-    if (Math.abs(newState.pose.trolleyRadiusM - input.trolleyRangeM[0]) <= boundaryTol) {
-        if (newState.trolleyVelocityMPerS < -boundaryTol) {
+    // Never return an outward velocity at an actual travel limit. Interior
+    // points merely close to a limit remain valid when there is still room to brake.
+    const trolleyBoundaryTol = distanceRoundoffTolerance(...input.trolleyRangeM);
+    const hookBoundaryTol = distanceRoundoffTolerance(...input.hookHeightRangeM);
+    const boundaryVelocityTol = 1e-12;
+    if (Math.abs(newState.pose.trolleyRadiusM - input.trolleyRangeM[0]) <= trolleyBoundaryTol) {
+        if (newState.trolleyVelocityMPerS < -boundaryVelocityTol) {
             return {
                 status: "INVALID",
                 issue: "invalid-current-pose",
@@ -1017,8 +1030,8 @@ export function stepSimulation(input: SimulationStepInput): SimulationStepOutcom
             };
         }
     }
-    if (Math.abs(newState.pose.trolleyRadiusM - input.trolleyRangeM[1]) <= boundaryTol) {
-        if (newState.trolleyVelocityMPerS > boundaryTol) {
+    if (Math.abs(newState.pose.trolleyRadiusM - input.trolleyRangeM[1]) <= trolleyBoundaryTol) {
+        if (newState.trolleyVelocityMPerS > boundaryVelocityTol) {
             return {
                 status: "INVALID",
                 issue: "invalid-current-pose",
@@ -1026,8 +1039,8 @@ export function stepSimulation(input: SimulationStepInput): SimulationStepOutcom
             };
         }
     }
-    if (Math.abs(newState.pose.hookHeightM - input.hookHeightRangeM[0]) <= boundaryTol) {
-        if (newState.hoistVelocityMPerS < -boundaryTol) {
+    if (Math.abs(newState.pose.hookHeightM - input.hookHeightRangeM[0]) <= hookBoundaryTol) {
+        if (newState.hoistVelocityMPerS < -boundaryVelocityTol) {
             return {
                 status: "INVALID",
                 issue: "invalid-current-pose",
@@ -1035,8 +1048,8 @@ export function stepSimulation(input: SimulationStepInput): SimulationStepOutcom
             };
         }
     }
-    if (Math.abs(newState.pose.hookHeightM - input.hookHeightRangeM[1]) <= boundaryTol) {
-        if (newState.hoistVelocityMPerS > boundaryTol) {
+    if (Math.abs(newState.pose.hookHeightM - input.hookHeightRangeM[1]) <= hookBoundaryTol) {
+        if (newState.hoistVelocityMPerS > boundaryVelocityTol) {
             return {
                 status: "INVALID",
                 issue: "invalid-current-pose",
@@ -1049,8 +1062,8 @@ export function stepSimulation(input: SimulationStepInput): SimulationStepOutcom
         status: "OK",
         state: newState,
         slewComplete: slewResult.complete,
-        trolleyComplete: trolleyResult.complete,
-        hoistComplete: hoistResult.complete,
+        trolleyComplete: trolleyComplete,
+        hoistComplete: hoistComplete,
     };
 }
 

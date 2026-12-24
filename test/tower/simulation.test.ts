@@ -24,6 +24,7 @@ import type {
     SimulationStepOutcome,
     SimulationStepFailure,
     SimulationStepSuccess,
+    SimulationBoundaryImpactFailure,
     AxisLimits,
     CraneMotionLimits,
 } from "../../src/tower/simulationTypes";
@@ -84,7 +85,7 @@ function expectStepFailure(
     result: SimulationStepOutcome,
     status: Exclude<SimulationStepFailure["status"], "OK">,
     issue: SimulationStepFailure["issue"],
-): SimulationStepFailure {
+): SimulationStepFailure | SimulationBoundaryImpactFailure {
     expect(isStepSuccess(result)).toBe(false);
     if (isStepSuccess(result)) throw new Error(`Expected failure, got success`);
     expect(result.status).toBe(status);
@@ -421,8 +422,6 @@ describe("T5 — stepSimulation: velocity accumulation across steps", () => {
         const inputResult = createSimulationInput(mct88, current, target, 1.0, 30);
         const input = expectInputSuccess(inputResult);
 
-        console.log("\n=== Velocity accumulation test (dt=1s, target far away) ===");
-
         // Run multiple steps and verify velocity increases
         let state = input.current;
 
@@ -480,8 +479,6 @@ describe("T5 — stepSimulation: velocity accumulation across steps", () => {
         const inputResult = createSimulationInput(mct88, current, target, 0.5, 30);
         const input = expectInputSuccess(inputResult);
 
-        console.log("\n=== Cruising test (many steps to reach v_max) ===");
-
         let state = input.current;
         let maxSlewVel = 0;
         let maxTrolleyVel = 0;
@@ -496,16 +493,8 @@ describe("T5 — stepSimulation: velocity accumulation across steps", () => {
             maxTrolleyVel = Math.max(maxTrolleyVel, step.state.trolleyVelocityMPerS);
             maxHoistVel = Math.max(maxHoistVel, step.state.hoistVelocityMPerS);
 
-            if (i % 10 === 0) {
-                console.log(`Step ${i}: slew_vel=${step.state.slewVelocityRadPerS.toFixed(6)}, trolley_vel=${step.state.trolleyVelocityMPerS.toFixed(6)}, hoist_vel=${step.state.hoistVelocityMPerS.toFixed(6)}`);
-            }
             state = step.state;
         }
-
-        console.log(`\nMax velocities observed in 50 steps:`);
-        console.log(`  Slew: ${maxSlewVel.toFixed(6)} (v_max = ${DEFAULT_MOTION_LIMITS.slew.maxVelocity})`);
-        console.log(`  Trolley: ${maxTrolleyVel.toFixed(6)} (v_max = ${DEFAULT_MOTION_LIMITS.trolley.maxVelocity})`);
-        console.log(`  Hoist: ${maxHoistVel.toFixed(6)} (v_max = ${DEFAULT_MOTION_LIMITS.hoist.maxVelocity})`);
 
         // With dt=0.5s, t_acc = v_max/a_max
         // slew: 0.0733/0.05 = 1.466s → reaches v_max in ~3 steps
@@ -534,11 +523,6 @@ describe("T5 — stepSimulation: velocity accumulation across steps", () => {
         const inputResult = createSimulationInput(mct88, current, target, 0.1, 30);
         const input = expectInputSuccess(inputResult);
 
-        console.log("\n=== Deceleration test (dt=0.1s) ===");
-        console.log(`Start: trolley=2.7m, vel=0.5m/s, target=5m`);
-        const stoppingDist = (0.5 * 0.5) / (2 * 0.3);
-        console.log(`Stopping distance: ${stoppingDist.toFixed(3)}m`);
-
         let state = input.current;
         // Run 100 steps of 0.1s = 10s total
         let minPos = Infinity;
@@ -548,9 +532,6 @@ describe("T5 — stepSimulation: velocity accumulation across steps", () => {
             const result = stepSimulation(stepInput);
             const step = expectStepSuccess(result);
 
-            if (i % 20 === 0) {
-                console.log(`Step ${i}: trolley=${step.state.pose.trolleyRadiusM.toFixed(3)}, vel=${step.state.trolleyVelocityMPerS.toFixed(3)}, complete=${step.trolleyComplete}`);
-            }
             state = step.state;
 
             // Track oscillation bounds
@@ -598,14 +579,9 @@ describe("T5 — stepSimulation: direction changes and target updates", () => {
         const inputResult = createSimulationInput(mct88, current, target, 1.0, 30);
         const input = expectInputSuccess(inputResult);
 
-        console.log("\n=== Direction reversal test ===");
-        console.log(`Start: trolley=10m, vel=+0.3m/s (outward), target=5m (inward)`);
-
         const stepInput = { ...input, current: input.current };
         const result = stepSimulation(stepInput);
         const step = expectStepSuccess(result);
-
-        console.log(`After step 1: trolley=${step.state.pose.trolleyRadiusM.toFixed(3)}, vel=${step.state.trolleyVelocityMPerS.toFixed(3)}`);
 
         // Velocity should have decreased (decelerating)
         expect(step.state.trolleyVelocityMPerS).toBeLessThan(0.3);
@@ -635,9 +611,6 @@ describe("T5 — stepSimulation: direction changes and target updates", () => {
             state = step.state;
         }
 
-        console.log("\n=== Target change test ===");
-        console.log(`After 3 steps: trolley=${state.pose.trolleyRadiusM.toFixed(3)}, vel=${state.trolleyVelocityMPerS.toFixed(3)}`);
-
         // Now change target to a closer position (but still further than current position)
         // Current position after 3 steps ~3.78, target 10 is still further out
         // So it should continue accelerating/cruising outward
@@ -648,8 +621,6 @@ describe("T5 — stepSimulation: direction changes and target updates", () => {
         const stepInput = { ...input2, current: state };
         const result = stepSimulation(stepInput);
         const step = expectStepSuccess(result);
-
-        console.log(`After target change: trolley=${step.state.pose.trolleyRadiusM.toFixed(3)}, vel=${step.state.trolleyVelocityMPerS.toFixed(3)}`);
 
         // New target (10) is still further than current position (~3.78), so continue outward
         // Velocity should not decrease (still accelerating toward v_max)
@@ -679,13 +650,8 @@ describe("T5 — stepSimulation: slew continuity and wraparound", () => {
         const inputResult = createSimulationInput(mct88, current, target, 1.0, 30);
         const input = expectInputSuccess(inputResult);
 
-        console.log("\n=== Slew wraparound test ===");
-        console.log(`Start: slew=6.2rad (near 2π), target=0.1rad (crosses 0)`);
-
         const result = stepSimulation(input);
         const step = expectStepSuccess(result);
-
-        console.log(`After step: slew=${step.state.pose.slewRad.toFixed(6)}, vel=${step.state.slewVelocityRadPerS.toFixed(6)}`);
 
         // Shortest path from 6.2 to 0.1:
         // diff = 0.1 - 6.2 = -6.1
@@ -1755,11 +1721,10 @@ describe("T5 — Regression tests for review fixes", () => {
             // Braking: d_brake = 0.5²/(2*0.3) = 0.4167m, t_brake = 1.667s
             // Remaining time: 3.0 - 1.667 = 1.333s
             // Acceleration toward target (dir=-1): a = -0.3 m/s²
-            // v = -0.3 * 1.333 = -0.4 m/s (moving back toward target)
-            // d_acc = 0.5 * (-0.3) * 1.333² = -0.267m
-            // Final pos = 5 + 0.4167 - 0.267 = 5.15m
-            // Final vel = -0.4 m/s (moving back toward target)
-            // Expected: pos ≈ 5.15m, vel = -0.4 m/s, complete = false
+            // Return distance is 0.4167m. Its triangular profile peaks at
+            // sqrt(a*d)=0.353553m/s after 1.178511s, then brakes for the
+            // remaining 0.154822s. The timestep ends mid-brake.
+            // Expected: pos=5.1571909584m, vel=-0.3071067812m/s, incomplete.
             const current: CraneSimulationState = {
                 pose: { slewRad: 0, trolleyRadiusM: 5, hookHeightM: 0, timestampS: 0 },
                 slewVelocityRadPerS: 0,
@@ -1776,8 +1741,8 @@ describe("T5 — Regression tests for review fixes", () => {
 
             expect(step.trolleyComplete).toBe(false);
             // Position should be past target but moving back toward it
-            expect(step.state.pose.trolleyRadiusM).toBeCloseTo(5.15, 2);
-            expect(step.state.trolleyVelocityMPerS).toBeCloseTo(-0.4, 2);
+            expect(step.state.pose.trolleyRadiusM).toBeCloseTo(5.157190958417936, 10);
+            expect(step.state.trolleyVelocityMPerS).toBeCloseTo(-0.3071067811865475, 10);
             // Acceleration bound: total Δv = 0.9 m/s over 3s = 0.3 m/s² avg, peak = 0.3
             expect(Math.abs(step.state.trolleyVelocityMPerS - 0.5)).toBeLessThanOrEqual(0.9 + 1e-10);
         });
@@ -1839,14 +1804,10 @@ describe("T5 — Regression tests for review fixes", () => {
             // Braking: 1s to stop, d_brake = 0.05*1 + 0.5*(-0.05)*1² = 0.025 rad
             // pos after braking = 0.125 rad
             // Remaining time: 1.0s
-            // After braking, pos=0.125, target=0.1, shortestAngularDistance = -0.025, dir = -1
-            // Acceleration toward target: a = -0.05 rad/s²
-            // Remaining time: 1.0s
-            // v = -0.05 * 1 = -0.05 rad/s
-            // d_acc = 0.5 * (-0.05) * 1² = -0.025 rad
-            // Final pos = 0.125 - 0.025 = 0.1 rad
-            // Final vel = -0.05 rad/s (negative, moving back toward target)
-            // Expected: pos ≈ 0.1 rad, vel = -0.05 rad/s, complete = false
+            // After braking, 0.025rad remains. The return profile peaks at
+            // sqrt(0.05*0.025)=0.035355rad/s after 0.707107s, then brakes
+            // for the remaining 0.292893s.
+            // Expected: pos=0.1042893219rad, vel=-0.0207106781rad/s, incomplete.
             const current: CraneSimulationState = {
                 pose: { slewRad: 0.1, trolleyRadiusM: 2.7, hookHeightM: 0, timestampS: 0 },
                 slewVelocityRadPerS: 0.05,
@@ -1863,8 +1824,8 @@ describe("T5 — Regression tests for review fixes", () => {
 
             // Correct physics: after braking to zero, accelerates back toward target
             expect(step.slewComplete).toBe(false);
-            expect(step.state.pose.slewRad).toBeCloseTo(0.1, 3);
-            expect(step.state.slewVelocityRadPerS).toBeCloseTo(-0.05, 3);
+            expect(step.state.pose.slewRad).toBeCloseTo(0.10428932188134525, 10);
+            expect(step.state.slewVelocityRadPerS).toBeCloseTo(-0.02071067811865475, 10);
             // Acceleration bound: |Δv|/dt = 0.1/2 = 0.05 <= 0.05
             expect(Math.abs(step.state.slewVelocityRadPerS - 0.05)).toBeLessThanOrEqual(0.1 + 1e-10);
         });
@@ -1900,14 +1861,10 @@ describe("T5 — Regression tests for review fixes", () => {
             // Braking: 1s to stop, d_brake = -0.05*1 + 0.5*0.05*1² = -0.025 rad
             // pos after braking = 6.175 rad
             // Remaining time: 1.0s
-            // After braking, pos=6.175, target=6.2, shortestAngularDistance = +0.025, dir = +1
-            // Acceleration toward target: a = +0.05 rad/s²
-            // Remaining time: 1.0s
-            // v = +0.05 * 1 = +0.05 rad/s
-            // d_acc = 0.5 * 0.05 * 1² = 0.025 rad
-            // Final pos = 6.175 + 0.025 = 6.2 rad (back at target)
-            // Final vel = +0.05 rad/s (positive, moving toward target)
-            // Expected: pos ≈ 6.2 rad, vel = +0.05 rad/s, complete = false
+            // After braking, 0.025rad remains. The return profile peaks at
+            // sqrt(0.05*0.025)=0.035355rad/s after 0.707107s, then brakes
+            // for the remaining 0.292893s.
+            // Expected: pos=6.1957106781rad, vel=+0.0207106781rad/s, incomplete.
             const current: CraneSimulationState = {
                 pose: { slewRad: 6.2, trolleyRadiusM: 2.7, hookHeightM: 0, timestampS: 0 },
                 slewVelocityRadPerS: -0.05,
@@ -1924,8 +1881,8 @@ describe("T5 — Regression tests for review fixes", () => {
 
             // Correct physics: after braking to zero, accelerates back toward target
             expect(step.slewComplete).toBe(false);
-            expect(step.state.pose.slewRad).toBeCloseTo(6.2, 3);
-            expect(step.state.slewVelocityRadPerS).toBeCloseTo(0.05, 3);
+            expect(step.state.pose.slewRad).toBeCloseTo(6.195710678118655, 10);
+            expect(step.state.slewVelocityRadPerS).toBeCloseTo(0.02071067811865475, 10);
             // Acceleration bound: |Δv|/dt = 0.1/2 = 0.05 <= 0.05
             expect(Math.abs(step.state.slewVelocityRadPerS - 0.05)).toBeLessThanOrEqual(0.1 + 1e-10);
         });

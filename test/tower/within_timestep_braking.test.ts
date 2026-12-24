@@ -17,10 +17,6 @@ describe("T5 — Within-timestep braking regression", () => {
             const result = stepSimulation(input);
             const step = result.status === "OK" ? result : (() => { throw new Error(`Expected OK, got ${result.status}: ${result.message}`) })();
 
-            console.log("=== Reviewer reproduction ===");
-            console.log("Input: pos=0, vel=0, target=1, dt=2, vmax=1, amax=1");
-            console.log("Output: pos=", step.state.pose.trolleyRadiusM, "vel=", step.state.trolleyVelocityMPerS, "complete=", step.trolleyComplete);
-
             expect(step.state.pose.trolleyRadiusM).toBeCloseTo(1.0, 3);
             expect(step.state.trolleyVelocityMPerS).toBeCloseTo(0.0, 3);
             expect(step.trolleyComplete).toBe(true);
@@ -36,9 +32,6 @@ describe("T5 — Within-timestep braking regression", () => {
             const result = stepSimulation(input);
             const step = result.status === "OK" ? result : (() => { throw new Error(`Expected OK, got ${result.status}: ${result.message}`) })();
 
-            console.log("=== Hoist reproduction ===");
-            console.log("Output: pos=", step.state.pose.hookHeightM, "vel=", step.state.hoistVelocityMPerS, "complete=", step.hoistComplete);
-
             expect(step.state.pose.hookHeightM).toBeCloseTo(1.0, 3);
             expect(step.state.hoistVelocityMPerS).toBeCloseTo(0.0, 3);
             expect(step.hoistComplete).toBe(true);
@@ -46,7 +39,7 @@ describe("T5 — Within-timestep braking regression", () => {
     });
 
     describe("Additional within-timestep braking scenarios", () => {
-        test("target reached but timestep ends during braking", () => {
+        test("splits acceleration and braking when the switch occurs inside the timestep", () => {
             const current = { pose: { slewRad: 0, trolleyRadiusM: 0, hookHeightM: 0, timestampS: 0 }, slewVelocityRadPerS: 0, trolleyVelocityMPerS: 0, hoistVelocityMPerS: 0 };
             const target = { slewRad: 0, trolleyRadiusM: 0.5, hookHeightM: 0, timestampS: 0 };
             const input = { current, target, dt: 1.0, limits, trolleyRangeM: [0, 10] as const, hookHeightRangeM: [0, 10] as const };
@@ -54,11 +47,12 @@ describe("T5 — Within-timestep braking regression", () => {
             const result = stepSimulation(input);
             const step = result.status === "OK" ? result : (() => { throw new Error(`Expected OK, got ${result.status}: ${result.message}`) })();
 
-            console.log("=== Target not reached in dt ===");
-            console.log("Output: pos=", step.state.pose.trolleyRadiusM, "vel=", step.state.trolleyVelocityMPerS, "complete=", step.trolleyComplete);
-
-            expect(step.state.pose.trolleyRadiusM).toBeCloseTo(0.5, 3);
-            expect(step.state.trolleyVelocityMPerS).toBeCloseTo(1.0, 3);
+            // Rest-to-rest distance 0.5m requires 2*sqrt(0.5/1) ~= 1.414s.
+            // In the first second, accelerate to sqrt(0.5) at t=sqrt(0.5),
+            // then brake for the remainder without crossing the target.
+            expect(step.state.pose.trolleyRadiusM).toBeCloseTo(0.4142135623730951, 12);
+            expect(step.state.trolleyVelocityMPerS).toBeCloseTo(0.4142135623730951, 12);
+            expect(step.state.pose.trolleyRadiusM).toBeLessThan(0.5);
             expect(step.trolleyComplete).toBe(false);
         });
 
@@ -69,9 +63,6 @@ describe("T5 — Within-timestep braking regression", () => {
 
             const result = stepSimulation(input);
             const step = result.status === "OK" ? result : (() => { throw new Error(`Expected OK, got ${result.status}: ${result.message}`) })();
-
-            console.log("=== Exact stopping distance boundary ===");
-            console.log("Output: pos=", step.state.pose.trolleyRadiusM, "vel=", step.state.trolleyVelocityMPerS, "complete=", step.trolleyComplete);
 
             expect(step.state.pose.trolleyRadiusM).toBeCloseTo(0.5, 3);
             expect(step.state.trolleyVelocityMPerS).toBeCloseTo(0.0, 3);
@@ -90,9 +81,6 @@ describe("T5 — Within-timestep braking regression", () => {
             const result = stepSimulation(input);
             const step = result.status === "OK" ? result : (() => { throw new Error(`Expected OK, got ${result.status}: ${result.message}`) })();
 
-            console.log("=== Target just inside stopping distance ===");
-            console.log("Output: pos=", step.state.pose.trolleyRadiusM, "vel=", step.state.trolleyVelocityMPerS, "complete=", step.trolleyComplete);
-
             // Crane brakes to 1.5, then accelerates back to complete at 1.4
             expect(step.state.pose.trolleyRadiusM).toBeCloseTo(1.4, 3);
             expect(step.state.trolleyVelocityMPerS).toBeCloseTo(0.0, 3);
@@ -110,9 +98,6 @@ describe("T5 — Within-timestep braking regression", () => {
             const result = stepSimulation(input);
             const step = result.status === "OK" ? result : (() => { throw new Error(`Expected OK, got ${result.status}: ${result.message}`) })();
 
-            console.log("=== Initial nonzero velocity toward target ===");
-            console.log("Output: pos=", step.state.pose.trolleyRadiusM, "vel=", step.state.trolleyVelocityMPerS, "complete=", step.trolleyComplete);
-
             expect(step.state.pose.trolleyRadiusM).toBeCloseTo(0.5, 3);
             expect(step.state.trolleyVelocityMPerS).toBeCloseTo(0.0, 3);
             expect(step.trolleyComplete).toBe(true);
@@ -127,9 +112,6 @@ describe("T5 — Within-timestep braking regression", () => {
             const result = stepSimulation(input);
             const step = result.status === "OK" ? result : (() => { throw new Error(`Expected OK, got ${result.status}: ${result.message}`) })();
 
-            console.log("=== Trolley with shared integrator ===");
-            console.log("Output: pos=", step.state.pose.trolleyRadiusM, "vel=", step.state.trolleyVelocityMPerS, "complete=", step.trolleyComplete);
-
             expect(step.state.pose.trolleyRadiusM).toBeCloseTo(1.0, 3);
             expect(step.state.trolleyVelocityMPerS).toBeCloseTo(0.0, 3);
             expect(step.trolleyComplete).toBe(true);
@@ -142,9 +124,6 @@ describe("T5 — Within-timestep braking regression", () => {
 
             const result = stepSimulation(input);
             const step = result.status === "OK" ? result : (() => { throw new Error(`Expected OK, got ${result.status}: ${result.message}`) })();
-
-            console.log("=== Hoist with shared integrator ===");
-            console.log("Output: pos=", step.state.pose.hookHeightM, "vel=", step.state.hoistVelocityMPerS, "complete=", step.hoistComplete);
 
             expect(step.state.pose.hookHeightM).toBeCloseTo(1.0, 3);
             expect(step.state.hoistVelocityMPerS).toBeCloseTo(0.0, 3);

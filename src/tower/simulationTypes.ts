@@ -111,7 +111,8 @@ export interface SimulationStepResult {
 export type SimulationStatus =
     | "OK"
     | "INVALID"
-    | "UNSUPPORTED";
+    | "UNSUPPORTED"
+    | "BOUNDARY_IMPACT";
 
 /**
  * Issue codes for simulation failures.
@@ -124,7 +125,8 @@ export type SimulationIssue =
     | "invalid-ranges"
     | "unsupported-crane-type"
     | "missing-catalogue-data"
-    | "integration-failure";
+    | "integration-failure"
+    | "infeasible-stop";
 
 /**
  * Successful simulation step result with metadata.
@@ -134,20 +136,39 @@ export interface SimulationStepSuccess extends SimulationStepResult {
 }
 
 /**
- * Failed simulation step result.
+ * Input-validation or unsupported-crane failure. No simulation step was applied.
  */
 export interface SimulationStepFailure {
-    readonly status: Exclude<SimulationStatus, "OK">;
+    readonly status: Exclude<SimulationStatus, "OK" | "BOUNDARY_IMPACT">;
     readonly issue: SimulationIssue;
     readonly message: string;
 }
 
 /**
- * Union of simulation step outcomes.
+ * Boundary-impact failure: finite-amax braking cannot stop before a trolley or
+ * hoist travel limit. `state` is a safety projection of the input: only the
+ * affected axis is moved to the boundary and zeroed; other axes and timestamp
+ * remain unchanged because the failed timestep is not committed.
+ */
+export interface SimulationBoundaryImpactFailure extends SimulationStepResult {
+    readonly status: "BOUNDARY_IMPACT";
+    readonly issue: "infeasible-stop";
+    readonly axis: "trolley" | "hoist";
+    readonly boundaryPositionM: number;
+    /** Distance needed to stop using the configured max acceleration (metres). */
+    readonly requiredStoppingDistanceM: number;
+    /** Distance from the input axis position to the travel limit (metres). */
+    readonly availableStoppingDistanceM: number;
+    readonly message: string;
+}
+
+/**
+ * Union of successful steps and distinct failure outcomes.
  */
 export type SimulationStepOutcome =
     | SimulationStepSuccess
-    | SimulationStepFailure;
+    | SimulationStepFailure
+    | SimulationBoundaryImpactFailure;
 
 /**
  * Default INDICATIVE motion limits for Potain MCT 88 / MCT 85 F5 class cranes.

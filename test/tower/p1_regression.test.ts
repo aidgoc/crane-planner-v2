@@ -87,11 +87,6 @@ describe("P1 — Exact-stop defect: target inside stopping distance", () => {
             const result = stepSimulation(input);
             const step = expectStepSuccess(result);
 
-            console.log("=== Trolley P1 Reproduction ===");
-            console.log("Input: pos=4.7, vel=+0.5, target=5.0, dt=2.0, a_max=0.3");
-            console.log("Stopping distance: 0.416667m, Available: 0.3m");
-            console.log("Output: pos=", step.state.pose.trolleyRadiusM, "vel=", step.state.trolleyVelocityMPerS, "complete=", step.trolleyComplete);
-
             // The crane overshoots the target while braking, then reverses
             // Position should be > 5.0 (overshoot), velocity negative (reversing)
             expect(step.state.pose.trolleyRadiusM).toBeGreaterThan(5.0);
@@ -136,11 +131,6 @@ describe("P1 — Exact-stop defect: target inside stopping distance", () => {
 
             const result = stepSimulation(input);
             const step = expectStepSuccess(result);
-
-            console.log("=== Hoist P1 Reproduction ===");
-            console.log("Input: pos=4.85, vel=+0.4, target=5.0, dt=2.0, a_max=0.4");
-            console.log("Stopping distance: 0.2m, Available: 0.15m");
-            console.log("Output: pos=", step.state.pose.hookHeightM, "vel=", step.state.hoistVelocityMPerS, "complete=", step.hoistComplete);
 
             // The crane brakes to stop at the target, then can accelerate back.
             // From pos=5.05 with vel=0, the target (5.0) is within stopping distance,
@@ -228,9 +218,10 @@ describe("P1 — Exact-stop defect: target inside stopping distance", () => {
             const result = stepSimulation(input);
             const step = expectStepSuccess(result);
 
-            // Should overshoot target while braking (pos=5.0), then reverse (vel=-0.1)
-            expect(step.state.pose.trolleyRadiusM).toBeCloseTo(5.0, 3);
-            expect(step.state.trolleyVelocityMPerS).toBeCloseTo(-0.1, 3);
+            // Brake to rest just past the target, then use the remaining
+            // timestep for the exact triangular return profile.
+            expect(step.state.pose.trolleyRadiusM).toBeCloseTo(5.002859547920896, 10);
+            expect(step.state.trolleyVelocityMPerS).toBeCloseTo(-0.0414213562373095, 10);
             expect(step.trolleyComplete).toBe(false);
             // Velocity within limits
             expect(Math.abs(step.state.trolleyVelocityMPerS)).toBeLessThanOrEqual(0.5 + 1e-10);

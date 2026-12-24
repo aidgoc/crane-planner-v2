@@ -182,6 +182,18 @@ from T5.
 
 This hand case can be reproduced using the implemented TypeScript module:
 
+### Regenerate the Section 5 table
+
+From the repository root, run:
+
+```powershell
+node scripts/generate-t5-hand-case.mjs
+```
+
+The command runs the documented scenario through the public `stepSimulation` API and prints all eleven table rows to standard output. It does not modify this Markdown file. Review the complete output against Section 5; if it is correct, replace only the table in Section 5 with the printed table. The deterministic regression in `repro_rushikesh_issues.test.ts` compares every generated row and field to the checked-in table.
+
+This hand case can also be inspected using the implemented TypeScript module:
+
 ```typescript
 import { loadTowerCatalogue } from "../../src/tower/catalogue";
 import { stepSimulation, createSimulationInput, createDefaultState, withState } from "../../src/tower/simulation";

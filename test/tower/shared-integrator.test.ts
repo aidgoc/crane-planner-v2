@@ -14,6 +14,7 @@ import type {
     SimulationStepInput,
     SimulationStepOutcome,
     SimulationStepSuccess,
+    SimulationBoundaryImpactFailure,
 } from "../../src/tower/simulationTypes";
 import type { TowerCraneCatalogue, CraneCatalogueEntry } from "../../src/tower/types";
 
@@ -36,7 +37,36 @@ function isStepSuccess(result: SimulationStepOutcome): result is SimulationStepS
 
 function expectStepSuccess(result: SimulationStepOutcome): SimulationStepSuccess {
     expect(isStepSuccess(result)).toBe(true);
-    if (!isStepSuccess(result)) throw new Error(`Expected OK, got ${result.status}: ${result.message}`);
+    if (!isStepSuccess(result)) throw new Error(`Expected OK, got ${result.status}`);
+    return result;
+}
+
+function expectBoundaryImpact(
+    result: SimulationStepOutcome,
+    axis: "trolley" | "hoist",
+    boundaryPositionM: number,
+    requiredStoppingDistanceM: number,
+    availableStoppingDistanceM: number,
+): SimulationBoundaryImpactFailure {
+    expect(result.status).toBe("BOUNDARY_IMPACT");
+    if (result.status !== "BOUNDARY_IMPACT") {
+        throw new Error(`Expected BOUNDARY_IMPACT, got ${result.status}`);
+    }
+    expect(result.issue).toBe("infeasible-stop");
+    expect(result.axis).toBe(axis);
+    expect(result.boundaryPositionM).toBe(boundaryPositionM);
+    expect(result.requiredStoppingDistanceM).toBeCloseTo(requiredStoppingDistanceM, 12);
+    expect(result.availableStoppingDistanceM).toBeCloseTo(availableStoppingDistanceM, 12);
+    if (axis === "trolley") {
+        expect(result.state.pose.trolleyRadiusM).toBe(boundaryPositionM);
+        expect(result.state.trolleyVelocityMPerS).toBe(0);
+    } else {
+        expect(result.state.pose.hookHeightM).toBe(boundaryPositionM);
+        expect(result.state.hoistVelocityMPerS).toBe(0);
+    }
+    expect(result.slewComplete).toBe(false);
+    expect(result.trolleyComplete).toBe(false);
+    expect(result.hoistComplete).toBe(false);
     return result;
 }
 
@@ -69,7 +99,7 @@ function makeDirectInput(
     };
 }
 
-describe("T5 — Shared integrator: generic invariants", () => {
+describe("T5 ??? Shared integrator: generic invariants", () => {
     const vmax = 1;
 
     test("position remains within travel bounds", () => {
@@ -220,7 +250,7 @@ describe("T5 — Shared integrator: generic invariants", () => {
     });
 });
 
-describe("T5 — Shared integrator: 1000 deterministic randomized scenarios", () => {
+describe("T5 ??? Shared integrator: 1000 deterministic randomized scenarios", () => {
     // Fixed seed for reproducibility
     let seed = 12345;
     function random(): number {
@@ -234,6 +264,7 @@ describe("T5 — Shared integrator: 1000 deterministic randomized scenarios", ()
 
     test("1000 randomized moves never violate constraints", () => {
         let invalidCount = 0;
+        let boundaryImpactCount = 0;
         let constraintViolations = 0;
         const failureSeeds: string[] = [];
 
@@ -248,7 +279,7 @@ describe("T5 — Shared integrator: 1000 deterministic randomized scenarios", ()
             const hoistTarget = randomRange(0, 10);
             const hoistVel = randomRange(-1, 1);
 
-            // Random slew (angle in [0, 2π), velocity within MCT 88 limit)
+            // Random slew (angle in [0, 2??), velocity within MCT 88 limit)
             const slewPos = randomRange(0, 2 * Math.PI);
             const slewTarget = randomRange(0, 2 * Math.PI);
             const slewVel = randomRange(-0.0733, 0.0733);
@@ -293,6 +324,18 @@ describe("T5 — Shared integrator: 1000 deterministic randomized scenarios", ()
                 invalidCount++;
                 continue;
             }
+            if (result.status === "BOUNDARY_IMPACT") {
+                boundaryImpactCount++;
+                expect(result.requiredStoppingDistanceM).toBeGreaterThan(result.availableStoppingDistanceM);
+                if (result.axis === "trolley") {
+                    expect(result.state.pose.trolleyRadiusM).toBe(result.boundaryPositionM);
+                    expect(result.state.trolleyVelocityMPerS).toBe(0);
+                } else {
+                    expect(result.state.pose.hookHeightM).toBe(result.boundaryPositionM);
+                    expect(result.state.hoistVelocityMPerS).toBe(0);
+                }
+                continue;
+            }
 
             const step = expectStepSuccess(result);
 
@@ -307,15 +350,7 @@ describe("T5 — Shared integrator: 1000 deterministic randomized scenarios", ()
                 failureSeeds.push(`scenario ${scenario}: trolley vel=${step.state.trolleyVelocityMPerS}`);
             }
             const trolleyAccel = Math.abs(step.state.trolleyVelocityMPerS - trolleyVel) / dt;
-            // Exempt hard-stop boundary hits: when the crane clamps at a travel
-            // limit and outward velocity is zeroed, the impulsive velocity
-            // change legitimately exceeds maxAcceleration. This is physical
-            // reality (hard stop), not an integrator bug.
-            const trolleyHardStop = (
-                (Math.abs(step.state.pose.trolleyRadiusM - 0) <= 1e-6 && Math.abs(step.state.trolleyVelocityMPerS) <= 1e-10 && trolleyVel < -1e-10) ||
-                (Math.abs(step.state.pose.trolleyRadiusM - 10) <= 1e-6 && Math.abs(step.state.trolleyVelocityMPerS) <= 1e-10 && trolleyVel > 1e-10)
-            );
-            if (!trolleyHardStop && trolleyAccel > 1 + 1e-9) {
+            if (trolleyAccel > 1 + 1e-9) {
                 constraintViolations++;
                 failureSeeds.push(`scenario ${scenario}: trolley accel=${trolleyAccel} oldVel=${trolleyVel} newVel=${step.state.trolleyVelocityMPerS} dt=${dt} pos=${step.state.pose.trolleyRadiusM} target=${trolleyTarget}`);
                 process.stdout.write(`SCENARIO ${scenario}: TROLLEY ACCEL VIOLATION: accel=${trolleyAccel.toFixed(6)} oldVel=${trolleyVel.toFixed(6)} newVel=${step.state.trolleyVelocityMPerS.toFixed(6)} dt=${dt.toFixed(6)} pos=${step.state.pose.trolleyRadiusM.toFixed(6)} target=${trolleyTarget.toFixed(6)}\n`);
@@ -332,21 +367,13 @@ describe("T5 — Shared integrator: 1000 deterministic randomized scenarios", ()
                 failureSeeds.push(`scenario ${scenario}: hoist vel=${step.state.hoistVelocityMPerS}`);
             }
             const hoistAccel = Math.abs(step.state.hoistVelocityMPerS - hoistVel) / dt;
-            // Exempt hard-stop boundary hits: when the crane clamps at a travel
-            // limit and outward velocity is zeroed, the impulsive velocity
-            // change legitimately exceeds maxAcceleration. This is physical
-            // reality (hard stop), not an integrator bug.
-            const hoistHardStop = (
-                (Math.abs(step.state.pose.hookHeightM - 0) <= 1e-6 && Math.abs(step.state.hoistVelocityMPerS) <= 1e-10 && hoistVel < -1e-10) ||
-                (Math.abs(step.state.pose.hookHeightM - 10) <= 1e-6 && Math.abs(step.state.hoistVelocityMPerS) <= 1e-10 && hoistVel > 1e-10)
-            );
-            if (!hoistHardStop && hoistAccel > 1 + 1e-9) {
+            if (hoistAccel > 1 + 1e-9) {
                 constraintViolations++;
                 failureSeeds.push(`scenario ${scenario}: hoist accel=${hoistAccel} oldVel=${hoistVel} newVel=${step.state.hoistVelocityMPerS} dt=${dt} pos=${step.state.pose.hookHeightM} target=${hoistTarget}`);
                 process.stdout.write(`SCENARIO ${scenario}: HOIST ACCEL VIOLATION: accel=${hoistAccel.toFixed(6)} oldVel=${hoistVel.toFixed(6)} newVel=${step.state.hoistVelocityMPerS.toFixed(6)} dt=${dt.toFixed(6)} pos=${step.state.pose.hookHeightM.toFixed(6)} target=${hoistTarget.toFixed(6)}\n`);
             }
 
-            // Slew invariants (angular; result normalized to [0, 2π) by integrator)
+            // Slew invariants (angular; result normalized to [0, 2??) by integrator)
             if (step.state.pose.slewRad < 0 || step.state.pose.slewRad >= 2 * Math.PI + 1e-10) {
                 constraintViolations++;
                 failureSeeds.push(`scenario ${scenario}: slew pos=${step.state.pose.slewRad}`);
@@ -375,10 +402,12 @@ describe("T5 — Shared integrator: 1000 deterministic randomized scenarios", ()
         }
 
         expect(constraintViolations).toBe(0);
-        if (constraintViolations > 0) {
-            console.log("Constraint violations:", failureSeeds.slice(0, 10));
-        }
-        expect(invalidCount).toBeLessThan(100);
+        // All generated inputs are valid (position/target within range,
+        // velocity within limits, positive dt), so generic INVALID results
+        // are unexpected. Infeasible boundary impacts are separately reported
+        // as failures and checked above, never counted as normal OK motion.
+        expect(invalidCount).toBe(0);
+        expect(boundaryImpactCount).toBeGreaterThan(0);
     });
 
     test("slew wraparound and shortest-path in randomized scenarios", () => {
@@ -408,7 +437,7 @@ describe("T5 — Shared integrator: 1000 deterministic randomized scenarios", ()
 
             const step = expectStepSuccess(result);
 
-            // Slew angle should be normalized to [0, 2π)
+            // Slew angle should be normalized to [0, 2??)
             if (step.state.pose.slewRad < 0 || step.state.pose.slewRad >= 2 * Math.PI + 1e-10) {
                 violations++;
             }
@@ -423,25 +452,34 @@ describe("T5 — Shared integrator: 1000 deterministic randomized scenarios", ()
     });
 });
 
-describe("T5 — Shared integrator: bounded iteration and explicit failure", () => {
+describe("T5 ??? Shared integrator: bounded iteration and explicit failure", () => {
     test("integration-failure issue code exists in the error model", () => {
-        // This is a compile-time check: the "integration-failure" issue code
-        // is part of the SimulationIssue union type. If it weren't, typecheck
-        // would fail. We verify at runtime that the type is importable.
-        expect(true).toBe(true);
+        // The "integration-failure" issue code is part of the SimulationIssue
+        // union type. Verify it is a valid issue value at runtime.
+        const validIssue: "integration-failure" = "integration-failure";
+        expect(validIssue).toBe("integration-failure");
     });
 
     test("no scenario hangs the integrator", () => {
         // Run many scenarios with extreme parameters to verify bounded termination.
         // If any scenario caused an unbounded loop, this test would time out.
+        // Deterministic seeded generator for reproducible execution.
+        let rngSeed = 987654321;
+        function rng(): number {
+            rngSeed = (rngSeed * 1664525 + 1013904223) % 4294967296;
+            return rngSeed / 4294967296;
+        }
+        function rngRange(min: number, max: number): number {
+            return min + rng() * (max - min);
+        }
         const start = Date.now();
         let count = 0;
 
         for (let i = 0; i < 5000; i++) {
-            const pos = Math.random() * 100;
-            const targetPos = Math.random() * 100;
-            const vel = (Math.random() - 0.5) * 10;
-            const dt = Math.random() * 10 + 0.001;
+            const pos = rngRange(0, 100);
+            const targetPos = rngRange(0, 100);
+            const vel = (rng() - 0.5) * 10;
+            const dt = rngRange(0.001, 10.001);
 
             const current: CraneSimulationState = {
                 pose: { slewRad: 0, trolleyRadiusM: pos, hookHeightM: 0, timestampS: 0 },
@@ -531,7 +569,7 @@ describe("T5 — Shared integrator: bounded iteration and explicit failure", () 
     });
 });
 
-describe("T5 — Shared integrator: hard travel boundary regressions", () => {
+describe("T5 ??? Shared integrator: hard travel boundary regressions", () => {
     const trolleyLimits = {
         maxVelocity: 0.5,
         maxAcceleration: 0.3,
@@ -569,21 +607,8 @@ describe("T5 — Shared integrator: hard travel boundary regressions", () => {
 
             const result = stepSimulation(input);
 
-            // Should NOT be INVALID - the crane brakes and clamps at boundary
-            expect(result.status).toBe("OK");
-
-            const step = expectStepSuccess(result);
-
-            // Hook height clamped to minimum (0) since it would have gone negative
-            expect(step.state.pose.hookHeightM).toBeGreaterThanOrEqual(0 - 1e-6);
-            expect(step.state.pose.hookHeightM).toBeLessThanOrEqual(0 + 1e-6);
-
-            // Outward velocity at min boundary should be zero
-            expect(step.state.hoistVelocityMPerS).toBeGreaterThanOrEqual(-1e-10);
-            expect(step.state.hoistVelocityMPerS).toBeLessThanOrEqual(1e-10);
-
-            // Not complete (not at target)
-            expect(step.hoistComplete).toBe(false);
+            // Required stopping distance exceeds the 0.1353 m available.
+            expectBoundaryImpact(result, "hoist", 0, 0.51552605, 0.1353);
         });
     });
 
@@ -650,7 +675,7 @@ describe("T5 — Shared integrator: hard travel boundary regressions", () => {
             targetPos: number;
             range: [number, number];
             limits: AxisLimits;
-            expectOk: boolean;
+            expectImpact: boolean;
         };
         const boundaryCases: BoundaryTestCase[] = [
             // Min boundary with outward velocity (trolley) - OK, brakes to zero at boundary
@@ -662,9 +687,9 @@ describe("T5 — Shared integrator: hard travel boundary regressions", () => {
                 targetPos: 10,
                 range: [2.7, 30],
                 limits: trolleyLimits,
-                expectOk: true,
+                expectImpact: true,
             },
-            // Max boundary with outward velocity (trolley) - OK, brakes to zero at boundary
+            // Max boundary with outward velocity (trolley) - now an explicit infeasible-stop failure
             {
                 name: "trolley at max boundary with outward velocity",
                 axis: "trolley",
@@ -673,7 +698,7 @@ describe("T5 — Shared integrator: hard travel boundary regressions", () => {
                 targetPos: 5,
                 range: [2.7, 30],
                 limits: trolleyLimits,
-                expectOk: true,
+                expectImpact: true,
             },
             // Min boundary with inward velocity (trolley) - OK
             {
@@ -684,7 +709,7 @@ describe("T5 — Shared integrator: hard travel boundary regressions", () => {
                 targetPos: 10,
                 range: [2.7, 30],
                 limits: trolleyLimits,
-                expectOk: true,
+                expectImpact: false,
             },
             // Max boundary with inward velocity (trolley) - OK
             {
@@ -695,7 +720,7 @@ describe("T5 — Shared integrator: hard travel boundary regressions", () => {
                 targetPos: 5,
                 range: [2.7, 30],
                 limits: trolleyLimits,
-                expectOk: true,
+                expectImpact: false,
             },
             // Min boundary with outward velocity (hoist) - OK, brakes to zero at boundary
             {
@@ -706,7 +731,7 @@ describe("T5 — Shared integrator: hard travel boundary regressions", () => {
                 targetPos: 30,
                 range: [0, 43.1],
                 limits: hoistLimits,
-                expectOk: true,
+                expectImpact: true,
             },
             // Max boundary with outward velocity (hoist) - OK, brakes to zero at boundary
             {
@@ -717,7 +742,7 @@ describe("T5 — Shared integrator: hard travel boundary regressions", () => {
                 targetPos: 0,
                 range: [0, 43.1],
                 limits: hoistLimits,
-                expectOk: true,
+                expectImpact: true,
             },
             // Min boundary with inward velocity (hoist) - OK
             {
@@ -728,7 +753,7 @@ describe("T5 — Shared integrator: hard travel boundary regressions", () => {
                 targetPos: 30,
                 range: [0, 43.1],
                 limits: hoistLimits,
-                expectOk: true,
+                expectImpact: false,
             },
             // Max boundary with inward velocity (hoist) - OK
             {
@@ -739,11 +764,11 @@ describe("T5 — Shared integrator: hard travel boundary regressions", () => {
                 targetPos: 0,
                 range: [0, 43.1],
                 limits: hoistLimits,
-                expectOk: true,
+                expectImpact: false,
             },
         ];
 
-        boundaryCases.forEach(({ name, axis, currentPos, currentVel, targetPos, range, expectOk }) => {
+        boundaryCases.forEach(({ name, axis, currentPos, currentVel, targetPos, range, limits, expectImpact }) => {
             test(name, () => {
                 const pose: { slewRad: number; trolleyRadiusM: number; hookHeightM: number; timestampS: number } = { slewRad: 0, trolleyRadiusM: 2.7, hookHeightM: 0, timestampS: 0 };
                 const vel: { slewVelocityRadPerS: number; trolleyVelocityMPerS: number; hoistVelocityMPerS: number } = { slewVelocityRadPerS: 0, trolleyVelocityMPerS: 0, hoistVelocityMPerS: 0 };
@@ -779,33 +804,26 @@ describe("T5 — Shared integrator: hard travel boundary regressions", () => {
                     });
 
                 const result = stepSimulation(input);
-                if (expectOk) {
-                    expect(result.status).toBe("OK");
+                const [minPos, maxPos] = range;
+                if (!expectImpact) {
                     const step = expectStepSuccess(result);
-
                     const pos = axis === "trolley" ? step.state.pose.trolleyRadiusM : step.state.pose.hookHeightM;
                     const velResult = axis === "trolley" ? step.state.trolleyVelocityMPerS : step.state.hoistVelocityMPerS;
-                    const [minPos, maxPos] = range;
 
-                    // Position should be within bounds
                     expect(pos).toBeGreaterThanOrEqual(minPos - 1e-6);
                     expect(pos).toBeLessThanOrEqual(maxPos + 1e-6);
-
-                    // At min boundary, velocity should not be negative (outward)
-                    if (Math.abs(pos - minPos) <= 1e-6) {
-                        expect(velResult).toBeGreaterThanOrEqual(-1e-10);
-                    }
-                    // At max boundary, velocity should not be positive (outward)
-                    if (Math.abs(pos - maxPos) <= 1e-6) {
-                        expect(velResult).toBeLessThanOrEqual(1e-10);
-                    }
+                    if (Math.abs(pos - minPos) <= 1e-6) expect(velResult).toBeGreaterThanOrEqual(-1e-10);
+                    if (Math.abs(pos - maxPos) <= 1e-6) expect(velResult).toBeLessThanOrEqual(1e-10);
                 } else {
-                    expect(result.status).toBe("INVALID");
+                    const boundaryPosition = currentVel < 0 ? minPos : maxPos;
+                    const requiredDistance = (currentVel * currentVel) / (2 * limits.maxAcceleration);
+                    const availableDistance = Math.abs(currentPos - boundaryPosition);
+                    expectBoundaryImpact(result, axis, boundaryPosition, requiredDistance, availableDistance);
                 }
             });
         });
     });
-
+    });
     describe("Issue D: validateState range validation", () => {
         test("position below trolley minimum is rejected", () => {
             const current: CraneSimulationState = {
@@ -952,11 +970,7 @@ describe("T5 — Shared integrator: hard travel boundary regressions", () => {
             const input = makeDirectInput(current, target, 0.5, [2.7, 30], [0, 43.1], limits);
             const result = stepSimulation(input);
 
-            expect(result.status).toBe("OK");
-            const step = result as { status: "OK"; state: any };
-            expect(step.state.pose.trolleyRadiusM).toBeCloseTo(2.7, 6);
-            expect(step.state.trolleyVelocityMPerS).toBeGreaterThanOrEqual(-1e-10);
-            expect(step.state.trolleyVelocityMPerS).toBeLessThanOrEqual(1e-10);
+            expectBoundaryImpact(result, "trolley", 2.7, 0.15, 0.1125);
         });
 
         test("near min boundary stop: position clamped, outward velocity zeroed", () => {
@@ -971,11 +985,7 @@ describe("T5 — Shared integrator: hard travel boundary regressions", () => {
             const input = makeDirectInput(current, target, 0.5, [2.7, 30], [0, 43.1], limits);
             const result = stepSimulation(input);
 
-            expect(result.status).toBe("OK");
-            const step = result as { status: "OK"; state: any };
-            expect(step.state.pose.trolleyRadiusM).toBeCloseTo(2.7, 6);
-            expect(step.state.trolleyVelocityMPerS).toBeGreaterThanOrEqual(-1e-10);
-            expect(step.state.trolleyVelocityMPerS).toBeLessThanOrEqual(1e-10);
+            expectBoundaryImpact(result, "trolley", 2.7, 0.0375, 5e-7);
         });
 
         test("max boundary stop: position clamped, outward velocity zeroed", () => {
@@ -990,14 +1000,10 @@ describe("T5 — Shared integrator: hard travel boundary regressions", () => {
             const input = makeDirectInput(current, target, 0.5, [2.7, 30], [0, 43.1], limits);
             const result = stepSimulation(input);
 
-            expect(result.status).toBe("OK");
-            const step = result as { status: "OK"; state: any };
-            expect(step.state.pose.trolleyRadiusM).toBeCloseTo(30, 6);
-            expect(step.state.trolleyVelocityMPerS).toBeGreaterThanOrEqual(-1e-10);
-            expect(step.state.trolleyVelocityMPerS).toBeLessThanOrEqual(1e-10);
+            expectBoundaryImpact(result, "trolley", 30, 0.0375, 5e-7);
         });
 
-        test("mid-step min crossing (dt=3): hard stop at boundary, no crossing/re-entry", () => {
+        test("mid-step min crossing (dt=3): infeasible stop reports boundary impact", () => {
             const current: CraneSimulationState = {
                 pose: { slewRad: 0, trolleyRadiusM: 2.75, hookHeightM: 0, timestampS: 0 },
                 slewVelocityRadPerS: 0,
@@ -1009,15 +1015,10 @@ describe("T5 — Shared integrator: hard travel boundary regressions", () => {
             const input = makeDirectInput(current, target, 3.0, [2.7, 30], [0, 43.1], limits);
             const result = stepSimulation(input);
 
-            expect(result.status).toBe("OK");
-            const step = result as { status: "OK"; state: any };
-            expect(step.state.pose.trolleyRadiusM).toBeGreaterThanOrEqual(2.7 - 1e-6);
-            expect(step.state.pose.trolleyRadiusM).toBeLessThanOrEqual(2.7 + 1e-6);
-            expect(step.state.trolleyVelocityMPerS).toBeGreaterThanOrEqual(-1e-10);
-            expect(step.state.trolleyVelocityMPerS).toBeLessThanOrEqual(1e-10);
+            expectBoundaryImpact(result, "trolley", 2.7, (0.5 * 0.5) / (2 * 0.3), 0.05);
         });
 
-        test("mid-step min crossing (dt=5): hard stop at boundary, no crossing/re-entry", () => {
+        test("mid-step min crossing (dt=5): infeasible stop reports boundary impact", () => {
             const current: CraneSimulationState = {
                 pose: { slewRad: 0, trolleyRadiusM: 2.75, hookHeightM: 0, timestampS: 0 },
                 slewVelocityRadPerS: 0,
@@ -1029,15 +1030,10 @@ describe("T5 — Shared integrator: hard travel boundary regressions", () => {
             const input = makeDirectInput(current, target, 5.0, [2.7, 30], [0, 43.1], limits);
             const result = stepSimulation(input);
 
-            expect(result.status).toBe("OK");
-            const step = result as { status: "OK"; state: any };
-            expect(step.state.pose.trolleyRadiusM).toBeGreaterThanOrEqual(2.7 - 1e-6);
-            expect(step.state.pose.trolleyRadiusM).toBeLessThanOrEqual(2.7 + 1e-6);
-            expect(step.state.trolleyVelocityMPerS).toBeGreaterThanOrEqual(-1e-10);
-            expect(step.state.trolleyVelocityMPerS).toBeLessThanOrEqual(1e-10);
+            expectBoundaryImpact(result, "trolley", 2.7, (0.5 * 0.5) / (2 * 0.3), 0.05);
         });
 
-        test("mid-step max crossing: hard stop at boundary, no crossing/re-entry", () => {
+        test("mid-step max crossing: infeasible stop reports boundary impact", () => {
             const current: CraneSimulationState = {
                 pose: { slewRad: 0, trolleyRadiusM: 29.9, hookHeightM: 0, timestampS: 0 },
                 slewVelocityRadPerS: 0,
@@ -1049,12 +1045,7 @@ describe("T5 — Shared integrator: hard travel boundary regressions", () => {
             const input = makeDirectInput(current, target, 3.0, [2.7, 30], [0, 43.1], limits);
             const result = stepSimulation(input);
 
-            expect(result.status).toBe("OK");
-            const step = result as { status: "OK"; state: any };
-            expect(step.state.pose.trolleyRadiusM).toBeGreaterThanOrEqual(30 - 1e-6);
-            expect(step.state.pose.trolleyRadiusM).toBeLessThanOrEqual(30 + 1e-6);
-            expect(step.state.trolleyVelocityMPerS).toBeGreaterThanOrEqual(-1e-10);
-            expect(step.state.trolleyVelocityMPerS).toBeLessThanOrEqual(1e-10);
+            expectBoundaryImpact(result, "trolley", 30, (0.5 * 0.5) / (2 * 0.3), 0.1);
         });
 
         test("inward velocity at min boundary: not treated as hard stop", () => {
@@ -1116,5 +1107,543 @@ describe("T5 — Shared integrator: hard travel boundary regressions", () => {
             const step = result as { status: "OK"; state: any };
             expect(step.state.pose.slewRad).toBe(0);
         });
+    });
+
+    describe("T5 ??? Issue regressions (Issue A, B, C)", () => {
+    describe("T5 ??? Issue regressions (Issue A, B, C)", () => {
+        const mct88Limits: CraneMotionLimits = {
+            slew: { maxVelocity: 0.0733, maxAcceleration: 0.05, provenance: { kind: "indicative", basis: "test" } },
+            trolley: { maxVelocity: 0.5, maxAcceleration: 0.3, provenance: { kind: "indicative", basis: "test" } },
+            hoist: { maxVelocity: 0.667, maxAcceleration: 0.4, provenance: { kind: "indicative", basis: "test" } },
+        };
+
+        function stepUntilComplete(
+            current: CraneSimulationState,
+            target: CranePose,
+            dt: number,
+            limits: CraneMotionLimits,
+            trolleyRangeM: Readonly<[number, number]>,
+            hookHeightRangeM: Readonly<[number, number]>,
+            maxSteps: number,
+            completeCheck: (result: { status: "OK"; state: CraneSimulationState; slewComplete: boolean; trolleyComplete: boolean; hoistComplete: boolean }) => boolean,
+            posKey: "slewRad" | "trolleyRadiusM" | "hookHeightM",
+            velKey: "slewVelocityRadPerS" | "trolleyVelocityMPerS" | "hoistVelocityMPerS",
+        ): { converged: boolean; steps: number; crossings: number; directionChanges: number; finalPos: number; finalVel: number } {
+            let state = current;
+            let converged = false;
+            let steps = 0;
+            let crossings = 0;
+            let directionChanges = 0;
+            let prevPos: number | null = current.pose[posKey];
+            let prevVel = current[velKey];
+            const tgt = target[posKey];
+
+            for (let i = 1; i <= maxSteps; i++) {
+                const input: SimulationStepInput = {
+                    current: state,
+                    target,
+                    dt,
+                    limits,
+                    trolleyRangeM,
+                    hookHeightRangeM,
+                };
+                const result = stepSimulation(input);
+                if (result.status !== "OK") {
+                    return { converged: false, steps: i, crossings, directionChanges, finalPos: state.pose[posKey], finalVel: state[velKey] };
+                }
+                state = result.state;
+                steps = i;
+                const pos = state.pose[posKey];
+                const velocity = state[velKey];
+                if (prevVel * velocity < 0) directionChanges++;
+                prevVel = velocity;
+                const dist = tgt - pos;
+                if (prevPos !== null) {
+                    const prevDist = tgt - prevPos;
+                    if ((prevDist > 0 && dist < 0) || (prevDist < 0 && dist > 0)) {
+                        crossings++;
+                    }
+                }
+                prevPos = pos;
+                if (completeCheck(result)) {
+                    converged = true;
+                    break;
+                }
+            }
+
+            return { converged, steps, crossings, directionChanges, finalPos: state.pose[posKey], finalVel: state[velKey] };
+        }
+
+        describe("Issue A: Short-distance convergence", () => {
+            test("Slew 1.2878 ??? 1.3176 rad, dt=0.1s converges", () => {
+                const current: CraneSimulationState = {
+                    pose: { slewRad: 1.2878, trolleyRadiusM: 2.7, hookHeightM: 0, timestampS: 0 },
+                    slewVelocityRadPerS: 0,
+                    trolleyVelocityMPerS: 0,
+                    hoistVelocityMPerS: 0,
+                };
+                const target: CranePose = { slewRad: 1.3176, trolleyRadiusM: 2.7, hookHeightM: 0, timestampS: 0 };
+
+                const result = stepUntilComplete(
+                    current, target, 0.1, mct88Limits, [2.7, 30] as const, [0, 43.1] as const, 500,
+                    (r) => r.slewComplete,
+                    "slewRad", "slewVelocityRadPerS",
+                );
+
+                expect(result.converged).toBe(true);
+                expect(result.steps).toBeLessThanOrEqual(100);
+                expect(result.crossings).toBeLessThan(10);
+                expect(Math.abs(result.finalPos - 1.3176)).toBeLessThanOrEqual(1e-6);
+                expect(Math.abs(result.finalVel)).toBeLessThanOrEqual(1e-6);
+            });
+
+            test("Trolley 15.2214 ??? 15.9698 m, dt=0.05s converges", () => {
+                const current: CraneSimulationState = {
+                    pose: { slewRad: 0, trolleyRadiusM: 15.2214, hookHeightM: 0, timestampS: 0 },
+                    slewVelocityRadPerS: 0,
+                    trolleyVelocityMPerS: 0,
+                    hoistVelocityMPerS: 0,
+                };
+                const target: CranePose = { slewRad: 0, trolleyRadiusM: 15.9698, hookHeightM: 0, timestampS: 0 };
+
+                const result = stepUntilComplete(
+                    current, target, 0.05, mct88Limits, [2.7, 30] as const, [0, 43.1] as const, 500,
+                    (r) => r.trolleyComplete,
+                    "trolleyRadiusM", "trolleyVelocityMPerS",
+                );
+
+                expect(result.converged).toBe(true);
+                expect(result.steps).toBeLessThanOrEqual(200);
+                expect(result.crossings).toBe(0);
+                expect(result.directionChanges).toBe(0);
+                expect(Math.abs(result.finalPos - 15.9698)).toBeLessThanOrEqual(1e-6);
+                expect(Math.abs(result.finalVel)).toBeLessThanOrEqual(1e-6);
+            });
+
+            test("Slew 0 ??? 0.3 rad, dt=1/60s converges within 1500 steps", () => {
+                const current: CraneSimulationState = {
+                    pose: { slewRad: 0, trolleyRadiusM: 2.7, hookHeightM: 0, timestampS: 0 },
+                    slewVelocityRadPerS: 0,
+                    trolleyVelocityMPerS: 0,
+                    hoistVelocityMPerS: 0,
+                };
+                const target: CranePose = { slewRad: 0.3, trolleyRadiusM: 2.7, hookHeightM: 0, timestampS: 0 };
+
+                const result = stepUntilComplete(
+                    current, target, 1 / 60, mct88Limits, [2.7, 30] as const, [0, 43.1] as const, 1500,
+                    (r) => r.slewComplete,
+                    "slewRad", "slewVelocityRadPerS",
+                );
+
+                expect(result.converged).toBe(true);
+                expect(result.steps).toBeLessThanOrEqual(1500);
+                expect(result.crossings).toBe(0);
+                expect(result.directionChanges).toBe(0);
+                expect(Math.abs(result.finalPos - 0.3)).toBeLessThanOrEqual(1e-6);
+                expect(Math.abs(result.finalVel)).toBeLessThanOrEqual(1e-6);
+            });
+        });
+
+        describe("Issue B: Target crossing within a timestep", () => {
+            test("Trolley 10 ??? 4.3 m, dt=1s completes without excessive oscillation", () => {
+                const current: CraneSimulationState = {
+                    pose: { slewRad: 0, trolleyRadiusM: 10, hookHeightM: 0, timestampS: 0 },
+                    slewVelocityRadPerS: 0,
+                    trolleyVelocityMPerS: 0,
+                    hoistVelocityMPerS: 0,
+                };
+                const target: CranePose = { slewRad: 0, trolleyRadiusM: 4.3, hookHeightM: 0, timestampS: 0 };
+
+                const result = stepUntilComplete(
+                    current, target, 1.0, mct88Limits, [2.7, 30] as const, [0, 43.1] as const, 100,
+                    (r) => r.trolleyComplete,
+                    "trolleyRadiusM", "trolleyVelocityMPerS",
+                );
+
+                expect(result.converged).toBe(true);
+                expect(result.steps).toBeLessThanOrEqual(100);
+                expect(result.crossings).toBeLessThan(10);
+                expect(Math.abs(result.finalPos - 4.3)).toBeLessThanOrEqual(1e-6);
+                expect(Math.abs(result.finalVel)).toBeLessThanOrEqual(1e-6);
+            });
+        });
+
+        describe("Issue C: Completion semantics", () => {
+            test("Trolley 2.71m to 2.7m with -0.5m/s is an infeasible boundary stop", () => {
+                const current: CraneSimulationState = {
+                    pose: { slewRad: 0, trolleyRadiusM: 2.71, hookHeightM: 0, timestampS: 0 },
+                    slewVelocityRadPerS: 0,
+                    trolleyVelocityMPerS: -0.5,
+                    hoistVelocityMPerS: 0,
+                };
+                const target: CranePose = { slewRad: 0, trolleyRadiusM: 2.7, hookHeightM: 0, timestampS: 0 };
+
+                const input: SimulationStepInput = {
+                    current,
+                    target,
+                    dt: 0.5,
+                    limits: mct88Limits,
+                    trolleyRangeM: [2.7, 30] as const,
+                    hookHeightRangeM: [0, 43.1] as const,
+                };
+                const result = stepSimulation(input);
+
+                expectBoundaryImpact(result, "trolley", 2.7, (0.5 * 0.5) / (2 * 0.3), 0.01);
+            });
+
+            test("All axes at target, dt=1e-13s: all complete", () => {
+                const pose = { slewRad: 0, trolleyRadiusM: 5, hookHeightM: 5, timestampS: 0 };
+                const current: CraneSimulationState = {
+                    pose,
+                    slewVelocityRadPerS: 0,
+                    trolleyVelocityMPerS: 0,
+                    hoistVelocityMPerS: 0,
+                };
+                const target: CranePose = { slewRad: 0, trolleyRadiusM: 5, hookHeightM: 5, timestampS: 0 };
+
+                const input: SimulationStepInput = {
+                    current,
+                    target,
+                    dt: 1e-13,
+                    limits: mct88Limits,
+                    trolleyRangeM: [0, 10] as const,
+                    hookHeightRangeM: [0, 10] as const,
+                };
+                const result = stepSimulation(input);
+
+                expect(result.status).toBe("OK");
+                if (result.status === "OK") {
+                    expect(result.slewComplete).toBe(true);
+                    expect(result.trolleyComplete).toBe(true);
+                expect(result.hoistComplete).toBe(true);
+                }
+            });
+        });
+    });
+
+    describe("T5 — Issue A: 1,500-case deterministic short-slew regression", () => {
+        test("1,500 short slew moves (0.001–0.3 rad, dt=1/60s) all converge", () => {
+            // Deterministic seeded generator matching the original investigation.
+            // Seed: 12345, LCG: seed = (seed * 1664525 + 1013904223) % 2^32.
+            let seed = 12345;
+            function random(): number {
+                seed = (seed * 1664525 + 1013904223) % 4294967296;
+                return seed / 4294967296;
+            }
+            function randomRange(min: number, max: number): number {
+                return min + random() * (max - min);
+            }
+
+            const dt60 = 1 / 60;
+            const slewLimits1500: CraneMotionLimits = {
+                slew: { maxVelocity: 0.0733, maxAcceleration: 0.05, provenance: { kind: "indicative", basis: "test" } },
+                trolley: { maxVelocity: 0.5, maxAcceleration: 0.3, provenance: { kind: "indicative", basis: "test" } },
+                hoist: { maxVelocity: 0.667, maxAcceleration: 0.4, provenance: { kind: "indicative", basis: "test" } },
+            };
+
+            const defaultState1500 = createDefaultState(0);
+
+            let nonCompleting = 0;
+            let maxStepsToConverge = 0;
+            let maxCrossings = 0;
+            let maxDirectionChanges = 0;
+            let maxOvershoot = 0;
+            const worstCases: Array<{ scenario: number; dist: number; finalPos: number; steps: number }> = [];
+
+            for (let scenario = 0; scenario < 1500; scenario++) {
+                const dist = randomRange(0.001, 0.3);
+
+                const current: CraneSimulationState = {
+                    ...defaultState1500,
+                    pose: { ...defaultState1500.pose, slewRad: 0, trolleyRadiusM: 2.7 },
+                    slewVelocityRadPerS: 0,
+                    trolleyVelocityMPerS: 0,
+                    hoistVelocityMPerS: 0,
+                };
+                const target: CranePose = { slewRad: dist, trolleyRadiusM: 2.7, hookHeightM: 0, timestampS: 0 };
+
+                let state = current;
+                let converged = false;
+                let steps = 0;
+                let crossings = 0;
+                let directionChanges = 0;
+                let prevPos: number | null = current.pose.slewRad;
+                let prevVel = current.slewVelocityRadPerS;
+                let scenarioMaxOvershoot = 0;
+
+                for (let step = 1; step <= 1500; step++) {
+                    const input: SimulationStepInput = {
+                        current: state,
+                        target,
+                        dt: dt60,
+                        limits: slewLimits1500,
+                        trolleyRangeM: [2.7, 30] as const,
+                        hookHeightRangeM: [0, 43.1] as const,
+                    };
+                    const result = stepSimulation(input);
+                    if (result.status !== "OK") {
+                        nonCompleting++;
+                        worstCases.push({ scenario, dist, finalPos: state.pose.slewRad, steps });
+                        break;
+                    }
+                    state = result.state;
+                    steps++;
+                    const velocity = state.slewVelocityRadPerS;
+                    if (prevVel * velocity < 0) directionChanges++;
+                    prevVel = velocity;
+                    const pos = state.pose.slewRad;
+                    const distToTarget = dist - pos;
+                    if (prevPos !== null) {
+                        const prevDist = dist - prevPos;
+                        if ((prevDist > 0 && distToTarget < 0) || (prevDist < 0 && distToTarget > 0)) {
+                            crossings++;
+                            maxOvershoot = Math.max(maxOvershoot, Math.abs(distToTarget));
+                            scenarioMaxOvershoot = Math.max(scenarioMaxOvershoot, Math.abs(distToTarget));
+                        }
+                    }
+                    prevPos = pos;
+                    if (result.slewComplete) {
+                        converged = true;
+                        maxStepsToConverge = Math.max(maxStepsToConverge, steps);
+                        maxCrossings = Math.max(maxCrossings, crossings);
+                        maxDirectionChanges = Math.max(maxDirectionChanges, directionChanges);
+                        break;
+                    }
+                }
+
+                if (!converged) {
+                    nonCompleting++;
+                    worstCases.push({ scenario, dist, finalPos: state.pose.slewRad, steps: 1500 });
+                }
+            }
+
+            process.stdout.write(`\n=== 1,500 short slew moves (dt=1/60s) ===`);
+            process.stdout.write(`\nNon-completing: ${nonCompleting}/1500`);
+            process.stdout.write(`\nMax steps to converge: ${maxStepsToConverge}`);
+            process.stdout.write(`\nMax crossings: ${maxCrossings}`);
+            process.stdout.write(`\nMax direction changes: ${maxDirectionChanges}`);
+            process.stdout.write(`\nMax overshoot: ${maxOvershoot.toFixed(6)}`);
+            if (worstCases.length > 0) {
+                process.stdout.write(`\nWorst cases (first 5):`);
+                worstCases.slice(0, 5).forEach((wc) =>
+                    process.stdout.write(`\n  scenario ${wc.scenario}: dist=${wc.dist.toFixed(6)}, finalPos=${wc.finalPos.toFixed(6)}, steps=${wc.steps}`)
+                );
+            }
+
+            expect(nonCompleting).toBe(0);
+            expect(maxCrossings).toBe(0);
+            expect(maxDirectionChanges).toBe(0);
+        });
+    });
+});
+
+describe("T5 — Event-split convergence edge cases", () => {
+    const limits: CraneMotionLimits = {
+        slew: { maxVelocity: 0.0733, maxAcceleration: 0.05, provenance: { kind: "indicative", basis: "test" } },
+        trolley: { maxVelocity: 0.5, maxAcceleration: 0.3, provenance: { kind: "indicative", basis: "test" } },
+        hoist: { maxVelocity: 0.667, maxAcceleration: 0.4, provenance: { kind: "indicative", basis: "test" } },
+    };
+
+    test("short slew move converges without crossings at multiple timestep sizes", () => {
+        for (const dt of [1 / 60, 0.05, 0.1, 0.5, 1, 2]) {
+            let state: CraneSimulationState = {
+                pose: { slewRad: 0, trolleyRadiusM: 2.7, hookHeightM: 0, timestampS: 0 },
+                slewVelocityRadPerS: 0,
+                trolleyVelocityMPerS: 0,
+                hoistVelocityMPerS: 0,
+            };
+            const target: CranePose = { slewRad: 0.027542, trolleyRadiusM: 2.7, hookHeightM: 0, timestampS: 0 };
+            let previousError = target.slewRad - state.pose.slewRad;
+            let crossings = 0;
+            let completed = false;
+
+            for (let step = 0; step < 1000; step++) {
+                const result = stepSimulation(makeDirectInput(state, target, dt, [2.7, 30], [0, 43.1], limits));
+                const next = expectStepSuccess(result);
+                const error = target.slewRad - next.state.pose.slewRad;
+                if (previousError * error < 0) crossings++;
+                previousError = error;
+                state = next.state;
+                if (next.slewComplete) {
+                    completed = true;
+                    break;
+                }
+            }
+
+            expect(completed, `slew did not converge at dt=${dt}`).toBe(true);
+            expect(crossings, `slew crossed its target at dt=${dt}`).toBe(0);
+            expect(state.pose.slewRad).toBeCloseTo(target.slewRad, 6);
+            expect(state.slewVelocityRadPerS).toBeCloseTo(0, 6);
+        }
+    });
+
+    test("slew reaches the target by the shortest path across zero in either direction", () => {
+        const twoPi = 2 * Math.PI;
+        const cases = [
+            { start: twoPi - 0.05, targetRad: 0.05 },
+            { start: 0.05, targetRad: twoPi - 0.05 },
+        ];
+
+        for (const { start, targetRad } of cases) {
+            let state: CraneSimulationState = {
+                pose: { slewRad: start, trolleyRadiusM: 2.7, hookHeightM: 0, timestampS: 0 },
+                slewVelocityRadPerS: 0,
+                trolleyVelocityMPerS: 0,
+                hoistVelocityMPerS: 0,
+            };
+            const target: CranePose = { slewRad: targetRad, trolleyRadiusM: 2.7, hookHeightM: 0, timestampS: 0 };
+            let completed = false;
+
+            for (let step = 0; step < 100; step++) {
+                const result = stepSimulation(makeDirectInput(state, target, 0.1, [2.7, 30], [0, 43.1], limits));
+                const next = expectStepSuccess(result);
+                expect(next.state.pose.slewRad).toBeGreaterThanOrEqual(0);
+                expect(next.state.pose.slewRad).toBeLessThan(twoPi);
+                state = next.state;
+                if (next.slewComplete) {
+                    completed = true;
+                    break;
+                }
+            }
+
+            expect(completed).toBe(true);
+            expect(state.pose.slewRad).toBeCloseTo(targetRad, 6);
+            expect(state.slewVelocityRadPerS).toBeCloseTo(0, 6);
+        }
+    });
+
+    test("a target crossing inside the timestep is followed by braking and exact return", () => {
+        const fastLimits: CraneMotionLimits = {
+            slew: { maxVelocity: 1, maxAcceleration: 1, provenance: { kind: "indicative", basis: "test" } },
+            trolley: { maxVelocity: 1, maxAcceleration: 1, provenance: { kind: "indicative", basis: "test" } },
+            hoist: { maxVelocity: 1, maxAcceleration: 1, provenance: { kind: "indicative", basis: "test" } },
+        };
+        const current: CraneSimulationState = {
+            pose: { slewRad: 0, trolleyRadiusM: 0, hookHeightM: 0, timestampS: 0 },
+            slewVelocityRadPerS: 0,
+            trolleyVelocityMPerS: 0.5,
+            hoistVelocityMPerS: 0,
+        };
+        const target: CranePose = { slewRad: 0, trolleyRadiusM: 0.1, hookHeightM: 0, timestampS: 0 };
+        const result = stepSimulation(makeDirectInput(current, target, 1, [0, 10], [0, 10], fastLimits));
+        const step = expectStepSuccess(result);
+
+        expect(step.trolleyComplete).toBe(true);
+        expect(step.state.pose.trolleyRadiusM).toBeCloseTo(0.1, 6);
+        expect(step.state.trolleyVelocityMPerS).toBeCloseTo(0, 6);
+    });
+
+    test("already-at-target zero-distance motion remains complete", () => {
+        const current: CraneSimulationState = {
+            pose: { slewRad: 0, trolleyRadiusM: 5, hookHeightM: 5, timestampS: 0 },
+            slewVelocityRadPerS: 0,
+            trolleyVelocityMPerS: 0,
+            hoistVelocityMPerS: 0,
+        };
+        const target: CranePose = { ...current.pose };
+        const result = stepSimulation(makeDirectInput(current, target, 0.1, [0, 10], [0, 10], limits));
+        const step = expectStepSuccess(result);
+
+        expect(step.slewComplete).toBe(true);
+        expect(step.trolleyComplete).toBe(true);
+        expect(step.hoistComplete).toBe(true);
+        expect(step.state.pose.slewRad).toBe(0);
+        expect(step.state.pose.trolleyRadiusM).toBe(5);
+        expect(step.state.pose.hookHeightM).toBe(5);
+        expect(step.state.slewVelocityRadPerS).toBe(0);
+        expect(step.state.trolleyVelocityMPerS).toBe(0);
+        expect(step.state.hoistVelocityMPerS).toBe(0);
+        expect(step.state.pose.timestampS).toBe(0.1);
+    });
+
+    test("9.9m to 10m returns an explicit infeasible-stop failure", () => {
+        const fastLimits: CraneMotionLimits = {
+            slew: { maxVelocity: 1, maxAcceleration: 1, provenance: { kind: "indicative", basis: "test" } },
+            trolley: { maxVelocity: 1, maxAcceleration: 1, provenance: { kind: "indicative", basis: "test" } },
+            hoist: { maxVelocity: 1, maxAcceleration: 1, provenance: { kind: "indicative", basis: "test" } },
+        };
+        const current: CraneSimulationState = {
+            pose: { slewRad: 0, trolleyRadiusM: 9.9, hookHeightM: 0, timestampS: 0 },
+            slewVelocityRadPerS: 0,
+            trolleyVelocityMPerS: 0.5,
+            hoistVelocityMPerS: 0,
+        };
+        const target: CranePose = { slewRad: 0, trolleyRadiusM: 10, hookHeightM: 5, timestampS: 0 };
+        const result = stepSimulation(makeDirectInput(current, target, 1, [0, 10], [0, 10], fastLimits));
+
+        // d_stop = 0.5^2/(2*1) = 0.125m > the available 0.1m.
+        const impact = expectBoundaryImpact(result, "trolley", 10, 0.125, 0.1);
+        expect(impact.state.pose.trolleyRadiusM).toBe(10);
+        expect(impact.state.trolleyVelocityMPerS).toBe(0);
+        // The rejected timestep did not advance an otherwise-successful hoist.
+        expect(impact.state.pose.hookHeightM).toBe(0);
+        expect(impact.state.pose.timestampS).toBe(0);
+    });
+
+    test("9.875m to 10m exact-fit stop remains normal OK", () => {
+        const fastLimits: CraneMotionLimits = {
+            slew: { maxVelocity: 1, maxAcceleration: 1, provenance: { kind: "indicative", basis: "test" } },
+            trolley: { maxVelocity: 1, maxAcceleration: 1, provenance: { kind: "indicative", basis: "test" } },
+            hoist: { maxVelocity: 1, maxAcceleration: 1, provenance: { kind: "indicative", basis: "test" } },
+        };
+        const current: CraneSimulationState = {
+            pose: { slewRad: 0, trolleyRadiusM: 9.875, hookHeightM: 0, timestampS: 0 },
+            slewVelocityRadPerS: 0,
+            trolleyVelocityMPerS: 0.5,
+            hoistVelocityMPerS: 0,
+        };
+        const target: CranePose = { slewRad: 0, trolleyRadiusM: 10, hookHeightM: 0, timestampS: 0 };
+        const result = stepSimulation(makeDirectInput(current, target, 1, [0, 10], [0, 10], fastLimits));
+        const step = expectStepSuccess(result);
+
+        expect(step.state.pose.trolleyRadiusM).toBe(10);
+        expect(step.state.trolleyVelocityMPerS).toBe(0);
+        expect(step.trolleyComplete).toBe(true);
+    });
+
+    test("infeasible stop detected after an event-split segment reports detection-state distances", () => {
+        // Event 1: accelerate away from the target (toward the max boundary) for
+        // part of the timestep without contacting it. The proximity check then
+        // finds the axis within tolerance of the boundary, still moving outward,
+        // with too little distance left to brake at amax. Diagnostics must
+        // reflect the state at detection, not the segment start.
+        const fastLimits: CraneMotionLimits = {
+            slew: { maxVelocity: 1, maxAcceleration: 1, provenance: { kind: "indicative", basis: "test" } },
+            trolley: { maxVelocity: 1, maxAcceleration: 1, provenance: { kind: "indicative", basis: "test" } },
+            hoist: { maxVelocity: 1, maxAcceleration: 1, provenance: { kind: "indicative", basis: "test" } },
+        };
+        const current: CraneSimulationState = {
+            pose: { slewRad: 0, trolleyRadiusM: 9.999999, hookHeightM: 0, timestampS: 0 },
+            slewVelocityRadPerS: 0,
+            trolleyVelocityMPerS: 0.002,
+            hoistVelocityMPerS: 0,
+        };
+        const target: CranePose = { slewRad: 0, trolleyRadiusM: 5, hookHeightM: 0, timestampS: 0 };
+        const result = stepSimulation(makeDirectInput(current, target, 0.0004, [0, 10], [0, 10], fastLimits));
+
+        // d_stop(0.0016, 1) = 1.28e-6 m; available = 10 - 9.99999972 = 2.8e-7 m.
+        const impact = expectBoundaryImpact(result, "trolley", 10, 1.28e-6, 2.8e-7);
+        expect(impact.state.pose.trolleyRadiusM).toBe(10);
+        expect(impact.state.trolleyVelocityMPerS).toBe(0);
+        // The rejected timestep did not advance the timestamp.
+        expect(impact.state.pose.timestampS).toBe(0);
+    });
+
+    test("0.1m outward from the minimum limit reports the symmetric infeasible stop", () => {
+        const fastLimits: CraneMotionLimits = {
+            slew: { maxVelocity: 1, maxAcceleration: 1, provenance: { kind: "indicative", basis: "test" } },
+            trolley: { maxVelocity: 1, maxAcceleration: 1, provenance: { kind: "indicative", basis: "test" } },
+            hoist: { maxVelocity: 1, maxAcceleration: 1, provenance: { kind: "indicative", basis: "test" } },
+        };
+        const current: CraneSimulationState = {
+            pose: { slewRad: 0, trolleyRadiusM: 0.1, hookHeightM: 0, timestampS: 0 },
+            slewVelocityRadPerS: 0,
+            trolleyVelocityMPerS: -0.5,
+            hoistVelocityMPerS: 0,
+        };
+        const target: CranePose = { slewRad: 0, trolleyRadiusM: 0, hookHeightM: 0, timestampS: 0 };
+        const result = stepSimulation(makeDirectInput(current, target, 1, [0, 10], [0, 10], fastLimits));
+
+        expectBoundaryImpact(result, "trolley", 0, 0.125, 0.1);
     });
 });
