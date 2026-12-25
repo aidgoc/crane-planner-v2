@@ -124,34 +124,3 @@ export function buildSiteGroup(scene: SiteScene): THREE.Group {
     });
     return group;
 }
-
-export function buildCraneGroup(options: { positionM: { x: number; y: number }; jibM: number; counterJibRadiusM: number | null; heightM: number | null }): THREE.Group {
-    const group = new THREE.Group();
-    group.userData.schematic = true;
-    const origin = appToThree({ x: options.positionM.x, y: options.positionM.y, z: GROUND_OFFSET_M * 8 });
-    const circleGeometry = new THREE.CircleGeometry(options.jibM, 64);
-    circleGeometry.rotateX(-Math.PI / 2);
-    circleGeometry.translate(origin.x, origin.y, origin.z);
-    group.add(tag(new THREE.LineSegments(new THREE.EdgesGeometry(circleGeometry), new THREE.LineBasicMaterial({ color: 0xffdf55 })), 'slew-circle', 'slew'));
-    if (options.heightM === null) {
-        const marker = new THREE.Mesh(new THREE.CircleGeometry(DRAWING_THICKNESS_M, 24), new THREE.MeshBasicMaterial({ color: 0xffdf55, side: THREE.DoubleSide }));
-        marker.geometry.rotateX(-Math.PI / 2);
-        marker.position.copy(new THREE.Vector3(origin.x, origin.y, origin.z));
-        group.add(tag(marker, 'mast-footprint', 'mast'));
-        return group;
-    }
-
-    const base = new THREE.Vector3(origin.x, 0, origin.z);
-    const mast = new THREE.Mesh(new THREE.CylinderGeometry(DRAWING_THICKNESS_M / 2, DRAWING_THICKNESS_M / 2, options.heightM, 8), new THREE.MeshStandardMaterial({ color: 0xffbf47 }));
-    mast.position.set(base.x, options.heightM / 2, base.z);
-    group.add(tag(mast, 'mast', 'mast'));
-    const jib = new THREE.Mesh(new THREE.BoxGeometry(options.jibM, DRAWING_THICKNESS_M, DRAWING_THICKNESS_M), new THREE.MeshStandardMaterial({ color: 0xffbf47 }));
-    jib.position.set(base.x + options.jibM / 2, options.heightM, base.z);
-    group.add(tag(jib, 'jib', 'jib'));
-    if (options.counterJibRadiusM !== null) {
-        const counter = new THREE.Mesh(new THREE.BoxGeometry(options.counterJibRadiusM, DRAWING_THICKNESS_M, DRAWING_THICKNESS_M), new THREE.MeshStandardMaterial({ color: 0xe99b32 }));
-        counter.position.set(base.x - options.counterJibRadiusM / 2, options.heightM, base.z);
-        group.add(tag(counter, 'counter-jib', 'counter-jib'));
-    }
-    return group;
-}

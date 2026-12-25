@@ -8,6 +8,7 @@ import {
   cloneMeasurementState,
   type MeasurementState,
 } from './measurement';
+import { GroundDragController, type GroundDragHandler } from './groundDrag';
 import { PLAN_NEAR_M, configurePlanCamera, normalizeViewportAspect } from './planCamera';
 
 export type ViewMode = '3d' | 'plan';
@@ -33,6 +34,7 @@ export class Viewport {
   private perspectiveNeedsFrame = false;
   private planNeedsFrame = false;
   private measurement: MeasurementController | null = null;
+  private groundDrag: GroundDragController | null = null;
   private readonly measurementListeners = new Set<(state: MeasurementState) => void>();
   private readonly viewModeListeners = new Set<(mode: ViewMode) => void>();
   private animationFrameId: number | null = null;
@@ -76,6 +78,11 @@ export class Viewport {
         addObject: (object) => this.addObject(object),
         removeObject: (object) => this.removeObject(object),
         onChange: (state) => this.emitMeasurementChange(state),
+      });
+      this.groundDrag = new GroundDragController({
+        canvas: this.renderer.domElement,
+        getCamera: () => this.activeCamera,
+        controls: this.planControls,
       });
 
       this.setupResizeHandler();
@@ -408,6 +415,7 @@ export class Viewport {
 
     // Leaving plan mode must never leave a measurement armed or visible.
     this.measurement?.handleViewModeChange(mode);
+    this.groundDrag?.setHandler(null);
     this.syncMeasurementMarkerScale();
     this.emitViewModeChange(mode);
   }
@@ -426,6 +434,12 @@ export class Viewport {
   public clearMeasurement(): void {
     if (this.isDestroyed) return;
     this.measurement?.clear();
+  }
+
+  /** Sends plan-view drags to the handler instead of panning. Null restores panning. */
+  public setGroundDrag(handler: GroundDragHandler | null): void {
+    if (this.isDestroyed) return;
+    this.groundDrag?.setHandler(this.viewMode === 'plan' ? handler : null);
   }
 
   public onMeasurementChange(listener: (state: MeasurementState) => void): () => void {
@@ -626,6 +640,11 @@ export class Viewport {
     this.measurement = null;
     if (measurement) {
       this.attemptCleanup(() => measurement.destroy());
+    }
+    const groundDrag = this.groundDrag;
+    this.groundDrag = null;
+    if (groundDrag) {
+      this.attemptCleanup(() => groundDrag.destroy());
     }
     this.measurementListeners.clear();
     this.viewModeListeners.clear();

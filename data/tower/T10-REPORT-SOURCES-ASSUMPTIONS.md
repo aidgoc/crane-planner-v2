@@ -96,7 +96,7 @@ The load composition has not been recorded separately. Confirm whether the enter
 
 A capacity PASS does not establish that the complete suspended load has been assessed.
 
-#### Payload only — intended configurable option
+#### Payload only
 
 The assessment mass represents the payload alone.
 
@@ -104,7 +104,7 @@ Rigging and hook-block masses are excluded. A capacity PASS applies only to the 
 
 The excluded masses and the applicable manufacturer load-chart convention require separate confirmation.
 
-#### Total suspended load — intended configurable option
+#### Total suspended load
 
 The assessment mass represents the combined mass of the payload, rigging and hook block.
 
@@ -399,8 +399,8 @@ The following conditions refer to existing evaluator results unless explicitly m
 | Missing manufacturer value | `kind === "notStated"` | Not stated. Include the recorded reason. |
 | Missing required UI input | Controller validation error; no completed result | Assessment incomplete. Identify the missing input. |
 | Load interpretation unavailable | No recorded assessment basis | Use the unrecorded-basis wording in §1.5. |
-| Payload only | Intended integration | Use the payload-only wording in §1.5. |
-| Total suspended load | Intended integration | Use the total-suspended-load wording in §1.5. |
+| Payload only | `LiftLoad.mode === "payload_only"` | Use the payload-only wording in §1.5. |
+| Total suspended load | `LiftLoad.mode === "total_suspended"` | Use the total-suspended-load wording in §1.5. |
 
 Use `pick.issue` and `pick.message` only on the failure variant. Preserve specific reasons for invalid jib, load, radius, wind, chart boundaries or unsupported plateau.
 
@@ -548,30 +548,28 @@ References:
 - [DXF importer](../../src/site/dxfImporter.ts)
 - [Polygon editor](../../src/site/polygonEditor.ts)
 
-### 2.9 Current and intended load behaviour
+### 2.9 Load behaviour
 
 #### Implemented tower assessment
 
-The current tower UI exposes one `Load (t)` control, `#load-t`.
+The tower UI has a load mode selector, `#load-mode`, and a `Payload (t)` control, `#load-t`. In total mode it also asks for the rigging mass, `#rigging-t`, and the hook block mass, `#hook-block-t`. Both start empty.
 
-The value passes through `TowerPlanInput.loadT` to `PickInput.loadT`.
+[`assessedLoadT`](../../src/tower/liftLoad.ts) turns these into the assessed mass, which passes through `TowerPlanInput.loadT` to `PickInput.loadT`.
 
 The tower evaluator:
 
 - Requires a finite positive load.
 - Compares that value directly with adjusted capacity.
-- Does not separately collect payload, rigging or hook-block masses.
-- Does not automatically add these masses or apply a general hook-block deduction.
-- Does not expose a load-mode selector or declare a default interpretation.
+- Does not apply a general hook-block deduction.
 
-The current UI and saved tower snapshots therefore require the unrecorded-basis wording unless an independently agreed interpretation is explicitly available.
+The selector starts at payload only, and the result states the mode used. Saved tower snapshots do not record the mode, so they still require the unrecorded-basis wording.
 
-#### Intended configurable assessment
+#### Configurable assessment
 
 | Required option | Intended accounting | Implementation availability |
 |---|---|---|
-| Payload only | Payload; explicitly exclude rigging and hook block | P — selector and recorded assessment basis required |
-| Total suspended load | Payload, rigging and hook block, each accounted for once | P — selector and recorded assessment basis required |
+| Payload only | Payload; explicitly exclude rigging and hook block | Implemented on screen; report not yet wired |
+| Total suspended load | Payload, rigging and hook block, each accounted for once | Implemented on screen; report not yet wired |
 
 The report must use the mass actually assessed. It must not independently sum components or modify the evaluator's numerical result.
 

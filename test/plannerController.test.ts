@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { GroundDragHandler } from "../src/viewport/groundDrag";
 import * as THREE from "three";
 import { createAppShellMarkup } from "../src/app/app-shell";
 import { createPlannerController } from "../src/app/plannerController";
@@ -33,6 +34,8 @@ class FakeViewport {
         if (mode === "3d") this.clearMeasurement();
         for (const listener of [...this.viewModeListeners]) listener(mode);
     }
+    groundDrag: GroundDragHandler | null = null;
+    setGroundDrag(handler: GroundDragHandler | null): void { this.groundDrag = handler; }
     getMeasurement(): MeasurementState { return this.measurement; }
     beginMeasurement(): boolean {
         if (this.mode !== "plan") return false;
@@ -255,6 +258,7 @@ describe("planner controller", () => {
             ["Load against crane capacity", "PASS"],
             ["Mast inside plot", "PASS"],
             ["Mast clear of building footprints", "PASS"],
+            ["Oversail: plot boundary", "PASS"],
             ["Oversail: NEIGHBOUR - CLINIC  9.0 m  (NO OVERSAIL)", "PASS"],
             ["Oversail: NEIGHBOUR - HOUSES  7.0 m", "PASS"],
             ["Power line 1", "PASS"],
@@ -264,10 +268,116 @@ describe("planner controller", () => {
         ]);
         // HAND CHECK: distances are worked out in data/low-rise-site/README.md.
         const text = document.querySelector("#results")?.textContent ?? "";
-        for (const distance of ["14.00 m", "12.00 m", "22.00 m", "10.52 m", "clears the road by 10.00 m"]) expect(text).toContain(distance);
+        for (const distance of ["6.00 m to spare", "14.00 m", "12.00 m", "22.00 m", "10.52 m", "clears the road by 10.00 m"]) expect(text).toContain(distance);
         expect(document.querySelector("#site-details")?.textContent).not.toContain("height unknown");
         enter("#load-t", "4");
         expect(rowStatus("Load against crane capacity")).toBe("FAIL");
+    });
+
+    it("checks the payload alone or the total suspended load, as chosen", () => {
+        const viewport = setup();
+        const results = (): string => element("#results").textContent ?? "";
+        const mode = element<HTMLSelectElement>("#load-mode");
+        const setMode = (value: string): void => { mode.value = value; mode.dispatchEvent(new Event("change")); };
+        field("#load-low-rise").click();
+        expect(element<HTMLElement>("#suspended-fields").hidden).toBe(true);
+        expect(results()).toContain("2 t load against 3.90 t capacity");
+        expect(results()).toContain("Payload only: 2 t. Rigging and hook block are not included");
+
+        setMode("total_suspended");
+        expect(element<HTMLElement>("#suspended-fields").hidden).toBe(false);
+        expect(field("#rigging-t").value).toBe("");
+        expect(element("#result-message").textContent).toBe("Enter the rigging mass (0 if none).");
+        expect(results()).toBe("");
+        enter("#rigging-t", "1.5");
+        expect(element("#result-message").textContent).toBe("Enter the hook block mass (0 if none).");
+        enter("#hook-block-t", "0.3");
+        // HAND CHECK: 2 + 1.5 + 0.3 = 3.8 t; 3.8 / 3.90 = 97.4%.
+        expect(results()).toContain("3.8 t load against 3.90 t capacity: 97.4% used.");
+        expect(results()).toContain("payload 2 t + rigging 1.5 t + hook block 0.3 t = 3.8 t");
+        expect(rowStatus("Load against crane capacity")).toBe("PASS");
+        enter("#hook-block-t", "0.5");
+        expect(rowStatus("Load against crane capacity")).toBe("FAIL");
+        // Rushikesh's #31 case: 3.9000000004 t is over 3.90 t, though it displays as 3.9 t.
+        enter("#rigging-t", "1.9000000004");
+        enter("#hook-block-t", "0");
+        expect(rowStatus("Load against crane capacity")).toBe("FAIL");
+        enter("#rigging-t", "1.5");
+        enter("#hook-block-t", "-0.5");
+        expect(element("#result-message").textContent).toBe("Enter a hook block mass of 0 t or more.");
+        expect(viewport.objects).toHaveLength(1);
+
+        setMode("payload_only");
+        expect(results()).toContain("2 t load against 3.90 t capacity");
+        field("#load-sample").click();
+        setMode("total_suspended");
+        expect(field("#rigging-t").value).toBe("");
+        field("#load-low-rise").click();
+        expect(mode.value).toBe("payload_only");
+        expect(element<HTMLElement>("#suspended-fields").hidden).toBe(true);
+    });
+
+    it("moves the crane, its rings and the results while dragging on the plan", () => {
+        const viewport = setup();
+        const ringX = (): number | undefined => viewport.objects
+            .find((object) => object.name === "Schematic crane")?.children
+            .find((child) => child.userData.kind === "ring-max-hook")?.position.x;
+        const button = element<HTMLButtonElement>("#move-crane");
+        field("#load-low-rise").click();
+        expect(button.disabled).toBe(true);
+        element<HTMLButtonElement>('[data-view-mode="plan"]').click();
+        expect(button.disabled).toBe(false);
+        button.click();
+        expect(button.getAttribute("aria-pressed")).toBe("true");
+        expect(ringX()).toBe(40);
+
+        // HAND CHECK: the grab point is not the mast, so only the 10 m the pointer moves counts.
+        viewport.groundDrag?.onStart({ x: 3, y: 5 });
+        viewport.groundDrag?.onMove({ x: 13.04, y: 5 });
+        expect(field("#mast-x").value).toBe("50");
+        expect(field("#mast-y").value).toBe("36");
+        expect(ringX()).toBe(50);
+        // East plot edge x = 80: 80 - 50 = 30 m, so a 30 m jib has nothing to spare. Clinic at x = 84: 4 m.
+        expect(element("#results").textContent).toContain("0.00 m to spare");
+        expect(element("#results").textContent).toContain("by 4.00 m");
+        viewport.groundDrag?.onMove({ x: 23, y: 5 });
+        expect(rowStatus("Oversail: plot boundary")).toBe("REVIEW");
+        expect(rowStatus("NEIGHBOUR - CLINIC")).toBe("FAIL");
+        viewport.groundDrag?.onEnd();
+
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+        expect(button.getAttribute("aria-pressed")).toBe("false");
+        expect(viewport.groundDrag).toBeNull();
+    });
+
+    it("stops moving the crane when measuring, changing view or changing mode", () => {
+        const viewport = setup();
+        field("#load-low-rise").click();
+        const plan = element<HTMLButtonElement>('[data-view-mode="plan"]');
+        for (const other of ["#measure-distance", '[data-view-mode="3d"]', '[data-planner-mode="mobile"]']) {
+            element<HTMLButtonElement>('[data-planner-mode="tower"]').click();
+            plan.click();
+            element<HTMLButtonElement>("#move-crane").click();
+            expect(viewport.groundDrag).not.toBeNull();
+            element<HTMLButtonElement>(other).click();
+            expect(viewport.groundDrag).toBeNull();
+        }
+    });
+
+    it("lists the rings with catalogue radii and marks the base ring INDICATIVE", () => {
+        setup();
+        field("#load-low-rise").click();
+        const legend = [...document.querySelectorAll(".ring-legend li")].map((item) => item.textContent);
+        expect(legend).toHaveLength(4);
+        expect(legend[0]).toBe("Maximum hook radius: 30 m");
+        expect(legend[1]).toBe("Minimum hook radius: 2.7 m");
+        expect(legend[2]).toBe("Counter-jib radius: 13.7 m");
+        expect(legend[3]).toContain("INDICATIVE");
+        const cranes = element<HTMLSelectElement>("#crane-select");
+        cranes.value = "jaso-j438pa-2r-td-213";
+        cranes.dispatchEvent(new Event("change"));
+        expect(document.querySelector(".ring-legend")).toBeNull();
+        expect(element("#results").textContent).toContain("does not draw luffing cranes");
     });
 
     it("clears the high-rise mobile example when the low-rise sample loads", () => {
@@ -293,7 +403,7 @@ describe("planner controller", () => {
         expect(document.querySelector("#results")?.textContent).toContain("2.50");
         load.value = ""; load.dispatchEvent(new Event("input", { bubbles: true }));
         expect(document.querySelector("#results")?.textContent).toBe("");
-        expect(document.querySelector("#result-message")?.textContent).toBe("Enter the load.");
+        expect(document.querySelector("#result-message")?.textContent).toBe("Enter the payload.");
         expect(viewport.objects).toHaveLength(1);
     });
 

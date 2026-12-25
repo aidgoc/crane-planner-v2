@@ -64,6 +64,29 @@ function check(result: ReturnType<typeof plan>, id: string) {
 }
 
 describe("tower planning composition", () => {
+    test("asks for permission, never fails, over a neighbour that allows it", () => {
+        const neighbour = scene.buildings.nb_east;
+        if (neighbour?.oversailRule !== "oversail_by_permission") throw new Error("nb_east must allow oversail by permission.");
+        // HAND CHECK: mast 20 m west of the footprint, level with its middle, so a 30 m jib is 10 m over.
+        const xs = neighbour.polygonM.map((point) => point.x);
+        const ys = neighbour.polygonM.map((point) => point.y);
+        const result = plan({ positionM: { x: Math.min(...xs) - 20, y: (Math.min(...ys) + Math.max(...ys)) / 2 } });
+        expect(check(result, "oversail:nb_east").status).toBe("REVIEW");
+        expect(check(result, "oversail:nb_east").message).toContain("by 10.00 m; permission needed.");
+    });
+
+    test("checks the jib against the plot boundary", () => {
+        const plot = { ...scene, boundary: { ...scene.boundary, closedPolygonM: [{ x: 0, y: 0 }, { x: 80, y: 0 }, { x: 80, y: 72 }, { x: 0, y: 72 }] } };
+        // HAND CHECK: (40,36) is 36 m from the north and south edges, so a 30 m jib has 6 m to spare.
+        const inside = check(plan({ scene: plot, positionM: { x: 40, y: 36 } }), "oversail:boundary");
+        expect(inside.status).toBe("PASS");
+        expect(inside.actualM).toBeCloseTo(6);
+        expect(check(plan({ scene: plot, positionM: { x: 40, y: 30 } }), "oversail:boundary").status).toBe("PASS");
+        const outside = check(plan({ scene: plot, positionM: { x: -5, y: 36 } }), "oversail:boundary");
+        expect(outside.status).toBe("REVIEW");
+        expect(outside.actualM).toBeUndefined();
+    });
+
     test("evaluates the pick and sample oversail, power line and height hand cases", () => {
         // HAND CHECK: (45,51) to school nb_north edge y=78 is 27 m; radius 30 m overlaps 3 m.
         // Residential nb_east's nearest polygon point is ~51.788 m away, leaving ~21.788 m.
@@ -74,6 +97,10 @@ describe("tower planning composition", () => {
         expect(result.pick.status).toBe("PASS");
         expect(check(result, "oversail:nb_north").status).toBe("FAIL");
         expect(check(result, "oversail:nb_north").actualM).toBeCloseTo(3);
+        expect(check(result, "oversail:nb_north").message).toBe("Jib oversails NEIGHBOUR - SCHOOL  12.0 m  (NO OVERSAIL) by 3.00 m; no oversail permitted.");
+        // HAND CHECK: the nearest plot edge to (45,51) is north, 72 - 51 = 21 m, so a 30 m jib is 9 m over.
+        expect(check(result, "oversail:boundary").status).toBe("REVIEW");
+        expect(check(result, "oversail:boundary").message).toContain("by 9.00 m");
         expect(check(result, "oversail:nb_east").status).toBe("PASS");
         expect(check(result, "oversail:nb_east").actualM).toBeCloseTo(21.788, 2);
         expect(check(result, "power-line:0").actualM).toBeCloseTo(24);
