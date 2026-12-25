@@ -251,6 +251,94 @@ describe("T5 — Abhishek issues reproduction", () => {
         });
     });
 
+    describe("Issue I: Travel-boundary residual velocity regression", () => {
+        function runAxisToComplete(
+            input: SimulationStepInput,
+            axis: "trolley" | "hoist",
+            maxSteps = 5000,
+        ): { complete: boolean; state: CraneSimulationState; steps: number } {
+            let state = input.current;
+            for (let i = 1; i <= maxSteps; i++) {
+                const result = stepSimulation({ ...input, current: state });
+                const step = expectStepSuccess(result);
+                state = step.state;
+                if (axis === "trolley" ? step.trolleyComplete : step.hoistComplete) {
+                    return { complete: true, state, steps: i };
+                }
+            }
+            return { complete: false, state, steps: maxSteps };
+        }
+
+        test("Trolley 10m -> 2.7m min boundary, dt=0.5s completes at rest without INVALID", () => {
+            // Regression: residual velocity ~-1.02e-8 m/s at a feasible travel-boundary
+            // stop was misreported as an integration failure because the rest check used
+            // a machine-epsilon threshold (~1e-15 m/s).
+            const current: CraneSimulationState = {
+                pose: { slewRad: 0, trolleyRadiusM: 10, hookHeightM: 0, timestampS: 0 },
+                slewVelocityRadPerS: 0,
+                trolleyVelocityMPerS: 0,
+                hoistVelocityMPerS: 0,
+            };
+            const target: CranePose = { slewRad: 0, trolleyRadiusM: 2.7, hookHeightM: 0, timestampS: 0 };
+            const limits: CraneMotionLimits = {
+                slew: { maxVelocity: 1, maxAcceleration: 1, provenance: { kind: "indicative", basis: "test" } },
+                trolley: { maxVelocity: 0.5, maxAcceleration: 0.3, provenance: { kind: "indicative", basis: "test" } },
+                hoist: { maxVelocity: 1, maxAcceleration: 1, provenance: { kind: "indicative", basis: "test" } },
+            };
+            const input = makeDirectInput(current, target, 0.5, limits, [2.7, 30], [0, 43.1]);
+
+            const { complete, state, steps } = runAxisToComplete(input, "trolley");
+            expect(complete).toBe(true);
+            expect(steps).toBeLessThanOrEqual(500);
+            expect(state.pose.trolleyRadiusM).toBeCloseTo(2.7, 6);
+            expect(state.trolleyVelocityMPerS).toBeCloseTo(0, 6);
+        });
+
+        test("Trolley 10m -> 2.7m min boundary, dt=1.0s completes at rest without INVALID", () => {
+            const current: CraneSimulationState = {
+                pose: { slewRad: 0, trolleyRadiusM: 10, hookHeightM: 0, timestampS: 0 },
+                slewVelocityRadPerS: 0,
+                trolleyVelocityMPerS: 0,
+                hoistVelocityMPerS: 0,
+            };
+            const target: CranePose = { slewRad: 0, trolleyRadiusM: 2.7, hookHeightM: 0, timestampS: 0 };
+            const limits: CraneMotionLimits = {
+                slew: { maxVelocity: 1, maxAcceleration: 1, provenance: { kind: "indicative", basis: "test" } },
+                trolley: { maxVelocity: 0.5, maxAcceleration: 0.3, provenance: { kind: "indicative", basis: "test" } },
+                hoist: { maxVelocity: 1, maxAcceleration: 1, provenance: { kind: "indicative", basis: "test" } },
+            };
+            const input = makeDirectInput(current, target, 1.0, limits, [2.7, 30], [0, 43.1]);
+
+            const { complete, state, steps } = runAxisToComplete(input, "trolley");
+            expect(complete).toBe(true);
+            expect(steps).toBeLessThanOrEqual(500);
+            expect(state.pose.trolleyRadiusM).toBeCloseTo(2.7, 6);
+            expect(state.trolleyVelocityMPerS).toBeCloseTo(0, 6);
+        });
+
+        test("Hoist 40.96m -> 60m max boundary, dt=0.02s completes at rest without INVALID", () => {
+            const current: CraneSimulationState = {
+                pose: { slewRad: 0, trolleyRadiusM: 10, hookHeightM: 40.96, timestampS: 0 },
+                slewVelocityRadPerS: 0,
+                trolleyVelocityMPerS: 0,
+                hoistVelocityMPerS: 0,
+            };
+            const target: CranePose = { slewRad: 0, trolleyRadiusM: 10, hookHeightM: 60, timestampS: 0 };
+            const limits: CraneMotionLimits = {
+                slew: { maxVelocity: 1, maxAcceleration: 1, provenance: { kind: "indicative", basis: "test" } },
+                trolley: { maxVelocity: 1, maxAcceleration: 1, provenance: { kind: "indicative", basis: "test" } },
+                hoist: { maxVelocity: 1, maxAcceleration: 1, provenance: { kind: "indicative", basis: "test" } },
+            };
+            const input = makeDirectInput(current, target, 0.02, limits, [2.7, 30], [0, 60]);
+
+            const { complete, state, steps } = runAxisToComplete(input, "hoist");
+            expect(complete).toBe(true);
+            expect(steps).toBeLessThanOrEqual(5000);
+            expect(state.pose.hookHeightM).toBeCloseTo(60, 6);
+            expect(state.hoistVelocityMPerS).toBeCloseTo(0, 6);
+        });
+    });
+
     describe("Issue D: Full MCT 88 hand case convergence", () => {
         test("Full MCT 88 hand case converges and completes all axes", () => {
             const defaultState = createDefaultState(0);

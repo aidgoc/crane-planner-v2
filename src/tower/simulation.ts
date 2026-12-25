@@ -38,6 +38,29 @@ import {
 const POSITION_TOLERANCE = 1e-6;
 
 /**
+ * Residual-velocity threshold below which a travel-boundary contact is
+ * treated as coming to rest (metres per second).
+ *
+ * The boundary-contact rest check in step1DAxis previously compared the
+ * contact velocity against a machine-epsilon-derived tolerance of roughly
+ * 1e-15 m/s (Number.EPSILON * max(...) * 8). Repeated integration steps can
+ * leave residual velocities of the order 1e-8 m/s, which are far above
+ * 1e-15 m/s but numerically insignificant as motion. Those residuals caused
+ * feasible boundary stops to be misreported as integration failures.
+ *
+ * A threshold of 1e-6 m/s is position-consistent: over a one-second timestep
+ * it corresponds to a 1e-6 m position error, matching POSITION_TOLERANCE.
+ *
+ * The threshold is deliberately local to this boundary-contact rest
+ * condition. It does not widen POSITION_TOLERANCE or any other tolerance, and
+ * it does not mask genuine boundary impacts: those are filtered upstream by
+ * the stopping-distance feasibility check (requiredStoppingDistance >
+ * availableStoppingDistance + distanceEpsilon) and involve far larger residual
+ * velocities, which still exceed 1e-6 m/s and are correctly reported.
+ */
+const VELOCITY_REST_TOLERANCE = 1e-6;
+
+/**
  * Validates a crane simulation state for finite, reasonable values.
  */
 function validateState(
@@ -476,13 +499,13 @@ export function step1DAxis(
                     return boundaryImpactResult(boundary, segmentStartPosition, segmentStartVelocity);
                 }
 
-                const velocityEpsilon = Number.EPSILON * Math.max(
-                    1,
-                    Math.abs(segmentStartVelocity),
-                    Math.abs(acceleration * contactTime),
-                ) * 8;
                 // Reaching the boundary at numerical rest is a feasible amax-limited stop.
-                if (Math.abs(contactVelocity) <= velocityEpsilon) {
+                // Use a localized residual-velocity tolerance (~1e-6 m/s) rather than a
+                // machine-epsilon threshold (~1e-15 m/s): integration roundoff can leave
+                // residual velocities of order 1e-8 m/s, which are insignificant as motion
+                // but far above 1e-15 m/s. Genuine boundary impacts involve much larger
+                // residual velocities and are still reported by the branches below.
+                if (Math.abs(contactVelocity) <= VELOCITY_REST_TOLERANCE) {
                     return {
                         status: "ok",
                         newPos: boundary,
