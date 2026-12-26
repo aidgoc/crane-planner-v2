@@ -568,8 +568,8 @@ The selector starts at payload only, and the result states the mode used. Saved 
 
 | Required option | Intended accounting | Implementation availability |
 |---|---|---|
-| Payload only | Payload; explicitly exclude rigging and hook block | Implemented on screen; report not yet wired |
-| Total suspended load | Payload, rigging and hook block, each accounted for once | Implemented on screen; report not yet wired |
+| Payload only | Payload; explicitly exclude rigging and hook block | Implemented on screen and in the report |
+| Total suspended load | Payload, rigging and hook block, each accounted for once | Implemented on screen and in the report |
 
 The report must use the mass actually assessed. It must not independently sum components or modify the evaluator's numerical result.
 
@@ -667,7 +667,7 @@ The [S7 report types](../../src/report/types.ts) define an existing provisional 
 
 The [report builder](../../src/report/reportBuilder.ts) provides `generateReportHtml()` and `openReportPrintWindow()`.
 
-Use these existing contracts when integrating the tower report.
+The tower report is built by [`buildTowerReport`](../../src/report/towerReport.ts), with the plan drawn by [`drawTowerPlan`](../../src/report/towerPlanSvg.ts) from the assessed input. The report verdict is the worst status among the capacity check and the site checks.
 
 | S7 destination | Intended T10 content | Availability |
 |---|---|---|
