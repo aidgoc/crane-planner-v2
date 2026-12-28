@@ -25,7 +25,7 @@ const VALID_STATUSES = new Set<ReportStatus>([
     "INCOMPLETE",
 ]);
 
-const STATUS_SEVERITY: Readonly<Record<ReportStatus, number>> = {
+export const STATUS_SEVERITY: Readonly<Record<ReportStatus, number>> = {
     PASS: 0,
     INFO: 0,
     NOT_CHECKED: 1,
@@ -169,6 +169,8 @@ function validateReportData(data: ReportData): void {
     }
 }
 
+const statusLabel = (status: ReportStatus): string => status.replaceAll("_", " ");
+
 function statusClass(status: ReportStatus): string {
     if (status === "PASS") return "status-pass";
     if (status === "FAIL" || status === "INVALID") return "status-fail";
@@ -198,7 +200,7 @@ export function generateReportHtml(data: ReportData): string {
                     return `<tr class="${statusClass(row.status)}">
                         <td>${escapeHtml(row.label)}${noteHtml}</td>
                         <td class="num">${valueText}</td>
-                        <td><span class="badge ${statusClass(row.status)}">${escapeHtml(row.status)}</span></td>
+                        <td><span class="badge ${statusClass(row.status)}">${escapeHtml(statusLabel(row.status))}</span></td>
                         <td>${escapeHtml(row.source)} <span class="prov">[${escapeHtml(row.sourceStatus)}]</span></td>
                     </tr>`;
                 })
@@ -226,7 +228,7 @@ export function generateReportHtml(data: ReportData): string {
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<title>${escapeHtml(data.metadata.title)} — ${escapeHtml(data.metadata.projectName)}</title>
+<title>${escapeHtml(data.metadata.title)} - ${escapeHtml(data.metadata.projectName)}</title>
 <style>
   @page { size: A4; margin: 14mm; }
   * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -252,10 +254,39 @@ export function generateReportHtml(data: ReportData): string {
   .plan-figure { margin: 0 0 14px; text-align: center; border: 1px solid #e2e8f0; padding: 8px; }
   .plan-figure img { max-width: 100%; max-height: 280px; }
   .report-footer { margin-top: 18px; padding-top: 8px; border-top: 1px solid #cbd5e1; font-weight: 600; font-size: 11px; color: #334155; display: flex; justify-content: space-between; }
+  body.compact { font-size: 9px; line-height: 1.3; }
+  .compact .disclaimer-bar, .compact .verdict-box { padding: 4px 8px; margin-bottom: 6px; }
+  .compact .report-header { padding-bottom: 5px; margin-bottom: 6px; }
+  .compact .report-header h1 { font-size: 15px; margin: 0; }
+  .compact .meta-grid, .compact .report-footer { font-size: 9px; }
+  .compact .report-content { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; }
+  .compact .report-content > * { grid-column: 1 / -1; margin: 0; min-width: 0; }
+  .compact .report-content > .plan-figure, .compact .plan-figure + .report-section { grid-column: auto; }
+  .compact .plan-figure { padding: 3px; }
+  .compact .plan-figure img { max-height: 235px; }
+  .compact .report-section h2 { font-size: 11px; margin-bottom: 3px; padding-bottom: 2px; }
+  .compact th, .compact td { padding: 2px 5px; overflow-wrap: anywhere; }
+  .compact td.num { white-space: normal; }
+  .compact table { table-layout: fixed; }
+  .compact th:nth-child(1) { width: 22%; }
+  .compact th:nth-child(3) { width: 9%; }
+  .compact th:nth-child(4) { width: 18%; }
+  .compact .plan-figure + .report-section th:nth-child(1) { width: 19%; }
+  .compact .plan-figure + .report-section th:nth-child(3) { width: 12%; }
+  .compact .plan-figure + .report-section th:nth-child(4) { width: 27%; }
+  .compact .plan-figure figcaption { font-size: 8px; text-align: left; }
+  .compact .badge { font-size: 8px; padding: 0 4px; text-align: center; }
+  .compact td:nth-child(3) { white-space: normal; }
+  .compact .report-header, .compact .report-header > div, .compact .meta-grid { min-width: 0; }
+  .compact .report-header > div, .compact .meta-grid > div { overflow-wrap: anywhere; }
+  .compact .prov { font-size: 8px; }
+  .compact ul { margin: 0; padding-left: 14px; }
+  .compact .report-footer { margin-top: 6px; padding-top: 4px; }
+  @page { margin: ${data.layout === "compact" ? "9mm" : "14mm"}; }
   @media print { body { padding: 0; } .no-print { display: none; } }
 </style>
 </head>
-<body>
+<body${data.layout === "compact" ? ' class="compact"' : ""}>
   <div class="disclaimer-bar">${escapeHtml(PLANNING_DISCLAIMER)}</div>
   <header class="report-header">
     <div>
@@ -271,13 +302,15 @@ export function generateReportHtml(data: ReportData): string {
     </div>
   </header>
   <div class="verdict-box ${statusClass(data.verdict)}">
-    <span class="badge ${statusClass(data.verdict)}">${escapeHtml(data.verdict)}</span>
+    <span class="badge ${statusClass(data.verdict)}">${escapeHtml(statusLabel(data.verdict))}</span>
     <div>${escapeHtml(data.verdictSummary)}</div>
   </div>
+  <main class="report-content">
   ${planHtml}
   ${sectionsHtml}
   ${listBlock("Assumptions", data.assumptions)}
   ${listBlock("Sources", data.sources)}
+  </main>
   <footer class="report-footer">
     <span>${escapeHtml(PLANNING_DISCLAIMER)}</span>
     <span>Generated ${escapeHtml(data.metadata.date)}</span>

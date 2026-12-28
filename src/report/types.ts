@@ -51,6 +51,8 @@ export interface ReportPlanView {
  */
 export interface ReportData {
     readonly metadata: ReportMetadata;
+    /** "compact" sets smaller type and puts the plan beside the first section, to fit one A4 page. */
+    readonly layout?: "compact";
     readonly verdict: ReportStatus;
     readonly verdictSummary: string;
     readonly planView?: ReportPlanView;

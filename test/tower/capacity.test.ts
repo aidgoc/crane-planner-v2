@@ -527,7 +527,7 @@ describe("source provenance", () => {
             "02D_FEM1001mt_MCT88_2006_40-21",
         );
         expect(result.source.page).toBe(4);
-        expect(result.source.section).toBe("Load curves - 5 t hook table");
+        expect(result.source.section).toBe("Load curves - upper 5 t hook table");
         expect(result.chartRadiusProvenance.sourceId).toBe(
             "datasheetLoadCharts",
         );
@@ -548,7 +548,7 @@ describe("source provenance", () => {
             "02D_FEM1001mt_MCT85F5_2026_05-0",
         );
         expect(result.source.page).toBe(3);
-        expect(result.source.section).toBe("Load curves");
+        expect(result.source.section).toBe("Load curves - 5 t hook curve");
     });
 });
 

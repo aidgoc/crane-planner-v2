@@ -200,7 +200,7 @@ describe("December 11 acceptance", () => {
             "02D_FEM1001mt_MCT88_2006_40-21",
         );
         expect(result.source.page).toBe(4);
-        expect(result.source.section).toBe("Load curves - 5 t hook table");
+        expect(result.source.section).toBe("Load curves - upper 5 t hook table");
     });
 
     test("2.5 t at 20 m returns 3.90 t, about 64.103% and PASS", () => {
@@ -370,7 +370,7 @@ describe("wind threshold policy", () => {
             "02D_FEM1001mt_MCT88_2006_40-21",
         );
         expect(result.source.page).toBe(4);
-        expect(result.source.section).toBe("Load curves - 5 t hook table");
+        expect(result.source.section).toBe("Load curves - upper 5 t hook table");
         expect(result.chartRadiusProvenance.sourceId).toBe(
             "datasheetLoadCharts",
         );

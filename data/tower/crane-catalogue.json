@@ -16,7 +16,7 @@
                 "datasheetLoadCharts": {
                     "document": "Potain MCT 88 Data Sheet, FEM 1.001-A3 (Manitowoc, Ref. 02D_FEM1001mt_MCT88_2006_40-21)",
                     "page": 4,
-                    "section": "Load curves - 5 t hook table",
+                    "section": "Load curves - upper 5 t hook table",
                     "url": "https://cranenetwork.com/uploads/specs/5v6gyg3ds4sb0wjmpotain_mct_88_tower_crane_network.pdf",
                     "note": "PDF page 4 top table (5 t hook). Local source PDF: plugins/tower-planner/docs/02D_FEM1001mt_MCT88_2006_40-21.pdf (8 pages, ignored by Git). Per-radius load curves for jib lengths 20, 25, 30, 35, 40, 45, 50 and 52 m: 8 rows and 86 points. The printed minimum radius is 2.7 m; the first listed radius on each row is the end of the 5 t plateau, not the minimum radius. The bottom table on the same page is the 3 t hook table and is not used for this entry. The Cycle 2 mirrored copy recorded the load-curve page as p. 3; the local 8-page PDF places it on p. 4, which is the page used here. The dashed variant annotation on the page is not modelled."
                 },
@@ -1777,7 +1777,7 @@
                 "datasheetLoadCharts": {
                     "document": "Potain MCT 85 F5 Data Sheet, FEM 1.001-A3 (Manitowoc, Ref. 02D_FEM1001mt_MCT85F5_2026_05-0)",
                     "page": 3,
-                    "section": "Load curves",
+                    "section": "Load curves - 5 t hook curve",
                     "note": "PDF page 3. Per-radius load curves for jib lengths 20, 25, 30, 35, 40, 45, 50 and 52 m. The printed minimum radius is 2.7 m; the first listed radius for each jib is the end of the 5 t plateau. The table is for the 5 t hook curve; the dashed 2.5 t-hook variant is 0.245 t lower beyond the changeover and is not modelled."
                 },
                 "datasheetDimensions": {

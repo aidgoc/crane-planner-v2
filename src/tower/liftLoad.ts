@@ -29,8 +29,9 @@ export function assessedLoadT(load: LiftLoad): number {
 
 const tonnes = (value: number): string => `${Number(value.toFixed(3))} t`;
 
-export function describeLiftLoad(load: LiftLoad): string {
+/** `totalT` lets a caller show the mass the capacity check actually used. */
+export function describeLiftLoad(load: LiftLoad, totalT = assessedLoadT(load)): string {
     return load.mode === "payload_only"
         ? `Payload only: ${tonnes(load.payloadT)}. Rigging and hook block are not included, so this does not cover the total suspended load.`
-        : `Total suspended load: payload ${tonnes(load.payloadT)} + rigging ${tonnes(load.riggingT)} + hook block ${tonnes(load.hookBlockT)} = ${tonnes(assessedLoadT(load))}.`;
+        : `Total suspended load: payload ${tonnes(load.payloadT)} + rigging ${tonnes(load.riggingT)} + hook block ${tonnes(load.hookBlockT)} = ${tonnes(totalT)}.`;
 }
