@@ -12,6 +12,9 @@ const PRODUCT_LABELS: Readonly<Record<ReportProduct, string>> = {
     "tower-planner": "DGOC Tower Crane Planner",
 };
 
+/** Reuses the existing DGOC brand-mark emblem from `src/app/app-shell.ts` (static, offline-safe). */
+const DGOC_BRAND_LOGO_SVG = `<svg class="report-logo" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="DGOC logo"><rect x="0.75" y="0.75" width="30.5" height="30.5" rx="6" fill="#172436" stroke="#d89c38" stroke-width="1.5"/><path d="M5 27h22M10 27V8m0 0h17M10 8l5-4m-5 4 5 4m12-4v5m-2 0h4m-2 0v7m-2 0h4m-2 0v4" fill="none" stroke="#f3f6fa" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="25" cy="21" r="2" fill="#d89c38"/></svg>`;
+
 const VALID_STATUSES = new Set<ReportStatus>([
     "PASS",
     "FAIL",
@@ -235,6 +238,8 @@ export function generateReportHtml(data: ReportData): string {
   body { font-family: "Segoe UI", system-ui, sans-serif; color: #1f2937; margin: 0; padding: 20px; background: #fff; font-size: 12px; line-height: 1.45; }
   .disclaimer-bar { background: #fef3c7; border: 1.5px solid #d97706; color: #78350f; font-weight: 700; padding: 8px 12px; margin-bottom: 14px; text-align: center; }
   .report-header { display: flex; justify-content: space-between; gap: 16px; border-bottom: 2px solid #1e293b; padding-bottom: 10px; margin-bottom: 14px; }
+  .report-brand { display: flex; align-items: flex-start; gap: 10px; }
+  .report-logo { flex: 0 0 auto; display: block; margin-top: 2px; }
   .report-header h1 { margin: 2px 0 4px; font-size: 18px; }
   .meta-grid { display: grid; gap: 2px; text-align: right; font-size: 11px; }
   .verdict-box { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 4px; margin-bottom: 14px; }
@@ -257,6 +262,7 @@ export function generateReportHtml(data: ReportData): string {
   body.compact { font-size: 9px; line-height: 1.3; }
   .compact .disclaimer-bar, .compact .verdict-box { padding: 4px 8px; margin-bottom: 6px; }
   .compact .report-header { padding-bottom: 5px; margin-bottom: 6px; }
+  .compact .report-logo { width: 26px; height: 26px; }
   .compact .report-header h1 { font-size: 15px; margin: 0; }
   .compact .meta-grid, .compact .report-footer { font-size: 9px; }
   .compact .report-content { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; }
@@ -289,11 +295,14 @@ export function generateReportHtml(data: ReportData): string {
 <body${data.layout === "compact" ? ' class="compact"' : ""}>
   <div class="disclaimer-bar">${escapeHtml(PLANNING_DISCLAIMER)}</div>
   <header class="report-header">
-    <div>
-      <div>${escapeHtml(productLabel)}</div>
-      <h1>${escapeHtml(data.metadata.title)}</h1>
-      <div><strong>Project:</strong> ${escapeHtml(data.metadata.projectName)}</div>
-      ${siteLine}
+    <div class="report-brand">
+      ${DGOC_BRAND_LOGO_SVG}
+      <div>
+        <div>${escapeHtml(productLabel)}</div>
+        <h1>${escapeHtml(data.metadata.title)}</h1>
+        <div><strong>Project:</strong> ${escapeHtml(data.metadata.projectName)}</div>
+        ${siteLine}
+      </div>
     </div>
     <div class="meta-grid">
       <div><strong>Author:</strong> ${escapeHtml(data.metadata.author)}</div>

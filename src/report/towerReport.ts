@@ -14,6 +14,7 @@ export interface TowerReportInput {
     readonly plan: TowerPlanResult;
     readonly load: LiftLoad;
     readonly slewDeg: number;
+    readonly projectName?: string;
     readonly author: string;
     /** Calendar date as YYYY-MM-DD. */
     readonly date: string;
@@ -134,7 +135,7 @@ export function buildTowerReport(report: TowerReportInput): ReportData {
         metadata: {
             product: "tower-planner",
             title: "Tower crane lift check",
-            projectName: input.scene.name,
+            projectName: report.projectName ?? input.scene.name,
             author: report.author,
             date: report.date,
         },

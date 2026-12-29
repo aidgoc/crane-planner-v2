@@ -108,7 +108,8 @@ export function createPropertiesPanelMarkup(): string {
             <p class="field-note" id="result-message" role="status">Load a site to start.</p>
             <div id="results" aria-live="polite"></div>
             <div id="report-controls" hidden>
-                <label class="field">Report prepared by <input id="report-author" type="text" autocomplete="name"></label>
+                <label class="field">Project name <input id="report-project" type="text" autocomplete="off"></label>
+                <label class="field">Report prepared by <input id="report-author" type="text" autocomplete="name" placeholder="Your name"></label>
                 <button class="primary-button" id="open-report" type="button">Open report</button>
                 <p class="planner-error" id="report-error" role="alert" hidden></p>
             </div>
