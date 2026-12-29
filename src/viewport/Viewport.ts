@@ -277,6 +277,8 @@ export class Viewport {
   private addAxes(scene: THREE.Scene): void {
     const axesLength = 50;
     const axesHelper = new THREE.AxesHelper(axesLength);
+    // Application north maps to Three.js -Z.
+    axesHelper.scale.z = -1;
     scene.add(axesHelper);
 
     const labelPositions = [

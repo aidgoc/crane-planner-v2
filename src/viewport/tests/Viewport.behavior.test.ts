@@ -145,6 +145,7 @@ function MockGridHelper(this: any, size: number, divisions: number) {
 }
 
 function MockAxesHelper(this: any) {
+  this.scale = MockVector3(1, 1, 1);
   this.userData = {};
   return this;
 }
@@ -740,6 +741,21 @@ describe('Viewport Behavior', () => {
   });
 
   describe('Axis labels (application coordinate convention)', () => {
+    it('points the Y North axis toward negative Z without changing X East or Z Up', () => {
+      viewport = new Viewport({ container });
+
+      const scene = viewport.getScene();
+      const addCalls = (scene.add as ReturnType<typeof vi.fn>).mock.calls;
+      const axesHelper = addCalls
+        .flat()
+        .find((obj: any) => obj instanceof THREE.AxesHelper);
+      if (!axesHelper) throw new Error('Axes helper was not added to the scene');
+
+      expect(axesHelper.scale.x).toBe(1);
+      expect(axesHelper.scale.y).toBe(1);
+      expect(axesHelper.scale.z).toBe(-1);
+    });
+
     it('adds three axis labels', () => {
       viewport = new Viewport({ container });
 
