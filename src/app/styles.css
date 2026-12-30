@@ -414,6 +414,53 @@ a:focus-visible {
     padding: 16px 18px 13px;
 }
 
+.viewport-onboarding {
+    display: grid;
+    grid-template-columns: minmax(190px, 1fr) minmax(0, 2fr);
+    align-items: center;
+    gap: 8px 18px;
+    margin-bottom: 12px;
+    padding: 10px 13px;
+    border: 1px solid #e1e6ec;
+    border-radius: 7px;
+    background: #fff;
+}
+
+.onboarding-intro h2 {
+    margin: 0 0 4px;
+    color: #334154;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.onboarding-intro p {
+    margin: 0;
+    color: #647286;
+    font-size: 10px;
+    line-height: 1.45;
+}
+
+.viewport-onboarding ol {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px 15px;
+    margin: 0;
+    padding-left: 19px;
+    color: #506074;
+    font-size: 10px;
+    line-height: 1.4;
+}
+
+@media (max-width: 970px) {
+    .viewport-onboarding {
+        grid-template-columns: 1fr;
+    }
+
+    .viewport-onboarding ol {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
 .viewport-topbar,
 .viewport-title,
 .viewport-footer,
@@ -788,6 +835,11 @@ a:focus-visible {
         padding: 12px;
     }
 
+    .viewport-onboarding {
+        grid-template-columns: 1fr;
+        gap: 8px;
+    }
+
     .status-bar {
         padding: 0 10px;
         font-size: 8px;
@@ -816,6 +868,11 @@ a:focus-visible {
     .viewport {
         min-height: 0;
         flex: 1 1 auto;
+    }
+
+    .viewport-onboarding ol {
+        grid-template-columns: 1fr;
+        gap: 4px;
     }
 
     .viewport-canvas {

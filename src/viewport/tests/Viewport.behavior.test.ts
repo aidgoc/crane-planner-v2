@@ -535,6 +535,14 @@ describe('Viewport Behavior', () => {
       expect(gridHelpers[0].position.y).toBe(0);
       expect(gridHelpers[1].position.y).toBe(0.01);
     });
+
+    it('does not add a reference cube to the initial scene', () => {
+      viewport = new Viewport({ container });
+
+      expect(viewport.getScene().children.filter(
+        (child: THREE.Object3D) => child.userData.isReferenceObject === true,
+      )).toHaveLength(0);
+    });
   });
 
   describe('Lighting', () => {

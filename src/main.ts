@@ -36,7 +36,7 @@ try {
         container,
         onError: (error) => {
             viewportState.error = error;
-            viewportStatus.textContent = `B1 viewport error: ${error.message || "Unknown error"}`;
+            viewportStatus.textContent = `Viewport error: ${error.message || "Unknown error"}`;
             viewportControlsStatus.textContent = "Viewport unavailable";
             console.error("Viewport error:", error);
         },
@@ -62,17 +62,11 @@ try {
     window.__VIEWPORT__ = viewport;
 
     if (viewportState.error) {
-        viewportStatus.textContent = `B1 viewport error: ${viewportState.error.message || "Unknown error"}`;
+        viewportStatus.textContent = `Viewport error: ${viewportState.error.message || "Unknown error"}`;
         viewportControlsStatus.textContent = "Viewport unavailable";
     } else {
-        viewportStatus.textContent = "B1 viewport active";
-        viewportControlsStatus.textContent = "B1 viewport controls active";
-
-        console.log("Crane Planner v2 - B1 Viewport initialized");
-        console.log("Viewport controls:");
-        console.log("  - Orbit: Left mouse drag");
-        console.log("  - Pan: Right mouse drag / Shift + Left drag");
-        console.log("  - Zoom: Mouse wheel / Pinch");
+        viewportStatus.textContent = "Viewport ready";
+        viewportControlsStatus.textContent = "Orbit, pan and zoom available";
     }
 } catch (error) {
     const rollback = (action: () => void): void => {
@@ -111,7 +105,7 @@ try {
     }
 
     const message = error instanceof Error ? error.message : String(error);
-    viewportStatus.textContent = `B1 viewport failed to initialize: ${message || "Unknown error"}`;
+    viewportStatus.textContent = `Viewport failed to initialize: ${message || "Unknown error"}`;
     viewportControlsStatus.textContent = "Viewport unavailable";
     console.error("Viewport initialization failed:", error);
 }

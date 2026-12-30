@@ -65,6 +65,17 @@ export function createAppShellMarkup(): string {
                 </aside>
 
                 <section class="viewport" aria-labelledby="viewport-heading">
+                    <section class="viewport-onboarding" aria-labelledby="onboarding-heading">
+                        <div class="onboarding-intro">
+                            <h2 id="onboarding-heading">Getting started</h2>
+                            <p>Plan crane lifts, check site constraints and review lift capacity before a lift.</p>
+                        </div>
+                        <ol>
+                            <li>Review the ready sample site and its lift-check results.</li>
+                            <li>Adjust the crane, radius and lift inputs to explore a lift.</li>
+                            <li>Load your own site DXF and review the results and warnings.</li>
+                        </ol>
+                    </section>
                     <div class="viewport-topbar">
                         <div class="viewport-title">
                             <span class="view-icon" aria-hidden="true">
@@ -89,8 +100,8 @@ export function createAppShellMarkup(): string {
                         <span class="measurement-status" id="measurement-status" role="status" aria-live="polite" data-status="idle">Switch to Plan view to measure a distance.</span>
                     </div>
                     <div class="viewport-footer">
-                        <span class="view-footer-item"><span class="footer-marker"></span> <span id="viewport-status" aria-live="polite">B1 viewport initializing</span></span>
-                        <span class="viewport-footer-note" id="viewport-controls-status">Initializing viewport controls</span>
+                        <span class="view-footer-item"><span class="footer-marker"></span> <span id="viewport-status" aria-live="polite">Loading viewport</span></span>
+                        <span class="viewport-footer-note" id="viewport-controls-status">Loading controls</span>
                     </div>
                 </section>
 

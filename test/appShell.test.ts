@@ -82,4 +82,30 @@ describe("B5 application shell", () => {
         expect(status?.getAttribute("aria-live")).toBe("polite");
         expect(status?.textContent).toBe("Switch to Plan view to measure a distance.");
     });
+
+    test("renders accessible first-run guidance with one explanation and three steps", () => {
+        const root = document.createElement("div");
+        root.innerHTML = markup;
+
+        const onboarding = root.querySelector<HTMLElement>(".viewport-onboarding");
+        const heading = onboarding?.querySelector("h2");
+        const explanation = onboarding?.querySelector(".onboarding-intro p");
+        const steps = onboarding?.querySelectorAll("ol > li");
+
+        expect(onboarding?.getAttribute("aria-labelledby")).toBe("onboarding-heading");
+        expect(heading?.textContent).toBe("Getting started");
+        expect(explanation?.textContent).toBe(
+            "Plan crane lifts, check site constraints and review lift capacity before a lift.",
+        );
+        expect([...steps ?? []].map((step) => step.textContent)).toEqual([
+            "Review the ready sample site and its lift-check results.",
+            "Adjust the crane, radius and lift inputs to explore a lift.",
+            "Load your own site DXF and review the results and warnings.",
+        ]);
+    });
+
+    test("does not render developer-only B1 status labels", () => {
+        expect(markup).not.toContain("B1 viewport");
+        expect(markup).not.toContain("B1 Test Cube");
+    });
 });

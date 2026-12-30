@@ -6,6 +6,7 @@ import * as THREE from "three";
 import { createAppShellMarkup } from "../src/app/app-shell";
 import { createPlannerController } from "../src/app/plannerController";
 import { createSceneStore, type SceneStore } from "../src/scene/sceneStore";
+import { importSiteFromDxf } from "../src/site/dxfImporter";
 import {
     addMeasurementPoint,
     IDLE_MEASUREMENT_STATE,
@@ -18,6 +19,7 @@ const sampleDxf = readFileSync(resolve(process.cwd(), "data/sample-site/sample-s
 
 class FakeViewport {
     readonly objects: THREE.Object3D[] = [];
+    frameBoundsCalls = 0;
     private mode: "3d" | "plan" = "3d";
     private measurement: MeasurementState = IDLE_MEASUREMENT_STATE;
     private readonly measurementListeners = new Set<(state: MeasurementState) => void>();
@@ -25,8 +27,7 @@ class FakeViewport {
 
     addObject(object: THREE.Object3D): void { this.objects.push(object); }
     removeObject(object: THREE.Object3D): void { const index = this.objects.indexOf(object); if (index >= 0) this.objects.splice(index, 1); }
-    frameBounds(): void { this.clearMeasurement(); }
-    removeReferenceObject(): void { }
+    frameBounds(): void { this.frameBoundsCalls += 1; this.clearMeasurement(); }
     getViewMode(): "3d" | "plan" { return this.mode; }
     setViewMode(mode: "3d" | "plan"): void {
         if (mode === this.mode) return;
@@ -236,6 +237,40 @@ function rowStatus(title: string): string | undefined {
 describe("planner controller", () => {
     beforeEach(() => { document.body.innerHTML = ""; });
 
+    it("automatically loads the low-rise sample and calculates its lift check once", () => {
+        const viewport = setup();
+
+        expect(document.querySelector("#header-project-name")?.textContent).toBe("DGOC low-rise sample site (synthetic)");
+        expect(field("#mast-x").value).toBe("40");
+        expect(field("#mast-y").value).toBe("36");
+        expect(field("#load-t").value).toBe("2");
+        expect(field("#radius-m").value).toBe("20");
+        expect(field("#clearance-m").value).toBe("6");
+        expect(field("#height-clearance-m").value).toBe("5");
+        expect(rowStatus("Load against crane capacity")).toBe("PASS");
+        expect(rowStatus("Mast inside plot")).toBe("PASS");
+        expect(rowStatus("Oversail: plot boundary")).toBe("PASS");
+        expect(rowStatus("Height clearance")).toBe("REVIEW");
+        expect(document.querySelector("#results")?.textContent).toContain(
+            "Planning aid, not a certified lift plan.",
+        );
+        expect(document.querySelector("#sample-note")?.textContent).toContain("Not recommendations");
+        expect(viewport.objects.some((object) => object.name === "Site")).toBe(true);
+        expect(viewport.objects.some((object) => object.userData.isReferenceObject === true)).toBe(false);
+        expect(viewport.frameBoundsCalls).toBe(1);
+
+        enter("#load-t", "2.5");
+        expect(viewport.frameBoundsCalls).toBe(1);
+    });
+
+    it("does not replace a site already present in the scene store during initialization", () => {
+        const store = createSceneStore(importSiteFromDxf(sampleDxf, { name: "Existing project" }));
+
+        setup(store);
+
+        expect(store.getScene()?.name).toBe("Existing project");
+    });
+
     it("loads the sample site and shows a cited pick result with the school", () => {
         const viewport = setup();
         document.querySelector<HTMLButtonElement>("#load-sample")?.click();
@@ -324,7 +359,7 @@ describe("planner controller", () => {
         const controls = element<HTMLElement>("#report-controls");
         const button = element<HTMLButtonElement>("#open-report");
         const error = element<HTMLElement>("#report-error");
-        expect(controls.hidden).toBe(true);
+        expect(controls.hidden).toBe(false);
         field("#load-low-rise").click();
         expect(controls.hidden).toBe(false);
         button.click();
@@ -657,10 +692,11 @@ describe("planner controller", () => {
         expect(boomGroup?.userData.underClearance).toBe(true);
     });
 
-    it("shows plain messages for an invalid boom length, radius or elevation, and asks for a site first", () => {
+    it("shows plain messages for an invalid boom length, radius or elevation with the ready site loaded", () => {
         setup();
         document.querySelector<HTMLButtonElement>('[data-planner-mode="mobile"]')?.click();
-        expect(document.querySelector("#result-message")?.textContent).toBe("Load a site to start.");
+        expect(document.querySelector("#header-project-name")?.textContent).toBe("DGOC low-rise sample site (synthetic)");
+        expect(document.querySelector("#result-message")?.textContent).toBe("Enter the crane X position.");
 
         field("#load-sample").click();
         const message = (): string => document.querySelector("#result-message")?.textContent ?? "";
@@ -896,6 +932,7 @@ describe("planner controller", () => {
 
     it("returns measurement UI to idle when Escape is pressed from the focused Measure toolbar button", () => {
         const viewport = setupMeasurementBacked();
+        const siteObjectCount = viewport.objects.length;
         const measure = element<HTMLButtonElement>("#measure-distance");
         const clear = element<HTMLButtonElement>("#measurement-clear");
         const status = element<HTMLElement>("#measurement-status");
@@ -923,11 +960,12 @@ describe("planner controller", () => {
         expect(clear.disabled).toBe(true);
         expect(clear.textContent).toBe("Clear");
         expect(clear.getAttribute("aria-label")).toBe("Clear measurement");
-        expect(viewport.objects).toHaveLength(0);
+        expect(viewport.objects).toHaveLength(siteObjectCount);
     });
 
     it("cancels an armed second-point measurement on Escape from the viewport canvas and preserves completed UI", () => {
         const viewport = setupMeasurementBacked();
+        const siteObjectCount = viewport.objects.length;
         const measure = element<HTMLButtonElement>("#measure-distance");
         const clear = element<HTMLButtonElement>("#measurement-clear");
         const status = element<HTMLElement>("#measurement-status");
@@ -938,7 +976,7 @@ describe("planner controller", () => {
         expect(viewport.getMeasurement().status).toBe("awaiting-second");
         expect(status.textContent).toBe("Select the second point. Esc to cancel.");
         expect(status.dataset.status).toBe("awaiting-second");
-        expect(viewport.objects).toHaveLength(1);
+        expect(viewport.objects).toHaveLength(siteObjectCount + 1);
 
         document.querySelector("#viewport-container")?.append(viewport.canvas);
         viewport.canvas.tabIndex = 0;
@@ -954,7 +992,7 @@ describe("planner controller", () => {
         expect(measure.getAttribute("aria-pressed")).toBe("false");
         expect(clear.disabled).toBe(true);
         expect(clear.textContent).toBe("Clear");
-        expect(viewport.objects).toHaveLength(0);
+        expect(viewport.objects).toHaveLength(siteObjectCount);
 
         measure.click();
         viewport.click(400, 250);
@@ -976,7 +1014,7 @@ describe("planner controller", () => {
         expect(status.textContent).toBe(completedText);
         expect(status.dataset.status).toBe("completed");
         expect(clear.disabled).toBe(false);
-        expect(viewport.objects).toHaveLength(1);
+        expect(viewport.objects).toHaveLength(siteObjectCount + 1);
     });
 
     it("synchronizes measurement controls when the viewport mode changes programmatically", () => {
