@@ -5,6 +5,7 @@ import {
     INDICATIVE_BOOM_PIVOT_OFFSET_M,
     type BoomClearanceResult,
 } from "../mobile/minDistance";
+import { evaluateMobileLift } from "../mobile/liftCheck";
 import { MAX_SWEEP_SAMPLES, sweepBoomClearance, type SwingSweepResult } from "../mobile/swingSweep";
 import {
     evaluateTowerPlan,
@@ -253,6 +254,12 @@ export function createPlannerController({
         sweepStartDeg: requireElement<HTMLInputElement>(root, "#mobile-sweep-start"),
         sweepEndDeg: requireElement<HTMLInputElement>(root, "#mobile-sweep-end"),
         sweepStepDeg: requireElement<HTMLInputElement>(root, "#mobile-sweep-step"),
+        pickX: requireElement<HTMLInputElement>(root, "#mobile-pick-x"),
+        pickY: requireElement<HTMLInputElement>(root, "#mobile-pick-y"),
+        setX: requireElement<HTMLInputElement>(root, "#mobile-set-x"),
+        setY: requireElement<HTMLInputElement>(root, "#mobile-set-y"),
+        loadT: requireElement<HTMLInputElement>(root, "#mobile-load-t"),
+        riggingT: requireElement<HTMLInputElement>(root, "#mobile-rigging-t"),
     };
 
     const catalogue = loadTowerCatalogue();
@@ -395,6 +402,30 @@ export function createPlannerController({
     };
 
     const showMobileResults = (clearance: BoomClearanceResult, sweep?: SwingSweepResult): void => {
+        const liftFields = [mobileInputs.pickX, mobileInputs.pickY, mobileInputs.setX, mobileInputs.setY, mobileInputs.loadT, mobileInputs.riggingT];
+        const emptyLiftField = liftFields.some((input) => input.value.trim() === "");
+        const lift = emptyLiftField
+            ? null
+            : evaluateMobileLift({
+                  craneM: { x: Number(mobileInputs.x.value), y: Number(mobileInputs.y.value) },
+                  pickM: { x: Number(mobileInputs.pickX.value), y: Number(mobileInputs.pickY.value) },
+                  setM: { x: Number(mobileInputs.setX.value), y: Number(mobileInputs.setY.value) },
+                  boomLengthM: Number(mobileInputs.boomLengthM.value),
+                  loadT: Number(mobileInputs.loadT.value),
+                  riggingT: Number(mobileInputs.riggingT.value),
+              });
+        let liftDetail = "Enter pick, set, load and rigging to check the lift.";
+        if (lift) {
+            if (lift.status === "PASS" || lift.status === "FAIL") {
+                const point = lift.governingPoint === "set" ? "Set" : "Pick";
+                const otherRadius = lift.governingPoint === "set" ? lift.pickRadiusM : lift.setRadiusM;
+                const radiusDescription = lift.method === "NEXT_LARGER"
+                    ? `next larger published radius ${lift.chartRadiusM!.toFixed(0)} m`
+                    : `chart radius ${lift.chartRadiusM!.toFixed(0)} m (exact)`;
+                liftDetail = `${point} point governs: ${lift.requiredRadiusM!.toFixed(3)} m (${point === "Set" ? "pick" : "set"} ${otherRadius!.toFixed(3)} m). ${radiusDescription}. ${formatNumber(lift.totalT!)} t against ${lift.capacityT!.toFixed(1)} t: ${(lift.utilisation! * 100).toFixed(1)}% used. ${lift.source.document}, page ${lift.source.page}.`;
+            } else liftDetail = lift.message;
+        }
+        const liftRow = resultRow(lift?.status ?? "NOT_CHECKED", "Lift check", [liftDetail]);
         const readout = document.createElement("div");
         readout.className = "clearance-readout";
         readout.dataset.status = sweep ? sweep.overallStatus : clearance.overallStatus;
@@ -469,6 +500,7 @@ export function createPlannerController({
 
         results.replaceChildren(
             readout,
+            liftRow,
             ...obstacleRows,
             ...skippedRows,
             textElement(
