@@ -2,6 +2,7 @@ import {
     getMobileCraneChartCell,
     getMobileCraneChartDimensions,
     lookupMobileCraneCapacity,
+    MOBILE_CRANE_CHART_SOURCE,
     MOBILE_CRANE_RADIUS_MATCH_TOLERANCE_M,
 } from "./capacity";
 import { calculateHorizontalDistance, type PlanPoint } from "./radius";
@@ -31,8 +32,11 @@ export interface MobileLiftCheckResult {
 }
 
 const dimensions = getMobileCraneChartDimensions();
-const chartSource = lookupMobileCraneCapacity({ boomLengthM: dimensions.boomLengthsM[0]!, radiusM: dimensions.radiiM[0]! }).source;
-const source = { document: chartSource.document, publisher: chartSource.publisher, page: chartSource.page };
+const source = {
+    document: MOBILE_CRANE_CHART_SOURCE.document,
+    publisher: MOBILE_CRANE_CHART_SOURCE.publisher,
+    page: MOBILE_CRANE_CHART_SOURCE.page,
+};
 
 function result(status: MobileLiftCheckStatus, message: string, values: Partial<MobileLiftCheckResult> = {}): MobileLiftCheckResult {
     return { status, message, pickRadiusM: null, setRadiusM: null, requiredRadiusM: null, governingPoint: null, chartRadiusM: null, method: null, capacityT: null, totalT: null, utilisation: null, source, ...values };

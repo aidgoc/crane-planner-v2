@@ -350,6 +350,22 @@ describe("planner controller", () => {
         open.mockRestore();
     });
 
+    it("opens a mobile report in Mobile mode and keeps the tower report in Tower mode", () => {
+        setup();
+        field("#load-sample").click();
+        const write = vi.fn();
+        const open = vi.spyOn(window, "open").mockReturnValue({ document: { open: vi.fn(), write, close: vi.fn() } } as unknown as Window);
+        field("#report-author").value = "Test Author";
+        const mode = element<HTMLButtonElement>('[data-planner-mode="mobile"]');
+        mode.click();
+        element<HTMLButtonElement>("#open-report").click();
+        expect(String(write.mock.calls.at(-1)?.[0])).toContain("Mobile crane lift check");
+        element<HTMLButtonElement>('[data-planner-mode="tower"]').click();
+        element<HTMLButtonElement>("#open-report").click();
+        expect(String(write.mock.calls.at(-1)?.[0])).toContain("Tower crane lift check");
+        open.mockRestore();
+    });
+
     it("moves the crane, its rings and the results while dragging on the plan", () => {
         const viewport = setup();
         const ringX = (): number | undefined => viewport.objects
