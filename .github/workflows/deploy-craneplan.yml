@@ -1,0 +1,83 @@
+name: Deploy to craneplan.dgoc.in
+
+# Builds main with base "/" and publishes it to the craneplan.dgoc.in EC2 server
+# (DSPL AWS account). Auth is GitHub OIDC; the AWS role only trusts this repo's main branch.
+# Infra and a manual fallback live in the drm monorepo under infra/crane-planner/.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: craneplan-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    env:
+      AWS_REGION: ap-south-1
+      BUCKET: ${{ vars.CRANEPLAN_BUILD_BUCKET }}
+      INSTANCE_ID: ${{ vars.CRANEPLAN_INSTANCE_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run license:check
+      - run: npm run typecheck
+      - run: npm test
+      - run: npx vite build --base=/
+      - name: Check the build uses the root base path
+        run: |
+          if grep -rq "crane-planner-v2/" dist; then echo "build still references the Pages base path"; exit 1; fi
+          test -f dist/index.html
+      - run: tar -C dist -czf site.tgz .
+
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.CRANEPLAN_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Upload build
+        run: |
+          KEY="builds/${GITHUB_SHA}.tgz"
+          aws s3 cp site.tgz "s3://${BUCKET}/${KEY}" --only-show-errors
+          echo "URL=$(aws s3 presign "s3://${BUCKET}/${KEY}" --expires-in 900)" >> "$GITHUB_ENV"
+
+      - name: Swap the site on the server
+        run: |
+          cat > script.sh <<'EOF'
+          set -eu
+          R=/var/www/craneplan; N=$R.new; T=$(mktemp)
+          curl -fsS --retry 3 -o "$T" "$SITE_URL"
+          rm -rf "$N"; mkdir -p "$N"; tar -xzf "$T" -C "$N"; rm -f "$T"
+          test -f "$N/index.html"
+          rm -rf "$R.prev"; if [ -d "$R" ]; then mv "$R" "$R.prev"; fi; mv "$N" "$R"
+          chown -R root:root "$R"; chmod -R a+rX "$R"
+          echo "swapped"
+          EOF
+          jq -n --arg url "$URL" --rawfile s script.sh \
+            '{commands: ["export SITE_URL=\u0027" + $url + "\u0027", $s]}' > params.json
+          CID=$(aws ssm send-command --instance-ids "$INSTANCE_ID" --document-name AWS-RunShellScript \
+            --comment "craneplan ${GITHUB_SHA::7}" --parameters file://params.json \
+            --query Command.CommandId --output text)
+          aws ssm wait command-executed --command-id "$CID" --instance-id "$INSTANCE_ID" || true
+          aws ssm get-command-invocation --command-id "$CID" --instance-id "$INSTANCE_ID" \
+            --query '[Status,StandardOutputContent,StandardErrorContent]' --output text
+          test "$(aws ssm get-command-invocation --command-id "$CID" --instance-id "$INSTANCE_ID" \
+            --query Status --output text)" = Success
+
+      - name: Check the live site serves this build
+        run: |
+          curl -fsS https://craneplan.dgoc.in/ -o live.html
+          if ! cmp -s live.html dist/index.html; then echo "live site does not match this build"; exit 1; fi
+          echo "live index.html matches ${GITHUB_SHA::7}"
