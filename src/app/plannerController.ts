@@ -48,7 +48,6 @@ export interface PlannerViewport {
     addObject(object: THREE.Object3D): void;
     removeObject(object: THREE.Object3D): void;
     frameBounds(bounds: SceneBoundingBoxM): void;
-    removeReferenceObject(): void;
     getViewMode(): ViewMode;
     setViewMode(mode: ViewMode): void;
     getMeasurement(): MeasurementState;
@@ -631,7 +630,6 @@ export function createPlannerController({
         // A replacement site invalidates any measurement on the previous ground plane.
         viewport.clearMeasurement();
         setMovingCrane(false);
-        viewport.removeReferenceObject();
         if (siteObject) viewport.removeObject(siteObject);
         siteObject = nextSite;
         viewport.addObject(nextSite);
@@ -878,4 +876,6 @@ export function createPlannerController({
             section.focus({ preventScroll: true });
         });
     });
+
+    if (!store.getScene()) loadSample(LOW_RISE_SAMPLE);
 }

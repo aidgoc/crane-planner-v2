@@ -49,6 +49,12 @@ vi.mock("../src/viewport/Viewport", () => ({
             for (const listener of [...this.measurementListeners]) listener(this.measurement);
         }
 
+        addObject() {}
+
+        removeObject() {}
+
+        frameBounds() {}
+
         onMeasurementChange(listener: (state: MeasurementState) => void) {
             this.measurementListeners.add(listener);
             return () => { this.measurementListeners.delete(listener); };
@@ -146,13 +152,21 @@ describe("document-to-shell initialization", () => {
         const centralViewport = viewportContainer?.closest(".workspace > .viewport");
         expect(workspace?.children.item(1)).toBe(centralViewport);
 
-        expect(document.getElementById("viewport-status")?.textContent).toBe("B1 viewport active");
+        expect(document.getElementById("viewport-status")?.textContent).toBe("Viewport ready");
         expect(document.getElementById("viewport-controls-status")?.textContent).toBe(
-            "B1 viewport controls active",
+            "Orbit, pan and zoom available",
+        );
+        expect(document.getElementById("header-project-name")?.textContent).toBe(
+            "DGOC low-rise sample site (synthetic)",
+        );
+        expect(document.querySelector<HTMLInputElement>("#mast-x")?.value).toBe("40");
+        expect(document.querySelector<HTMLInputElement>("#load-t")?.value).toBe("2");
+        expect(document.querySelector('[data-status="REVIEW"] .check-title')?.textContent).toBe(
+            "Height clearance",
         );
         expect(window.__VIEWPORT__).toBeDefined();
         expect(beforeUnloadListeners).toHaveLength(1);
-        expect(document.body.textContent?.split("Planning aid, not a certified lift plan.")).toHaveLength(2);
+        expect(document.body.textContent?.split("Planning aid, not a certified lift plan.")).toHaveLength(3);
     });
 
     test("updates the footer status when the viewport reports a runtime error", async () => {
@@ -161,14 +175,12 @@ describe("document-to-shell initialization", () => {
         viewportMock.onError?.(new Error("WebGL context lost"));
 
         expect(document.getElementById("viewport-status")?.textContent).toBe(
-            "B1 viewport error: WebGL context lost",
+            "Viewport error: WebGL context lost",
         );
         expect(document.getElementById("viewport-controls-status")?.textContent).toBe(
             "Viewport unavailable",
         );
-        expect(document.getElementById("viewport-status")?.textContent).not.toContain(
-            "B1 viewport active",
-        );
+        expect(document.getElementById("viewport-status")?.textContent).not.toContain("B1");
     });
 
     test("does not claim the viewport is active when initialization fails", async () => {
@@ -177,12 +189,12 @@ describe("document-to-shell initialization", () => {
         await import("../src/main");
 
         expect(document.getElementById("viewport-status")?.textContent).toBe(
-            "B1 viewport failed to initialize: Viewport initialization failed",
+            "Viewport failed to initialize: Viewport initialization failed",
         );
         expect(document.getElementById("viewport-controls-status")?.textContent).toBe(
             "Viewport unavailable",
         );
-        expect(document.body.textContent).not.toContain("B1 viewport active");
+        expect(document.body.textContent).not.toContain("B1 viewport");
         expect(document.querySelector(".app-header")).not.toBeNull();
         expect(document.querySelector(".status-bar")).not.toBeNull();
     });
@@ -200,7 +212,7 @@ describe("document-to-shell initialization", () => {
         );
         expect(window.__VIEWPORT__).toBeUndefined();
         expect(document.getElementById("viewport-status")?.textContent).toBe(
-            "B1 viewport failed to initialize: beforeunload registration failed",
+            "Viewport failed to initialize: beforeunload registration failed",
         );
         expect(document.getElementById("viewport-controls-status")?.textContent).toBe(
             "Viewport unavailable",
@@ -234,7 +246,7 @@ describe("document-to-shell initialization", () => {
         expect(Object.prototype.hasOwnProperty.call(window, "__VIEWPORT__")).toBe(true);
         expect(window.__VIEWPORT__).toBeUndefined();
         expect(document.getElementById("viewport-status")?.textContent).toBe(
-            "B1 viewport failed to initialize: global viewport assignment failed",
+            "Viewport failed to initialize: global viewport assignment failed",
         );
         expect(document.getElementById("viewport-controls-status")?.textContent).toBe(
             "Viewport unavailable",
@@ -259,7 +271,7 @@ describe("document-to-shell initialization", () => {
         expect(viewportMock.lastDestroy).toHaveBeenCalledOnce();
         expect(window.__VIEWPORT__).toBe(otherViewport);
         expect(document.getElementById("viewport-status")?.textContent).toBe(
-            "B1 viewport failed to initialize: global viewport assignment failed",
+            "Viewport failed to initialize: global viewport assignment failed",
         );
     });
 
@@ -272,7 +284,7 @@ describe("document-to-shell initialization", () => {
 
         expect(viewportMock.lastDestroy).toHaveBeenCalledOnce();
         expect(document.getElementById("viewport-status")?.textContent).toBe(
-            "B1 viewport failed to initialize: beforeunload registration failed",
+            "Viewport failed to initialize: beforeunload registration failed",
         );
         expect(consoleError).toHaveBeenCalledWith(
             "Viewport initialization rollback failed:",
@@ -286,6 +298,6 @@ describe("document-to-shell initialization", () => {
         window.dispatchEvent(new Event("beforeunload"));
 
         expect(viewportMock.lastDestroy).toHaveBeenCalledOnce();
-        expect(document.getElementById("viewport-status")?.textContent).toBe("B1 viewport active");
+        expect(document.getElementById("viewport-status")?.textContent).toBe("Viewport ready");
     });
 });

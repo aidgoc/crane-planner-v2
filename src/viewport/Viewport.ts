@@ -126,7 +126,6 @@ export class Viewport {
       this.addLighting(scene);
       this.addGroundGrid(scene);
       this.addAxes(scene);
-      this.addReferenceObject(scene);
 
       return scene;
     } catch (error) {
@@ -314,28 +313,6 @@ export class Viewport {
     return sprite;
   }
 
-  private addReferenceObject(scene: THREE.Scene): void {
-    const geometry = new THREE.BoxGeometry(10, 10, 10);
-    const material = new THREE.MeshStandardMaterial({
-      color: 0x00aaff,
-      metalness: 0.3,
-      roughness: 0.6,
-    });
-    const cube = new THREE.Mesh(geometry, material);
-    cube.position.set(0, 5, 0);
-    cube.castShadow = true;
-    cube.receiveShadow = true;
-    cube.userData = { isReferenceObject: true, name: 'B1 Test Cube' };
-    scene.add(cube);
-
-    const edgeGeometry = new THREE.EdgesGeometry(geometry);
-    const edgeMaterial = new THREE.LineBasicMaterial({ color: 0x0066cc, linewidth: 2 });
-    const edges = new THREE.LineSegments(edgeGeometry, edgeMaterial);
-    edges.position.copy(cube.position);
-    edges.userData = { isReferenceObject: true, name: 'B1 Test Cube Edges' };
-    scene.add(edges);
-  }
-
   public frameBounds(bounds: SceneBoundingBoxM): void {
     // A new authoritative bounds set means a new site; the old measurement is stale.
     this.clearMeasurement();
@@ -465,14 +442,6 @@ export class Viewport {
 
   private emitViewModeChange(mode: ViewMode): void {
     for (const listener of [...this.viewModeListeners]) listener(mode);
-  }
-
-  public removeReferenceObject(): void {
-    const references = this.scene.children.filter((child) => child.userData.isReferenceObject === true);
-    references.forEach((object) => {
-      this.scene.remove(object);
-      this.disposeObject(object);
-    });
   }
 
   private setupResizeHandler(): void {
