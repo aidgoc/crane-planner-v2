@@ -77,11 +77,12 @@ export function createPropertiesPanelMarkup(): string {
                 </div>
                 <div id="mobile-fields" hidden>
                     <p class="field-note">Boom pivot offset 0.8 m and pivot height 2.5 m are INDICATIVE (not manufacturer dimensions).</p>
+                    <p class="field-note" id="mobile-boom-radius-note">Boom tube radius is the radius of the boom's round cross-section, used for the clearance check. It is not the working radius of the lift, which comes from the pick and set points.</p>
                     <div class="field-pair">
                         <label class="field">Crane X, east (m) <input id="mobile-x" type="number" step="any"></label>
                         <label class="field">Crane Y, north (m) <input id="mobile-y" type="number" step="any"></label>
                         <label class="field">Boom length (m) <input id="mobile-boom-length" type="number" min="0" step="any"></label>
-                        <label class="field">Boom radius (m) <input id="mobile-boom-radius" type="number" min="0" step="any"></label>
+                        <label class="field">Boom tube radius (m) <input id="mobile-boom-radius" type="number" min="0" step="any" aria-describedby="mobile-boom-radius-note"></label>
                         <label class="field">Elevation (deg) <input id="mobile-elevation" type="number" min="0" max="90" step="any"></label>
                         <label class="field">Slew from +X (deg) <input id="mobile-slew" type="number" step="any"></label>
                     </div>
