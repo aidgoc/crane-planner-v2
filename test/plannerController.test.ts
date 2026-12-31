@@ -692,6 +692,69 @@ describe("planner controller", () => {
         expect(liftRow?.textContent).toContain("31 t against 30.5 t");
     });
 
+    it("shows an unrun ground bearing and stability check until every field is entered", () => {
+        setup();
+        field("#load-sample").click();
+        document.querySelector<HTMLButtonElement>('[data-planner-mode="mobile"]')?.click();
+        const groundRow = (): HTMLElement | null =>
+            [...document.querySelectorAll<HTMLElement>(".check-row")].find((element) => element.querySelector(".check-title")?.textContent === "Ground bearing and stability") ?? null;
+        expect(groundRow()?.dataset.status).toBe("NOT_CHECKED");
+        expect(groundRow()?.textContent).toContain("Enter the pick, set, load and rigging above");
+        // Lift fields alone are not enough.
+        const change = (selector: string, value: string): void => {
+            const input = field(selector);
+            input.value = value;
+            input.dispatchEvent(new Event("change", { bubbles: true }));
+        };
+        change("#mobile-x", "0"); change("#mobile-y", "0");
+        change("#mobile-boom-length", "38");
+        change("#mobile-pick-x", "10"); change("#mobile-pick-y", "0");
+        change("#mobile-set-x", "6"); change("#mobile-set-y", "8");
+        change("#mobile-load-t", "8"); change("#mobile-rigging-t", "1");
+        expect(groundRow()?.dataset.status).toBe("NOT_CHECKED");
+    });
+
+    it("updates the mobile ground bearing and stability PASS, FAIL and INVALID results live", () => {
+        setup();
+        field("#load-sample").click();
+        document.querySelector<HTMLButtonElement>('[data-planner-mode="mobile"]')?.click();
+        const change = (selector: string, value: string): void => {
+            const input = field(selector);
+            input.value = value;
+            input.dispatchEvent(new Event("change", { bubbles: true }));
+        };
+        const groundRow = (): HTMLElement | null =>
+            [...document.querySelectorAll<HTMLElement>(".check-row")].find((element) => element.querySelector(".check-title")?.textContent === "Ground bearing and stability") ?? null;
+        change("#mobile-x", "0"); change("#mobile-y", "0");
+        change("#mobile-boom-length", "38");
+        change("#mobile-pick-x", "10"); change("#mobile-pick-y", "0");
+        change("#mobile-set-x", "6"); change("#mobile-set-y", "8");
+        change("#mobile-load-t", "8"); change("#mobile-rigging-t", "1");
+        change("#mobile-crane-weight-t", "60");
+        change("#mobile-outrigger-length", "6"); change("#mobile-outrigger-width", "8");
+        change("#mobile-pad-area", "2"); change("#mobile-allowable-bearing", "15");
+        // Hand case: largest pad reaction 26.625 t on 2 m^2 = 13.3125 t/m^2 = 130.55 kPa, 88.75 % of 15 t/m^2.
+        expect(groundRow()?.dataset.status).toBe("PASS");
+        expect(groundRow()?.textContent).toContain("Largest pad pressure 130.6 kPa");
+        expect(groundRow()?.textContent).toContain("88.8% used");
+        expect(groundRow()?.textContent).toContain("Smallest pad reaction 7.88 t, largest 26.63 t");
+        expect(groundRow()?.textContent).toContain("USER INPUT");
+        expect(groundRow()?.textContent).toContain("STANDARD STATICS");
+
+        change("#mobile-allowable-bearing", "10");
+        expect(groundRow()?.dataset.status).toBe("FAIL");
+        expect(groundRow()?.textContent).toContain("above the allowable ground pressure");
+
+        change("#mobile-allowable-bearing", "15");
+        change("#mobile-crane-weight-t", "20"); change("#mobile-load-t", "30");
+        expect(groundRow()?.dataset.status).toBe("FAIL");
+        expect(groundRow()?.textContent).toContain("lift off the ground");
+
+        change("#mobile-pad-area", "0");
+        expect(groundRow()?.dataset.status).toBe("INVALID");
+        expect(groundRow()?.textContent).toContain("Enter a pad area above 0 m².");
+    });
+
     it("shows plain messages for an invalid boom length, radius or elevation, and asks for a site first", () => {
         setup();
         document.querySelector<HTMLButtonElement>('[data-planner-mode="mobile"]')?.click();

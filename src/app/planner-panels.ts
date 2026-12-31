@@ -97,6 +97,17 @@ export function createPropertiesPanelMarkup(): string {
                         </div>
                         <p class="field-note">Include slings, shackles, lifting attachments and the hook block, unless the crane's chart already deducts the hook block. Count each mass once.</p>
                     </fieldset>
+                    <fieldset class="field-group">
+                        <legend>Outriggers and ground (USER INPUT)</legend>
+                        <div class="field-pair">
+                            <label class="field">Crane weight, working order (t) <input id="mobile-crane-weight-t" type="number" min="0" step="any"></label>
+                            <label class="field">Outrigger length spread (m) <input id="mobile-outrigger-length" type="number" min="0" step="any"></label>
+                            <label class="field">Outrigger width spread (m) <input id="mobile-outrigger-width" type="number" min="0" step="any"></label>
+                            <label class="field">Pad area, each (m²) <input id="mobile-pad-area" type="number" min="0" step="any"></label>
+                            <label class="field">Allowable ground pressure (t/m²) <input id="mobile-allowable-bearing" type="number" min="0" step="any"></label>
+                        </div>
+                        <p class="field-note">Uses the load, rigging, pick and set above. All five values are USER INPUT: this tool has no sourced crane weight, spread, pad or soil data. The crane's own weight is taken at the outrigger centre. The carrier direction is not modelled, so the load is placed in the worst direction.</p>
+                    </fieldset>
                     <label class="field">Building clearance (m, optional)
                         <input id="mobile-building-clearance" type="number" min="0" step="any">
                     </label>
