@@ -4,7 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GroundDragHandler } from "../src/viewport/groundDrag";
 import * as THREE from "three";
 import { createAppShellMarkup } from "../src/app/app-shell";
-import { createPlannerController } from "../src/app/plannerController";
+import { createPlannerController, describePick, type PlannerController } from "../src/app/plannerController";
+import { loadTowerCatalogue } from "../src/tower/catalogue";
+import { TWO_FALL_RULE_TEXT } from "../src/tower/modelRules";
+import { evaluatePick } from "../src/tower/pick";
+import type { LiftLoad } from "../src/tower/liftLoad";
 import { createSceneStore, type SceneStore } from "../src/scene/sceneStore";
 import {
     addMeasurementPoint,
@@ -15,6 +19,10 @@ import {
 import { configurePlanCamera } from "../src/viewport/planCamera";
 
 const sampleDxf = readFileSync(resolve(process.cwd(), "data/sample-site/sample-site.dxf"), "utf8");
+const ISSUE_COMMENT_ATTRIBUTION =
+    "Potain manufacturer load charts, hand-transcribed by DGOC at 300 dpi, verified by 54 monotonicity and shape tests";
+const ISSUE_COMMENT_URL =
+    "https://github.com/aidgoc/crane-planner-v2/issues/33#issuecomment-8138940812";
 
 class FakeViewport {
     readonly objects: THREE.Object3D[] = [];
@@ -192,6 +200,17 @@ function setup(store?: SceneStore): FakeViewport {
     return viewport;
 }
 
+function setupWithController(store?: SceneStore): {
+    readonly viewport: FakeViewport;
+    readonly controller: PlannerController;
+} {
+    document.body.innerHTML = createAppShellMarkup();
+    const root = document.querySelector<HTMLElement>("#app") ?? document.body;
+    const viewport = new FakeViewport();
+    const controller = createPlannerController({ root, viewport, ...(store ? { store } : {}) });
+    return { viewport, controller };
+}
+
 function setupMeasurementBacked(): MeasurementBackedViewport {
     document.body.innerHTML = createAppShellMarkup();
     const root = document.querySelector<HTMLElement>("#app") ?? document.body;
@@ -333,10 +352,20 @@ describe("planner controller", () => {
 
         field("#report-author").value = "Test Author";
         enter("#mast-x", "41");
+
+        const crane = element<HTMLSelectElement>("#crane-select");
+        crane.value = "potain-mc-85a";
+        crane.dispatchEvent(new Event("change", { bubbles: true }));
+        const reeving = element<HTMLSelectElement>("#reeving-select");
+        reeving.value = "2-fall";
+        reeving.dispatchEvent(new Event("change", { bubbles: true }));
+
         button.click();
         expect(error.hidden).toBe(true);
         const html = String(write.mock.calls[0]?.[0]);
-        for (const text of ["Test Author", "DGOC low-rise sample site (synthetic)", "X 41 m east", "Payload only: 2 t"]) expect(html).toContain(text);
+        for (const text of ["Test Author", "DGOC low-rise sample site (synthetic)", "X 41 m east", "Payload only: 2 t", "2-fall", "derived 2-fall", "INDICATIVE", "3.90 t"]) {
+            expect(html).toContain(text);
+        }
 
         open.mockReturnValue(null);
         button.click();
@@ -348,6 +377,61 @@ describe("planner controller", () => {
         expect(controls.hidden).toBe(true);
         expect(viewport.objects.length).toBeGreaterThan(0);
         open.mockRestore();
+    });
+
+    it("labels the reeving selector accessibly and preserves the visible label", () => {
+        setup();
+        const reeving = element<HTMLSelectElement>("#reeving-select");
+        expect(reeving.getAttribute("aria-label")).toBe("Reeving");
+        expect(reeving.getAttribute("aria-describedby")).toBe("reeving-note");
+        expect(reeving.closest("label")?.textContent).toContain("Reeving");
+    });
+
+    it("restores 2-fall only for Issue #33 models and recalculates through the controller", () => {
+        const { controller } = setupWithController();
+        field("#load-low-rise").click();
+
+        const crane = element<HTMLSelectElement>("#crane-select");
+        for (const craneId of ["potain-mc-85a", "potain-mci85-a-b"] as const) {
+            crane.value = craneId;
+            crane.dispatchEvent(new Event("change", { bubbles: true }));
+            expect(controller.restoreTowerReeving("2-fall")).toBe("2-fall");
+            expect(element<HTMLSelectElement>("#reeving-select").value).toBe("2-fall");
+            expect(element("#results").textContent).toContain("Derived 2-fall capacity");
+        }
+
+        crane.value = "potain-mct-88";
+        crane.dispatchEvent(new Event("change", { bubbles: true }));
+        expect(controller.restoreTowerReeving("2-fall")).toBe("4-fall");
+        expect(element<HTMLSelectElement>("#reeving-select").value).toBe("4-fall");
+        expect(element<HTMLOptionElement>('option[value="2-fall"]').disabled).toBe(true);
+        expect(element("#results").textContent).toContain("published 4-fall chart value");
+
+        for (const invalid of [undefined, null, "3-fall", "", 2]) {
+            expect(controller.restoreTowerReeving(invalid)).toBe("4-fall");
+            expect(element<HTMLSelectElement>("#reeving-select").value).toBe("4-fall");
+        }
+    });
+
+    it("does not retain 2-fall when switching to an unsupported crane and reports the 4-fall fallback", () => {
+        setup();
+        field("#load-low-rise").click();
+
+        const crane = element<HTMLSelectElement>("#crane-select");
+        crane.value = "potain-mc-85a";
+        crane.dispatchEvent(new Event("change", { bubbles: true }));
+        const reeving = element<HTMLSelectElement>("#reeving-select");
+        reeving.value = "2-fall";
+        reeving.dispatchEvent(new Event("change", { bubbles: true }));
+        expect(element("#results").textContent).toContain("2.50 t capacity");
+
+        crane.value = "potain-mct-88";
+        crane.dispatchEvent(new Event("change", { bubbles: true }));
+        expect(reeving.value).toBe("4-fall");
+        expect(element<HTMLOptionElement>('option[value="2-fall"]').disabled).toBe(true);
+        expect(element<HTMLElement>("#reeving-note").textContent).toContain("unsupported");
+        expect(element("#results").textContent).toContain("3.90 t capacity");
+        expect(element("#results").textContent).toContain("published 4-fall chart value");
     });
 
     it("moves the crane, its rings and the results while dragging on the plan", () => {
@@ -517,6 +601,45 @@ describe("planner controller", () => {
         expect(results).toContain("INDICATIVE");
         expect(results.toLowerCase()).not.toContain("safe");
     });
+
+    it.each(["potain-mc-85a", "potain-mci85-a-b"] as const)(
+        "renders Issue #33 comment provenance and recalculates panel 2-fall for %s",
+        (craneId) => {
+            setup();
+            field("#load-low-rise").click();
+            const crane = element<HTMLSelectElement>("#crane-select");
+            crane.value = craneId;
+            crane.dispatchEvent(new Event("change", { bubbles: true }));
+
+            const reeving = element<HTMLSelectElement>("#reeving-select");
+            expect(reeving.value).toBe("4-fall");
+            expect(element<HTMLOptionElement>('option[value="2-fall"]').disabled).toBe(false);
+            expect(element<HTMLElement>("#reeving-note").textContent).toContain("derived");
+
+            reeving.value = "2-fall";
+            reeving.dispatchEvent(new Event("change", { bubbles: true }));
+
+            const results = element("#results").textContent ?? "";
+            expect(results).toContain("2.50 t capacity");
+            expect(results).toContain("Selected reeving: 2-fall");
+            expect(results).toContain("Derived 2-fall capacity");
+            expect(results).toContain("underlying published 4-fall capacity 3.90 t");
+            expect(results).toContain("calculated INDICATIVE value");
+            expect(results).not.toContain("2.50 t published");
+
+            reeving.value = "4-fall";
+            reeving.dispatchEvent(new Event("change", { bubbles: true }));
+            expect(element("#results").textContent).toContain("3.90 t capacity");
+            expect(element("#results").textContent).toContain("published 4-fall chart value");
+
+            const source = [...document.querySelectorAll<HTMLParagraphElement>("#results p")]
+                .find((paragraph) => paragraph.textContent?.startsWith("Source:"));
+            expect(source?.textContent).toBe(
+                `Source: GitHub issue #33 comment 8138940812 (${ISSUE_COMMENT_ATTRIBUTION}; ${ISSUE_COMMENT_URL}).`,
+            );
+            expect(source?.textContent).not.toContain("page");
+        },
+    );
 
     it("blocks the result when an optional field holds invalid text instead of treating it as empty", () => {
         const viewport = setup();
@@ -1047,5 +1170,133 @@ describe("planner controller", () => {
         expect(field("#mast-x").value).toBe(mastX);
         expect(viewport.objects).toHaveLength(objectCount);
         expect(viewport.objects[0]).toBe(firstObject);
+    });
+});
+
+describe("planner pick presentation", () => {
+    const load: LiftLoad = { mode: "payload_only", payloadT: 2 };
+    const loadCrane = (id: string) => {
+        const loaded = loadTowerCatalogue();
+        if (!loaded.ok) throw new Error("catalogue");
+        const crane = loaded.catalogue.cranes.find((entry) => entry.id === id);
+        if (!crane) throw new Error(`Missing crane ${id}.`);
+        return crane;
+    };
+
+    it("shows the default 4-fall selection and published capacity basis", () => {
+        const crane = loadCrane("potain-mct-88");
+        const pick = evaluatePick(
+            crane,
+            { radiusM: 20, loadT: 2 },
+            { jibM: 30 },
+        );
+        const lines = describePick(pick, crane, load);
+
+        expect(lines[0]).toBe(
+            "2 t load against 3.90 t capacity: 51.3% used.",
+        );
+        expect(lines[1]).toBe(
+            "Selected reeving: 4-fall. Capacity basis: published 4-fall chart value.",
+        );
+        expect(lines.join(" ")).toContain("Source: Potain MCT 88 Data Sheet");
+        expect(lines.join(" ")).toContain("page 4");
+    });
+
+    it("shows derived 2-fall capacity, underlying published 4-fall value and INDICATIVE status", () => {
+        const crane = loadCrane("potain-mc-85a");
+        const pick = evaluatePick(
+            crane,
+            { radiusM: 20, loadT: 2, reeving: "2-fall" },
+            { jibM: 30 },
+        );
+        const lines = describePick(pick, crane, load);
+        const basis = lines[1] ?? "";
+
+        expect(lines[0]).toBe(
+            "2 t load against 2.50 t capacity: 80.0% used.",
+        );
+        expect(basis).toContain("Selected reeving: 2-fall.");
+        expect(basis).toContain("Derived 2-fall capacity 2.50 t");
+        expect(basis).toContain(TWO_FALL_RULE_TEXT);
+        expect(basis).toContain("underlying published 4-fall capacity 3.90 t");
+        expect(basis).toContain("calculated INDICATIVE value");
+        expect(basis).toContain("not a directly published 2-fall capacity");
+        expect(basis).not.toMatch(/2\.50 t published/);
+        expect(lines.join(" ")).toContain(
+            `Source: GitHub issue #33 comment 8138940812 (${ISSUE_COMMENT_ATTRIBUTION}; ${ISSUE_COMMENT_URL}).`,
+        );
+        expect(lines.join(" ")).not.toContain("page");
+    });
+
+    it("shows wind-adjusted capacity after derived 2-fall base and says wind was applied once", () => {
+        const crane = loadCrane("potain-mc-85a");
+        const pick = evaluatePick(
+            crane,
+            { radiusM: 20, loadT: 2, windKmh: 20, reeving: "2-fall" },
+            { jibM: 30 },
+        );
+        const lines = describePick(pick, crane, load);
+
+        expect(lines[0]).toBe(
+            "2 t load against 2.00 t wind-adjusted capacity: 100.0% used.",
+        );
+        expect(lines[1]).toContain("Derived 2-fall capacity 2.50 t");
+        expect(lines[2]).toBe(
+            "Wind-adjusted capacity 2.00 t: factor 0.8 applied once to the derived 2-fall base capacity of 2.50 t.",
+        );
+        expect(lines.findIndex((line) => line.includes("wind-adjusted capacity")))
+            .toBeLessThan(lines.findIndex((line) => line.includes("Derived 2-fall capacity")));
+        expect(lines.findIndex((line) => line.includes("Derived 2-fall capacity")))
+            .toBeLessThan(lines.findIndex((line) => line.includes("applied once")));
+        expect(lines.join(" ")).toContain("SIMULATED, INDICATIVE");
+        expect(lines.join(" ")).not.toContain("3.12 t");
+    });
+
+    it("shows 2-fall unsupported failures with the selected reeving and no capacity", () => {
+        const crane = loadCrane("potain-mct-88");
+        const pick = evaluatePick(
+            crane,
+            { radiusM: 20, loadT: 2.5, reeving: "2-fall" },
+            { jibM: 30 },
+        );
+        const lines = describePick(pick, crane, load);
+
+        expect(lines[0]).toContain("no documented 2-fall rule");
+        expect(lines[0]).toContain("only 4-fall capacity is supported");
+        expect(lines[1]).toBe("Selected reeving: 2-fall.");
+        expect(lines.join(" ")).not.toContain("Chart radius used");
+        expect(lines.join(" ")).not.toContain("Source:");
+    });
+
+    it("shows invalid reeving and unresolved requested jibs without inventing a chart lookup", () => {
+        const mct88 = loadCrane("potain-mct-88");
+        const invalidPick = evaluatePick(
+            mct88,
+            { radiusM: 20, loadT: 2, reeving: "3-fall" as never },
+            { jibM: 30 },
+        );
+        const invalidLines = describePick(invalidPick, mct88, load);
+        expect(invalidLines[0]).toContain('either "2-fall" or "4-fall"');
+        expect(invalidLines[1]).toBe(
+            "Reeving selection: invalid (must be 2-fall or 4-fall).",
+        );
+
+        const mc85a = loadCrane("potain-mc-85a");
+        for (const jibM of [19, 51]) {
+            const unresolvedPick = evaluatePick(
+                mc85a,
+                { radiusM: 20, loadT: 1 },
+                { jibM },
+            );
+            const unresolvedLines = describePick(unresolvedPick, mc85a, load);
+            expect(unresolvedLines[0]).toContain(
+                jibM < 20
+                    ? "below the minimum published jib length 20 m"
+                    : "above the maximum published jib length 50 m",
+            );
+            expect(unresolvedLines[1]).toBe("Selected reeving: 4-fall.");
+            expect(unresolvedLines.join(" ")).not.toContain("Chart radius used");
+            expect(unresolvedLines.join(" ")).not.toContain("Source:");
+        }
     });
 });

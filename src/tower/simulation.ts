@@ -14,6 +14,7 @@
  * Velocity/acceleration limits are INDICATIVE project assumptions.
  * Manufacturer catalogues do not publish kinematic limits for MCT 88, MCT 85 F5, or JASO.
  */
+import { isIssue33Model, resolveJibM } from "./modelRules";
 import type {
     CraneCatalogueEntry,
 } from "./types";
@@ -1138,55 +1139,86 @@ export function getTrolleyRangeFromCatalogue(
     crane: CraneCatalogueEntry,
     jibM: number,
 ): Readonly<[number, number]> | null {
-    const row = crane.loadChart.find((r) => r.jibM.value === jibM);
+    const resolution = resolveJibM(crane, jibM);
+    if (!resolution.ok) {
+        return null;
+    }
+    const effectiveJibM = resolution.effectiveJibM;
+    const row = crane.loadChart.find((r) => r.jibM.value === effectiveJibM);
     if (!row) {
         return null;
     }
-    return [row.minRadiusM.value, jibM] as const;
+    return [row.minRadiusM.value, effectiveJibM] as const;
+}
+
+function hookHeightRangeFromValue(
+    height: CraneCatalogueEntry["heightUnderHookM"],
+): Readonly<[number, number]> | null {
+    if ("kind" in height && height.kind === "notStated") {
+        return null;
+    }
+    // TypeScript doesn't narrow the union after the check, so we assert the value exists
+    const heightValue = "value" in height ? height.value : null;
+    if (heightValue === null) {
+        return null;
+    }
+    return [0, heightValue] as const;
 }
 
 /**
  * Extracts hook height range from a crane catalogue entry.
  *
- * Returns [0, heightUnderHookM] in metres. If heightUnderHookM is notStated,
- * returns null. When jibM is provided and the catalogue has jib-specific
- * heightUnderHookByJibM data, the matching jib range is used; otherwise the
- * general heightUnderHookM is used as a fallback.
+ * Returns [0, heightUnderHookM] in metres, or null when the applicable height
+ * is notStated.
+ *
+ * For the Issue #33 models a supplied jib is resolved to its published
+ * effective jib first. An unresolved jib returns null: the raw requested jib
+ * is never used to look up a height range. When jib-specific
+ * heightUnderHookByJibM data exists, the range matching the effective jib is
+ * used; otherwise the general heightUnderHookM is the fallback.
+ *
+ * For legacy exact-jib models the historical behaviour is retained: a supplied
+ * jib uses the matching jib-specific range when heightUnderHookByJibM exists
+ * (returning null if none matches), and otherwise falls back to the general
+ * heightUnderHookM, including for an unpublished requested jib such as the
+ * MCT 88 at 32.5 m.
  */
 export function getHookHeightRangeFromCatalogue(
     crane: CraneCatalogueEntry,
     jibM?: number,
 ): Readonly<[number, number]> | null {
-    // 1. Try jib-specific lookup first
+    if (isIssue33Model(crane)) {
+        if (jibM !== undefined) {
+            const resolution = resolveJibM(crane, jibM);
+            if (!resolution.ok) {
+                return null;
+            }
+            if (crane.heightUnderHookByJibM) {
+                const effectiveJibM = resolution.effectiveJibM;
+                const range = crane.heightUnderHookByJibM.find(
+                    (r) => effectiveJibM >= r.minJibM && effectiveJibM <= r.maxJibM,
+                );
+                if (!range) {
+                    return null;
+                }
+                return hookHeightRangeFromValue(range.heightUnderHookM);
+            }
+        }
+        return hookHeightRangeFromValue(crane.heightUnderHookM);
+    }
+
+    // Legacy exact-jib models: preserve the historical lookup order.
     if (jibM !== undefined && crane.heightUnderHookByJibM) {
         const range = crane.heightUnderHookByJibM.find(
-            (r) => jibM >= r.minJibM && jibM <= r.maxJibM
+            (r) => jibM >= r.minJibM && jibM <= r.maxJibM,
         );
-        if (range) {
-            const h = range.heightUnderHookM;
-            if ("kind" in h && h.kind === "notStated") {
-                return null;
-            }
-            const heightValue = ("value" in h ? h.value : null);
-            if (heightValue === null) {
-                return null;
-            }
-            return [0, heightValue] as const;
+        if (!range) {
+            // JibM provided but no matching range: unsupported configuration
+            return null;
         }
-        // JibM provided but no matching range → unsupported configuration
-        return null;
+        return hookHeightRangeFromValue(range.heightUnderHookM);
     }
-    // 2. Fall back to general heightUnderHookM
-    const h = crane.heightUnderHookM;
-    if ("kind" in h && h.kind === "notStated") {
-        return null;
-    }
-    // TypeScript doesn't narrow the union after the check, so we assert the value exists
-    const heightValue = ("value" in h ? h.value : null);
-    if (heightValue === null) {
-        return null;
-    }
-    return [0, heightValue] as const;
+    return hookHeightRangeFromValue(crane.heightUnderHookM);
 }
 
 /**
@@ -1246,7 +1278,7 @@ export function createSimulationInput(
         };
     }
 
-    const hookHeightRange = getHookHeightRangeFromCatalogue(crane, jibM);
+    const hookHeightRange = getHookHeightRangeFromCatalogue(crane, trolleyRange[1]);
     if (!hookHeightRange) {
         return {
             status: "INVALID",

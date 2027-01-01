@@ -12,6 +12,11 @@ None of the three source PDFs has printed page numbers. All page references in t
 document are **PDF page indices**, 1-based, in the order a PDF viewer opens the document. If a printed
 page number is found later, record it alongside the PDF index.
 
+The Potain MC 85A and MCi85 A/B entries added for Issue #33 are sourced from GitHub Issue #33 comment
+`8138940812`, not from a manufacturer PDF. That source has no page reference and is recorded as an
+`issueComment` source with its issue number, comment ID, URL, section and attribution; no `document`
+or `page` metadata is invented for it.
+
 ## 2. Documents inspected
 
 | Crane | Document | Pages | What it supplies |
@@ -20,6 +25,12 @@ page number is found later, record it alongside the PDF index.
 | Potain MCT 88 | `02D_EN14439C25D25_MCT88_2009_36-14` — Potain MCT 88 technical documentation, 2009 edition | p. 4 | Independently checked by Sir against page 4 of the 2006 edition. All 86 load-chart points in the upper 5 t hook table match the corresponding values in the 2006 edition. |
 | Potain MCT 85 F5 | Potain MCT 85 F5 Data Sheet, FEM 1.001-A3 (Manitowoc, Ref. `02D_FEM1001mt_MCT85F5_2026_05-0`), copyright 2026 Manitowoc, 8 pages | pp. 1, 2, 3, 5 | 5 t maximum, 52 m maximum working jib, per-radius load curves for 8 jib lengths, p. 2 P12D height under hook and ZF 12A base width, counter-jib dimensions and masses |
 | Jaso J438PA.2R | Jaso J438PA.2R tower-crane brochure, EN 14439 C25 / FEM 1005-C25, dated 30/05/2025 (PDF metadata title `HT212.01.1.01`), 7 pages | pp. 1, 2, 6 (packing list continues on p. 7) | Luffing-jib configurations, H height without fastening, imperial TD/2R load charts, transport packing list |
+| Potain MC 85A | GitHub Issue #33 comment `8138940812` (no manufacturer PDF title, edition or page supplied) | Not applicable (issue comment, not a PDF) | Four-fall load chart for 7 jib lengths: 70 points in metres and tonnes; provenance attribution only |
+| Potain MCi85 A/B | GitHub Issue #33 comment `8138940812` (no manufacturer PDF title, edition or page supplied) | Not applicable (issue comment, not a PDF) | Four-fall load chart for 7 jib lengths: 74 points in metres and tonnes; provenance attribution only |
+
+The Issue #33 comment is not a manufacturer PDF and does not identify a manufacturer document title,
+page or applicable standard. Its exact provenance wording is recorded in section 4A.1 and in both
+catalogue entries; no PDF metadata is claimed for these models.
 
 The MCT 85 F5 PDF has no title metadata and no printed page numbers; its description above comes
 from the model and standard printed on every page and from the file reference. The Jaso PDF's title
@@ -132,12 +143,16 @@ The MCT 88 capacity is read from the **upper 5 t hook load chart on datasheet p.
 the old Cycle 2 inverse-radius formula. The chart has 8 jib rows (20, 25, 30, 35, 40, 45, 50 and 52 m)
 and 86 published points.
 
-`capacityAt(crane, radiusM, jibM?)` accepts a validated catalogue entry, a requested hook radius and an
-optional exact jib length. When `jibM` is omitted or `undefined`, the crane's catalogue default jib is
-used and its provenance is retained in the result. The lookup returns a structured
-`CapacityLookupResult`: status `OK` exposes the selected jib, chart radius, published base capacity,
-method, provenance and source metadata; status `INVALID`, `OUT_OF_RANGE` or `UNSUPPORTED` exposes a
-structured issue and message, with `chartRadiusM`, `capacityT` and `method` set to `null`.
+`capacityAt(crane, radiusM, jibM?, reeving?)` accepts a validated catalogue entry, a requested hook
+radius, an optional requested jib length and an optional reeving selection. When `jibM` is omitted or
+`undefined`, the crane's catalogue default jib is used and its provenance is retained in the result.
+The MCT 88, MCT 85 F5 and JASO entries require an exact published jib; the Issue #33 entries resolve a
+valid requested jib downward as described in §4A.2. The lookup returns a structured
+`CapacityLookupResult`: status `OK` exposes the selected jib, chart radius, selected-reeving base
+`capacityT`, the underlying `publishedCapacityT` four-fall chart value, `capacityBasis` (`published-4-fall` or
+`derived-2-fall`), `reeving`, method, provenance and source metadata; status `INVALID`, `OUT_OF_RANGE`
+or `UNSUPPORTED` exposes a structured issue and message, with `chartRadiusM`, `publishedCapacityT`,
+`capacityT`, `capacityBasis` and `method` set to `null`.
 
 For an MCT 88 pick:
 
@@ -151,10 +166,10 @@ For an MCT 88 pick:
    radius. Between published points the capacity at the next larger radius is used; there is no
    interpolation. Beyond the last published point, `capacityAt` returns an `OUT_OF_RANGE` result with
    issue `radius-beyond-last-chart-point` and no successful capacity; there is no extrapolation.
-4. The published base capacity is returned by `capacityAt`. Wind derating is applied separately in
-   `evaluatePick`, where the optional wind factor is applied once to that base capacity. The wind rule
-   is `SIMULATED`
-   (see §5).
+4. The selected-reeving base capacity is returned by `capacityAt`. For these models the default
+   `4-fall` selection returns the published four-fall chart value. Wind derating is applied separately
+   in `evaluatePick`, where the optional wind factor is applied once to that base capacity after any
+   reeving derivation. The wind rule is `SIMULATED` (see §5).
 
 Representative chart values and step lookups:
 
@@ -319,13 +334,170 @@ for the MCT 88. The two charts are numerically identical except at the 25 m jib 
 MCT 88, 3.02 t for MCT 85 F5). The cranes still have separate dimensions and source pages; do not mix
 their p. 1 tip tables or component-weight tables.
 
+## 4A. Potain MC 85A and MCi85 A/B - Issue #33 comment source
+
+The Potain MC 85A and MCi85 A/B catalogue entries were added in Issue #33 Phase 1. Their only source
+is GitHub Issue #33 comment `8138940812`:
+
+<https://github.com/aidgoc/crane-planner-v2/issues/33#issuecomment-8138940812>
+
+The comment is not a manufacturer PDF and supplies no manufacturer document title, edition, page or
+applicable standard. The catalogue records the source under the local registry key
+`loadChartIssueComment` with `kind: "issueComment"`, `issue: 33`, `commentId: 8138940812`, that URL,
+section `fourFallCharts["Potain MC 85A"]` or `fourFallCharts["Potain MCi85 A/B"]`, and the comment's
+exact attribution wording:
+
+> Potain manufacturer load charts, hand-transcribed by DGOC at 300 dpi, verified by 54 monotonicity and shape tests
+
+Both entries are `craneType: "trolley-jib"` with catalogue configuration `50 m jib`:
+
+| Catalogue id | Model id | Model name | Type |
+| --- | --- | --- | --- |
+| `potain-mc-85a` | `potain-mc-85a` | Potain MC 85A | `trolley-jib` |
+| `potain-mci85-a-b` | `potain-mci85-a-b` | Potain MCi85 A/B | `trolley-jib` |
+
+### 4A.1 Transcribed four-fall load charts
+
+The comment supplies units `radius: m` and `capacity: t`, and a four-fall curve for each jib length as
+`[radius m, capacity t]` pairs ascending by radius. All supplied points are stored exactly as given,
+without rounding, interpolation or reconstruction. Every row starts at the minimum radius **3.2 m**
+with capacity **5 t** and ends at a radius equal to that jib length.
+
+| Jib (m) | MC 85A points | MCi85 A/B points |
+| ---: | ---: | ---: |
+| 20 | 4 | 4 |
+| 25 | 6 | 6 |
+| 30 | 8 | 8 |
+| 35 | 10 | 11 |
+| 40 | 12 | 13 |
+| 45 | 14 | 15 |
+| 50 | 16 | 17 |
+| **Total** | **70** | **74** |
+
+Total points across both models: **144**. The two charts are identical for the 20, 25 and 30 m jib
+rows and differ from the 35 m row onward. The endpoint capacities stored in `tipLoadByJib` are taken
+from each row's final point:
+
+| Jib (m) | MC 85A tip (t) | MCi85 A/B tip (t) |
+| ---: | ---: | ---: |
+| 20 | 3.9 | 3.9 |
+| 25 | 3 | 3 |
+| 30 | 2.4 | 2.4 |
+| 35 | 2.1 | 2.2 |
+| 40 | 1.8 | 1.9 |
+| 45 | 1.5 | 1.6 |
+| 50 | 1.2 | 1.3 |
+
+The comment also records `fourFallMaxT: 5`, `twoFallMaxT: 2.5` and the rule
+`2-fall capacity = min(2.5, 4-fall capacity at the same radius)`. No separate 2-fall chart is
+supplied; the rule is stored in the source note and is not represented as transcribed chart data.
+The four-fall chart points and their provenance remain unchanged; runtime jib, capacity, reeving and
+wind behaviour is described in §4A.2.
+
+`maxCapacityT` is **5 t**, `maxJibLengthM` is **50 m**, and both retain `source` provenance to
+`loadChartIssueComment`. The 30 m default jib is a published jib configuration, but choosing it as
+the catalogue default is an **INDICATIVE project default**, not a manufacturer-recommended jib
+selection. Its `defaultJibM` provenance is therefore `indicative` with that basis stated explicitly.
+
+The comment does not state the applicable standard, dimensions, height under hook, freestanding
+height or heaviest erection component. Those fields remain `notStated` with reasons in both entries;
+no value is inferred from the load chart. The validator permits these two model-specific exceptions
+only for `potain-mc-85a` and `potain-mci85-a-b`.
+
+### 4A.2 Jib resolution, capacity lookup, reeving and wind
+
+**Jib resolution.** These two models have published jibs at 20, 25, 30, 35, 40, 45 and 50 m. A
+requested jib inside that range is resolved downward to the nearest published shorter jib length
+(for example, a requested 33 m jib uses the 30 m row). A requested jib below 20 m or above 50 m is
+`OUT_OF_RANGE` with issue `jib-outside-published-range` and no capacity. It is not clamped to 20 m or
+50 m, and the raw requested jib is never reported as the effective or installed jib. The requested jib
+and effective jib are reported separately; when no published jib resolves, the height-under-hook
+lookup and slew geometry that depends on the jib are not performed. The exact-jib models (MCT 88,
+MCT 85 F5 and JASO) retain exact-jib validation instead of this downward resolution.
+
+**Radius lookup.** For the resolved effective jib, `capacityAt` reads the stored four-fall chart row:
+at an exact published radius it returns that point; between published radii it uses the next larger
+published radius with no interpolation; below the row's printed minimum radius, above the effective
+jib length or beyond the last published point it returns `OUT_OF_RANGE` with no extrapolation. The
+minimum radius and first point for both Issue #33 models are 3.2 m at 5 t. There is no separate
+published 2-fall chart.
+
+**Reeving and published versus derived capacity.** The default reeving is `4-fall`. For the two
+Issue #33 models, selecting `2-fall` derives
+
+```text
+2-fall capacity = min(2.5 t, published 4-fall capacity at the selected radius/chart point)
+```
+
+without rounding. `publishedCapacityT` always retains the underlying published four-fall chart value;
+`capacityT` is the selected-reeving base capacity before wind; and `capacityBasis` is
+`"published-4-fall"` or `"derived-2-fall"`. Provenance for a derived benchmark remains the cited
+Issue #33 comment section because that is the source of the underlying four-fall chart, but the
+derived value is calculated and **INDICATIVE**. It is never labelled as a published 2-fall value and is
+not assigned `SOURCED` status, even when it numerically equals the four-fall value below the 2.5 t
+cap or when the wind factor is 1. The T10 report displays the 2-fall derivation, the underlying
+4-fall chart value and the distinct calculated status.
+
+**Wind order.** The SIMULATED wind factor is applied exactly once in `evaluatePick` to the
+selected-reeving base capacity after any 2-fall derivation: `adjustedCapacityT = capacityT ×
+windFactor`. Derived 2-fall base capacity, wind-adjusted capacity and underlying published four-fall
+capacity are kept distinct. Wind never changes the underlying published chart value and is not
+applied before the 2-fall derivation.
+
+**Unsupported reeving.** Only the two Issue #33 models have a documented 2-fall rule in the
+catalogue. MCT 88 and MCT 85 F5 reject `2-fall` with `UNSUPPORTED` / `unsupported-reeving` and no
+capacity. Both JASO configurations remain rejected as `UNSUPPORTED` / `unsupported-crane-type`
+(luffing-jib precedence) whether or not `2-fall` is selected. No unsupported model returns unchanged
+four-fall capacity under a `2-fall` label. Omitting reeving preserves the default `4-fall` behavior.
+
+### 4A.3 Hand-worked capacity checks
+
+These checks are worked independently from the Issue #33 comment `8138940812` chart points named in
+each case, not read back from the catalogue. Matching executable assertions are in
+`test/tower/capacity.test.ts` under `Issue #33 independently hand-worked capacity cases`.
+
+**MC 85A (comment section `fourFallCharts["Potain MC 85A"]`)**
+
+1. **50 m jib, 45 m radius:** The row contains the exact published chart point `[45, 1.35]`. Exact 4-fall
+   capacity = **1.35 t**.
+2. **35 m jib, 31 m radius:** Radius 31 m lies between `[30.2, 2.5]` and `[32, 2.3]`. The next
+   larger published radius is 32 m, so capacity = **2.3 t**. Linear interpolation would give
+   `2.5 - ((31 - 30.2) / (32 - 30.2)) * (2.5 - 2.3) = 2.5 - 0.8/1.8 * 0.2 = 2.4111... t`, which is
+   not used.
+3. **45 m jib, 25 m radius, 2-fall:** The exact published chart point is `[25, 2.75]`. The published 4-fall
+   value is 2.75 t. Derived 2-fall = `min(2.5, 2.75) = 2.5 t` (capped), marked derived.
+4. **40 m jib, 37 m radius, 2-fall:** The exact published chart point is `[37, 1.95]`. Derived 2-fall =
+   `min(2.5, 1.95) = 1.95 t`. It equals the 4-fall value numerically but is still derived, not a
+   directly published 2-fall value.
+5. **Requested 49.9 m jib:** The requested jib resolves downward to the published 45 m jib (the
+   next published length, 50 m, exceeds the request). On the 45 m row, radius 40 m is the exact
+   published chart point `[40, 1.75]`, so capacity = **1.75 t**.
+
+**MCi85 A/B (comment section `fourFallCharts["Potain MCi85 A/B"]`)**
+
+6. **35 m jib, 32 m radius:** The exact published chart point is `[32, 2.45]`. Exact 4-fall capacity =
+   **2.45 t**.
+7. **35 m jib, 31.8 m radius:** Radius 31.8 m lies between `[31.6, 2.5]` and `[32, 2.45]`. The
+   next larger published radius is 32 m, so capacity = **2.45 t**. Linear interpolation would give
+   `2.5 - ((31.8 - 31.6) / (32 - 31.6)) * (2.5 - 2.45) = 2.5 - 0.2/0.4 * 0.05 = 2.475 t`, which is
+   not used.
+8. **45 m jib, 20 m radius, 2-fall:** The exact published chart point is `[20, 3.8]`. Derived 2-fall =
+   `min(2.5, 3.8) = 2.5 t` (capped), with 3.8 t retained as the underlying published 4-fall value.
+9. **50 m jib, 30 m radius, 2-fall:** The exact published chart point is `[30, 2.4]`. Derived 2-fall =
+   `min(2.5, 2.4) = 2.4 t`, marked derived even though it equals the 4-fall value.
+10. **35 m jib, 31.6 m radius, 2-fall:** The exact published chart point is `[31.6, 2.5]`. The 4-fall value
+    is 2.5 t and derived 2-fall = `min(2.5, 2.5) = 2.5 t` (the cap boundary), still marked derived.
+11. **Requested 33 m jib:** The requested jib resolves downward to the published 30 m jib. On the
+    30 m row, radius 22 m is the exact published chart point `[22, 3.5]`, so capacity = **3.5 t**.
+
 ## 5. Wind rule — SIMULATED, not a manufacturer rule
 
-`capacityAt` returns the published base capacity and does not accept or apply wind. Wind derating is
-applied separately in `evaluatePick`. A defined per-pick `windKmh` overrides configuration wind,
+`capacityAt` returns the selected-reeving base capacity (published four-fall, or derived two-fall
+where documented in §4A.2) and does not accept or apply wind. Wind derating is applied separately in
+`evaluatePick`, after any reeving derivation. A defined per-pick `windKmh` overrides configuration wind,
 including `null` to disable derating; an omitted per-pick value inherits configuration wind, and when
 neither supplies a value no derating applies. At 20 km/h or above the `SIMULATED` factor 0.8 is
-applied exactly once; below 20 km/h the factor is 1.0. A negative or non-finite wind is invalid:
+applied exactly once to the selected-reeving base capacity; below 20 km/h the factor is 1.0. A negative or non-finite wind is invalid:
 `evaluatePick` returns a structured `INVALID` result with issue `invalid-wind` and no successful
 capacity or utilisation. An unsuccessful `capacityAt` lookup is propagated as a structured `INVALID`,
 `OUT_OF_RANGE` or `UNSUPPORTED` result with no successful capacity; it is not represented by `null`.
@@ -333,8 +505,10 @@ capacity or utilisation. An unsuccessful `capacityAt` lookup is propagated as a 
 This comes from a product request that described the factor as "per EN 14439 Table 7". The project
 sources do not contain that table, the 0.8 factor or the 20 km/h threshold. The rule is therefore
 implemented and displayed as **SIMULATED**. It is not a certified wind-load calculation and is not
-claimed to be validated against a manufacturer wind chart. It applies after the crane-specific base
-capacity, so it does not alter any published chart value.
+claimed to be validated against a manufacturer wind chart. It applies after the selected-reeving base
+capacity is determined (after 2-fall derivation where applicable), so it does not alter any published
+chart value or the derived 2-fall base capacity itself; only `adjustedCapacityT` and utilisation use
+the wind-adjusted value.
 
 ## 6. Jaso J438PA.2R — two INDICATIVE luffing-jib configurations
 
@@ -461,12 +635,16 @@ and a page reference.
 
 - a crane number is not wrapped in `{ value, provenance }`;
 - a `source` provenance names an undefined source id;
-- a source is missing a document name or a positive integer page;
+- a document source is missing a document name or a positive integer page, or an issue-comment source
+  is missing a positive issue or comment ID or its attribution, or carries `document`/`page` fields;
 - an `indicative` provenance has no basis;
 - a `notStated` value has no reason, or a `notStated` value also carries a numeric value;
 - required crane fields, dimensions or the heaviest component are missing;
-- a Potain trolley-jib crane's heaviest component is `notStated`; `notStated` is permitted only for the
-  JASO model;
+- a trolley-jib crane's heaviest component is `notStated`, except for the Issue #33 models
+  `potain-mc-85a` and `potain-mci85-a-b`; the JASO luffing model's documented `notStated` exception is
+  also preserved;
+- `standard` is `notStated`, except for the Issue #33 models `potain-mc-85a` and
+  `potain-mci85-a-b`;
 - the catalogue has fewer than 4 or more than 6 entries, the default crane is not
   `potain-mct-88`, or the first entry is not `potain-mct-88`;
 - `craneType`, `modelId`, `modelName` or `configuration` is missing, and the JASO model is not
@@ -490,10 +668,17 @@ are allowed; a larger tolerance would hide a real increase between published row
 The real catalogue is validated when `src/catalogue.ts` is imported. Invalid data stops the plugin
 from loading instead of producing a plausible-looking but unsourced capacity.
 
-Tests cover all four catalogue entries, the chart lookup and its conservative step-down, the 2.7 m
+Tests cover all six catalogue entries, the chart lookup and its conservative step-down, the 2.7 m
 minimum radius, out-of-range and invalid jibs, filtering, the `SIMULATED` wind rule (including invalid
 wind), the tip-load monotonicity check, and the metre-to-millimetre boundary. The MCT 88 test values
 are taken from p. 4 and the MCT 85 F5 values from p. 3, with the page noted in the test comments.
+Issue #33 tests check both new model identities, exact issue-comment provenance, all 70 MC 85A and
+74 MCi85 A/B source points, ascending unique radii, non-increasing capacities, endpoint tip loads,
+the indicative 30 m default and the explicitly `notStated` specifications. They also cover downward
+jib resolution and out-of-range rejection, exact/next-larger radius lookup without interpolation,
+4-fall versus derived 2-fall fields and provenance, wind applied once after 2-fall derivation,
+unsupported 2-fall rejection for MCT 88, MCT 85 F5 and both JASO configurations, requested versus
+effective jib reporting and suppression of unresolved-jib height lookup and geometry.
 Luffing-jib tests assert that
 `capacityAt` refuses the chart, that picks are `UNSUPPORTED`, that the matrix never counts those rows
 as passing or in the evaluated denominator, and that `no-supported-cranes` is reported when every
@@ -550,7 +735,8 @@ npx rstest plugins/tower-planner/test
 npm run build -w tower-planner
 ```
 
-The hand calculations used by the tests are written in the test comments. For the MCT 88 head-line
+The hand calculations used by the tests are written in the test comments and, for Issue #33, in
+A4A.3 and [`validation-calculation.txt`](validation-calculation.txt). For the MCT 88 head-line
 case: 4 t at 30 m on the 30 m jib returns 2.50 t from the p. 4 upper 5 t chart, so
 `4 / 2.50 × 100 = 160 %` and the pick fails. The same arithmetic applies to the MCT 85 F5 p. 3
 chart, which also returns 2.50 t at 30 m.

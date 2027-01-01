@@ -39,6 +39,8 @@ export function createPropertiesPanelMarkup(): string {
                     <label class="field">Crane <select id="crane-select"></select></label>
                     <label class="field">Jib length (m) <select id="jib-select" aria-describedby="jib-note"></select></label>
                     <p class="field-note" id="jib-note">The starting jib length is INDICATIVE, not a manufacturer recommendation.</p>
+                    <label class="field">Reeving <select id="reeving-select" aria-label="Reeving" aria-describedby="reeving-note"><option value="4-fall">4-fall (published chart)</option><option value="2-fall">2-fall (calculated for Issue #33)</option></select></label>
+                    <p class="field-note" id="reeving-note">2-fall is available only for the Potain MC 85A and MCi85 A/B Issue #33 models.</p>
                     <div class="field-pair">
                         <label class="field">Mast X, east (m) <input id="mast-x" type="number" step="any"></label>
                         <label class="field">Mast Y, north (m) <input id="mast-y" type="number" step="any"></label>

@@ -196,10 +196,10 @@ describe("December 11 acceptance", () => {
         expect(result.adjustedCapacityT).toBe(2.5);
         expect(result.utilisationPct).toBe(160);
         expect(result.sourceId).toBe("datasheetLoadCharts");
-        expect(result.source.document).toContain(
-            "02D_FEM1001mt_MCT88_2006_40-21",
-        );
-        expect(result.source.page).toBe(4);
+        expect(result.source).toMatchObject({
+            document: expect.stringContaining("02D_FEM1001mt_MCT88_2006_40-21"),
+            page: 4,
+        });
         expect(result.source.section).toBe("Load curves - upper 5 t hook table");
     });
 
@@ -366,10 +366,10 @@ describe("wind threshold policy", () => {
         expect(result.adjustedCapacityT).toBeLessThan(0.92);
         expect(result.utilisationPct).toBeGreaterThan(100);
         expect(result.sourceId).toBe("datasheetLoadCharts");
-        expect(result.source.document).toContain(
-            "02D_FEM1001mt_MCT88_2006_40-21",
-        );
-        expect(result.source.page).toBe(4);
+        expect(result.source).toMatchObject({
+            document: expect.stringContaining("02D_FEM1001mt_MCT88_2006_40-21"),
+            page: 4,
+        });
         expect(result.source.section).toBe("Load curves - upper 5 t hook table");
         expect(result.chartRadiusProvenance.sourceId).toBe(
             "datasheetLoadCharts",
@@ -901,10 +901,10 @@ describe("model-specific selection and provenance", () => {
         expect(result.capacityT).not.toBe(tipSummary?.tipT.value);
         expect(result.utilisationPct).toBe(100);
         expect(result.sourceId).toBe("datasheetLoadCharts");
-        expect(result.source.document).toContain(
-            "02D_FEM1001mt_MCT85F5_2026_05-0",
-        );
-        expect(result.source.page).toBe(3);
+        expect(result.source).toMatchObject({
+            document: expect.stringContaining("02D_FEM1001mt_MCT85F5_2026_05-0"),
+            page: 3,
+        });
     });
 
     test("MCT 88 preserves the selected chart-point provenance", () => {
@@ -923,10 +923,10 @@ describe("model-specific selection and provenance", () => {
         expect(result.chartRadiusM).toBe(29);
         expect(result.method).toBe("NEXT_LARGER");
         expect(result.sourceId).toBe("datasheetLoadCharts");
-        expect(result.source.document).toContain(
-            "02D_FEM1001mt_MCT88_2006_40-21",
-        );
-        expect(result.source.page).toBe(4);
+        expect(result.source).toMatchObject({
+            document: expect.stringContaining("02D_FEM1001mt_MCT88_2006_40-21"),
+            page: 4,
+        });
         expect(result.chartRadiusProvenance.sourceId).toBe(
             "datasheetLoadCharts",
         );
@@ -934,6 +934,45 @@ describe("model-specific selection and provenance", () => {
             "datasheetLoadCharts",
         );
     });
+
+    test.each([
+        ["potain-mc-85a", 'fourFallCharts["Potain MC 85A"]'],
+        ["potain-mci85-a-b", 'fourFallCharts["Potain MCi85 A/B"]'],
+    ] as const)(
+        "%s pick retains Issue #33 source metadata",
+        (craneId, section) => {
+            const catalogue = loadValidatedCatalogue();
+            const crane = findCrane(catalogue, craneId);
+
+            const result = expectEvaluated(
+                evaluatePick(
+                    crane,
+                    { radiusM: 20, loadT: 2 },
+                    { jibM: 30 },
+                ),
+            );
+
+            expect(result.status).toBe("PASS");
+            expect(result.sourceId).toBe("loadChartIssueComment");
+            expect(result.source).toMatchObject({
+                kind: "issueComment",
+                issue: 33,
+                commentId: 8138940812,
+                attribution:
+                    "Potain manufacturer load charts, hand-transcribed by DGOC at 300 dpi, verified by 54 monotonicity and shape tests",
+                section,
+                url: "https://github.com/aidgoc/crane-planner-v2/issues/33#issuecomment-8138940812",
+            });
+            expect(result.source).not.toHaveProperty("document");
+            expect(result.source).not.toHaveProperty("page");
+            expect(result.chartRadiusProvenance.sourceId).toBe(
+                "loadChartIssueComment",
+            );
+            expect(result.capacityProvenance.sourceId).toBe(
+                "loadChartIssueComment",
+            );
+        },
+    );
 
     test("labels wind as a separate SIMULATED / INDICATIVE assumption", () => {
         const catalogue = loadValidatedCatalogue();
@@ -958,7 +997,7 @@ describe("model-specific selection and provenance", () => {
             "not a manufacturer-published wind limit",
         );
         expect(result.sourceId).toBe("datasheetLoadCharts");
-        expect(result.source.page).toBe(4);
+        expect(result.source).toMatchObject({ page: 4 });
     });
 });
 
@@ -1121,10 +1160,10 @@ describe("multiple-pick aggregation", () => {
         expect(p2.utilisationPct).toBe(100);
         expect(p3.capacityT).toBe(2.5);
         expect(p3.utilisationPct).toBe(160);
-        expect(p3.source.document).toContain(
-            "02D_FEM1001mt_MCT88_2006_40-21",
-        );
-        expect(p3.source.page).toBe(4);
+        expect(p3.source).toMatchObject({
+            document: expect.stringContaining("02D_FEM1001mt_MCT88_2006_40-21"),
+            page: 4,
+        });
     });
 
     test("aggregates the three-pick all-PASS case", () => {
@@ -1239,10 +1278,10 @@ describe("crane selection", () => {
         expect(selected.capacityT).not.toBe(3);
         expect(selected.utilisationPct).toBeCloseTo((3.01 / 3.02) * 100, 12);
         expect(selected.status).toBe("PASS");
-        expect(selected.source.document).toContain(
-            "02D_FEM1001mt_MCT85F5_2026_05-0",
-        );
-        expect(selected.source.page).toBe(3);
+        expect(selected.source).toMatchObject({
+            document: expect.stringContaining("02D_FEM1001mt_MCT85F5_2026_05-0"),
+            page: 3,
+        });
 
         const mct88Evaluation = evaluateCrane(
             findCrane(catalogue, "potain-mct-88"),
@@ -1284,7 +1323,7 @@ describe("crane selection", () => {
         }
     });
 
-    test("selects both supported Potain cranes when both pass", () => {
+    test("selects all supported Potain cranes when all pass", () => {
         const catalogue = loadValidatedCatalogue();
         const expectedIds = catalogue.cranes
             .filter((crane) => crane.craneType === "trolley-jib")
@@ -1299,7 +1338,7 @@ describe("crane selection", () => {
         expect(selections.map((selection) => selection.crane.id)).toEqual(
             expectedIds,
         );
-        expect(selections).toHaveLength(2);
+        expect(selections).toHaveLength(4);
 
         for (const selection of selections) {
             expect(selection.evaluation.allPass).toBe(true);
@@ -1384,12 +1423,17 @@ describe("crane selection", () => {
         expect(selections).toEqual([]);
     });
 
-    test("returns no crane for an explicit unpublished jib", () => {
+    test("returns no crane for an explicit unpublished jib on exact-jib models", () => {
         const catalogue = loadValidatedCatalogue();
         const picks: readonly PickInput[] = [{ radiusM: 20, loadT: 1 }];
+        const exactJibCranes = catalogue.cranes.filter(
+            (crane) =>
+                crane.id !== "potain-mc-85a" &&
+                crane.id !== "potain-mci85-a-b",
+        );
 
         const selections = findCranesPassingAllPicks(
-            catalogue.cranes,
+            exactJibCranes,
             picks,
             { jibM: 32.5 },
         );
@@ -2134,4 +2178,540 @@ describe("aggregate order and immutability", () => {
             requireAt(second.results, 0, "second hidden-cache result").status,
         ).toBe("PASS");
     });
+});
+
+const ISSUE33_PICK_MODEL_IDS = ["potain-mc-85a", "potain-mci85-a-b"] as const;
+
+for (const modelId of ISSUE33_PICK_MODEL_IDS) {
+    describe(`Issue #33 ${modelId} pick evaluation`, () => {
+        test("defaults to 4-fall and reports requested/effective jib, capacity and source", () => {
+            const catalogue = loadValidatedCatalogue();
+            const crane = findCrane(catalogue, modelId);
+
+            const result = expectEvaluated(
+                evaluatePick(
+                    crane,
+                    {
+                        id: "issue33-default",
+                        radiusM: 20,
+                        loadT: 3.9,
+                    },
+                    { jibM: 33 },
+                ),
+            );
+
+            expect(result.status).toBe("PASS");
+            expect(result.pickId).toBe("issue33-default");
+            expect(result.jibM).toBe(30);
+            expect(result.requestedJibM).toBe(33);
+            expect(result.effectiveJibM).toBe(30);
+            expect(result.reeving).toBe("4-fall");
+            expect(result.chartRadiusM).toBe(20);
+            expect(result.publishedCapacityT).toBe(3.9);
+            expect(result.capacityT).toBe(3.9);
+            expect(result.capacityBasis).toBe("published-4-fall");
+            expect(result.adjustedCapacityT).toBe(3.9);
+            expect(result.method).toBe("EXACT");
+            expect(result.sourceId).toBe("loadChartIssueComment");
+            expect(result.source).toMatchObject({
+                kind: "issueComment",
+                issue: 33,
+                commentId: 8138940812,
+            });
+            expect(result.capacityProvenance).toEqual({
+                kind: "source",
+                sourceId: "loadChartIssueComment",
+            });
+            expect(result.windFactor).toBe(1);
+            expect(result.windAssumption).toEqual(SIMULATED_WIND_ASSUMPTION);
+        });
+
+        test("supports explicit 2-fall and 4-fall selection from pick or configuration", () => {
+            const catalogue = loadValidatedCatalogue();
+            const crane = findCrane(catalogue, modelId);
+
+            const pickTwoFall = expectEvaluated(
+                evaluatePick(
+                    crane,
+                    { radiusM: 20, loadT: 2.5, reeving: "2-fall" },
+                    { jibM: 30 },
+                ),
+            );
+            expect(pickTwoFall.reeving).toBe("2-fall");
+            expect(pickTwoFall.publishedCapacityT).toBe(3.9);
+            expect(pickTwoFall.capacityT).toBe(2.5);
+            expect(pickTwoFall.capacityBasis).toBe("derived-2-fall");
+            expect(pickTwoFall.adjustedCapacityT).toBe(2.5);
+            expect(pickTwoFall.status).toBe("PASS");
+
+            const configTwoFall = expectEvaluated(
+                evaluatePick(
+                    crane,
+                    { radiusM: 20, loadT: 2.5 },
+                    { jibM: 30, reeving: "2-fall" },
+                ),
+            );
+            expect(configTwoFall.reeving).toBe("2-fall");
+            expect(configTwoFall.publishedCapacityT).toBe(3.9);
+            expect(configTwoFall.capacityT).toBe(2.5);
+            expect(configTwoFall.capacityBasis).toBe("derived-2-fall");
+            expect(configTwoFall.status).toBe("PASS");
+
+            const pickFourOverridesConfigTwo = expectEvaluated(
+                evaluatePick(
+                    crane,
+                    { radiusM: 20, loadT: 3.9, reeving: "4-fall" },
+                    { jibM: 30, reeving: "2-fall" },
+                ),
+            );
+            expect(pickFourOverridesConfigTwo.reeving).toBe("4-fall");
+            expect(pickFourOverridesConfigTwo.capacityT).toBe(3.9);
+            expect(pickFourOverridesConfigTwo.capacityBasis).toBe("published-4-fall");
+            expect(pickFourOverridesConfigTwo.status).toBe("PASS");
+        });
+
+        test("keeps 2-fall equal to the 4-fall capacity once below the 2.5 t cap", () => {
+            const catalogue = loadValidatedCatalogue();
+            const crane = findCrane(catalogue, modelId);
+
+            const result = expectEvaluated(
+                evaluatePick(
+                    crane,
+                    { radiusM: 30, loadT: 2.4, reeving: "2-fall" },
+                    { jibM: 30 },
+                ),
+            );
+            expect(result.publishedCapacityT).toBe(2.4);
+            expect(result.capacityT).toBe(2.4);
+            expect(result.capacityBasis).toBe("derived-2-fall");
+            expect(result.adjustedCapacityT).toBe(2.4);
+            expect(result.reeving).toBe("2-fall");
+            expect(result.status).toBe("PASS");
+
+            const capped = expectEvaluated(
+                evaluatePick(
+                    crane,
+                    { radiusM: 20, loadT: 2.6, reeving: "2-fall" },
+                    { jibM: 30 },
+                ),
+            );
+            expect(capped.capacityT).toBe(2.5);
+            expect(capped.status).toBe("FAIL");
+        });
+
+        test("rounds requested jib down for pick capacity and outputs both jibs", () => {
+            const catalogue = loadValidatedCatalogue();
+            const crane = findCrane(catalogue, modelId);
+
+            const rounded = expectEvaluated(
+                evaluatePick(
+                    crane,
+                    { radiusM: 30, loadT: 1 },
+                    { jibM: 33 },
+                ),
+            );
+            expect(rounded.jibM).toBe(30);
+            expect(rounded.requestedJibM).toBe(33);
+            expect(rounded.effectiveJibM).toBe(30);
+            expect(rounded.capacityT).toBe(2.4);
+            expect(rounded.chartRadiusM).toBe(30);
+            expect(rounded.method).toBe("EXACT");
+
+            const exact35 = expectEvaluated(
+                evaluatePick(
+                    crane,
+                    { radiusM: 30, loadT: 1 },
+                    { jibM: 35 },
+                ),
+            );
+            expect(exact35.jibM).toBe(35);
+            expect(exact35.requestedJibM).toBe(35);
+            expect(exact35.effectiveJibM).toBe(35);
+            expect(exact35.capacityT).toBe(2.5);
+            expect(exact35.method).toBe("NEXT_LARGER");
+        });
+
+        test("reports clear below-20 and above-50 jib failures with requested jib and reeving", () => {
+            const catalogue = loadValidatedCatalogue();
+            const crane = findCrane(catalogue, modelId);
+
+            const below = expectFailure(
+                evaluatePick(
+                    crane,
+                    { radiusM: 20, loadT: 1, reeving: "2-fall" },
+                    { jibM: 19 },
+                ),
+                "OUT_OF_RANGE",
+                "jib-outside-published-range",
+            );
+            expect(below.jibM).toBe(19);
+            expect(below.requestedJibM).toBe(19);
+            expect(below.effectiveJibM).toBeNull();
+            expect(below.publishedCapacityT).toBeNull();
+            expect(below.capacityBasis).toBeNull();
+            expect(below.reeving).toBe("2-fall");
+            expect(below.message).toContain(
+                "below the minimum published jib length 20 m",
+            );
+
+            const above = expectFailure(
+                evaluatePick(
+                    crane,
+                    { radiusM: 20, loadT: 1 },
+                    { jibM: 51 },
+                ),
+                "OUT_OF_RANGE",
+                "jib-outside-published-range",
+            );
+            expect(above.jibM).toBe(51);
+            expect(above.requestedJibM).toBe(51);
+            expect(above.effectiveJibM).toBeNull();
+            expect(above.reeving).toBe("4-fall");
+            expect(above.message).toContain(
+                "above the maximum published jib length 50 m",
+            );
+            expect(above.message).toContain("not clamped");
+        });
+
+        test("uses the resolved effective jib for radius validation and failure details", () => {
+            const catalogue = loadValidatedCatalogue();
+            const crane = findCrane(catalogue, modelId);
+
+            const below = expectFailure(
+                evaluatePick(
+                    crane,
+                    { radiusM: 3.19, loadT: 1 },
+                    { jibM: 33 },
+                ),
+                "OUT_OF_RANGE",
+                "radius-below-minimum",
+            );
+            expect(below.jibM).toBe(30);
+            expect(below.requestedJibM).toBe(33);
+            expect(below.effectiveJibM).toBe(30);
+            expect(below.reeving).toBe("4-fall");
+            expect(below.message).toContain("3.2");
+
+            const above = expectFailure(
+                evaluatePick(
+                    crane,
+                    { radiusM: 30.001, loadT: 1 },
+                    { jibM: 33 },
+                ),
+                "OUT_OF_RANGE",
+                "radius-above-jib",
+            );
+            expect(above.jibM).toBe(30);
+            expect(above.requestedJibM).toBe(33);
+            expect(above.effectiveJibM).toBe(30);
+            expect(above.message).toContain(
+                "exceeds the installed 30 m jib",
+            );
+        });
+
+        test("applies wind after deriving 2-fall capacity exactly once", () => {
+            const catalogue = loadValidatedCatalogue();
+            const crane = findCrane(catalogue, modelId);
+
+            const belowThreshold = expectEvaluated(
+                evaluatePick(
+                    crane,
+                    {
+                        radiusM: 20,
+                        loadT: 2.5,
+                        windKmh: 19.999,
+                        reeving: "2-fall",
+                    },
+                    { jibM: 30 },
+                ),
+            );
+            expect(belowThreshold.publishedCapacityT).toBe(3.9);
+            expect(belowThreshold.capacityT).toBe(2.5);
+            expect(belowThreshold.capacityBasis).toBe("derived-2-fall");
+            expect(belowThreshold.windFactor).toBe(1);
+            expect(belowThreshold.adjustedCapacityT).toBe(2.5);
+            expect(belowThreshold.status).toBe("PASS");
+
+            const atThreshold = expectEvaluated(
+                evaluatePick(
+                    crane,
+                    {
+                        radiusM: 20,
+                        loadT: 2.01,
+                        windKmh: 20,
+                        reeving: "2-fall",
+                    },
+                    { jibM: 30 },
+                ),
+            );
+            expect(atThreshold.publishedCapacityT).toBe(3.9);
+            expect(atThreshold.capacityT).toBe(2.5);
+            expect(atThreshold.capacityBasis).toBe("derived-2-fall");
+            expect(atThreshold.windFactor).toBe(0.8);
+            expect(atThreshold.effectiveWindKmh).toBe(20);
+            expect(atThreshold.adjustedCapacityT).toBeCloseTo(2.0, 12);
+            expect(atThreshold.status).toBe("FAIL");
+            expect(atThreshold.sourceId).toBe("loadChartIssueComment");
+            expect(atThreshold.source).toMatchObject({
+                kind: "issueComment",
+                issue: 33,
+            });
+            expect(atThreshold.capacityProvenance).toEqual({
+                kind: "source",
+                sourceId: "loadChartIssueComment",
+            });
+            expect(atThreshold.windAssumption).toEqual(
+                SIMULATED_WIND_ASSUMPTION,
+            );
+
+            const aboveThreshold = expectEvaluated(
+                evaluatePick(
+                    crane,
+                    {
+                        radiusM: 20,
+                        loadT: 2,
+                        windKmh: 25,
+                        reeving: "2-fall",
+                    },
+                    { jibM: 30 },
+                ),
+            );
+            expect(aboveThreshold.publishedCapacityT).toBe(3.9);
+            expect(aboveThreshold.capacityT).toBe(2.5);
+            expect(aboveThreshold.capacityBasis).toBe("derived-2-fall");
+            expect(aboveThreshold.windFactor).toBe(0.8);
+            expect(aboveThreshold.adjustedCapacityT).toBeCloseTo(2.0, 12);
+            expect(aboveThreshold.status).toBe("PASS");
+        });
+
+        test("keeps 4-fall raw source and capacity separate from wind adjustment", () => {
+            const catalogue = loadValidatedCatalogue();
+            const crane = findCrane(catalogue, modelId);
+
+            const result = expectEvaluated(
+                evaluatePick(
+                    crane,
+                    { radiusM: 20, loadT: 3.12, windKmh: 20 },
+                    { jibM: 30 },
+                ),
+            );
+
+            expect(result.reeving).toBe("4-fall");
+            expect(result.publishedCapacityT).toBe(3.9);
+            expect(result.capacityT).toBe(3.9);
+            expect(result.capacityBasis).toBe("published-4-fall");
+            expect(result.windFactor).toBe(0.8);
+            expect(result.adjustedCapacityT).toBeCloseTo(3.12, 12);
+            expect(result.status).toBe("PASS");
+            expect(result.capacityProvenance).toEqual({
+                kind: "source",
+                sourceId: "loadChartIssueComment",
+            });
+            expect(result.sourceId).toBe("loadChartIssueComment");
+            expect(result.windAssumption).toEqual(SIMULATED_WIND_ASSUMPTION);
+            expect(result.windAssumption.kind).toBe("SIMULATED");
+            expect(result.windAssumption.provenance).toBe("INDICATIVE");
+        });
+
+        test("rejects invalid reeving in pick or configuration", () => {
+            const catalogue = loadValidatedCatalogue();
+            const crane = findCrane(catalogue, modelId);
+
+            const fromPick = expectFailure(
+                evaluatePick(
+                    crane,
+                    {
+                        radiusM: 20,
+                        loadT: 1,
+                        reeving: "3-fall" as never,
+                    },
+                    { jibM: 30 },
+                ),
+                "INVALID",
+                "invalid-reeving",
+            );
+            expect(fromPick.reeving).toBeNull();
+            expect(fromPick.requestedJibM).toBe(30);
+            expect(fromPick.effectiveJibM).toBe(30);
+            expect(fromPick.capacityT).toBeNull();
+
+            const fromConfig = expectFailure(
+                evaluatePick(
+                    crane,
+                    { radiusM: 20, loadT: 1 },
+                    { jibM: 30, reeving: "3-fall" as never },
+                ),
+                "INVALID",
+                "invalid-reeving",
+            );
+            expect(fromConfig.reeving).toBeNull();
+        });
+    });
+}
+
+describe("Issue #33 pick regressions for existing models and wind", () => {
+    test("MCT 88 wind threshold, single derating and source status remain unchanged", () => {
+        const catalogue = loadValidatedCatalogue();
+        const crane = findCrane(catalogue, "potain-mct-88");
+
+        const below = expectEvaluated(
+            evaluatePick(
+                crane,
+                { radiusM: 30, loadT: 1, windKmh: 19.999 },
+                { jibM: 30 },
+            ),
+        );
+        expect(below.capacityT).toBe(2.5);
+        expect(below.windFactor).toBe(1);
+        expect(below.adjustedCapacityT).toBe(2.5);
+        expect(below.status).toBe("PASS");
+
+        const atThreshold = expectEvaluated(
+            evaluatePick(
+                crane,
+                { radiusM: 30, loadT: 1, windKmh: 20 },
+                { jibM: 30 },
+            ),
+        );
+        expect(atThreshold.capacityT).toBe(2.5);
+        expect(atThreshold.windFactor).toBe(0.8);
+        expect(atThreshold.adjustedCapacityT).toBeCloseTo(2.0, 12);
+        expect(atThreshold.status).toBe("PASS");
+        expect(atThreshold.sourceId).toBe("datasheetLoadCharts");
+        expect(atThreshold.windAssumption).toEqual(
+            SIMULATED_WIND_ASSUMPTION,
+        );
+
+        const fail = expectEvaluated(
+            evaluatePick(
+                crane,
+                { radiusM: 30, loadT: 4, windKmh: 25 },
+                { jibM: 30 },
+            ),
+        );
+        expect(fail.adjustedCapacityT).toBeCloseTo(2.0, 12);
+        expect(fail.utilisationPct).toBeCloseTo(200, 12);
+        expect(fail.status).toBe("FAIL");
+    });
+
+    test("MCT 88 and MCT 85 F5 reject 2-fall, keep 4-fall, and reject unpublished jibs", () => {
+        const catalogue = loadValidatedCatalogue();
+        const mct88 = findCrane(catalogue, "potain-mct-88");
+        const mct85 = findCrane(catalogue, "potain-mct-85-f5");
+
+        const mct88TwoFall = expectFailure(
+            evaluatePick(
+                mct88,
+                { radiusM: 20, loadT: 2.5, reeving: "2-fall" },
+                { jibM: 30 },
+            ),
+            "UNSUPPORTED",
+            "unsupported-reeving",
+        );
+        expect(mct88TwoFall.capacityT).toBeNull();
+        expect(mct88TwoFall.publishedCapacityT).toBeNull();
+        expect(mct88TwoFall.capacityBasis).toBeNull();
+        expect(mct88TwoFall.adjustedCapacityT).toBeNull();
+        expect(mct88TwoFall.reeving).toBe("2-fall");
+        expect(mct88TwoFall.message).toContain("2-fall");
+        expect(mct88TwoFall.message).toContain("4-fall");
+
+        const mct88FourFall = expectEvaluated(
+            evaluatePick(
+                mct88,
+                { radiusM: 20, loadT: 2.5 },
+                { jibM: 30 },
+            ),
+        );
+        expect(mct88FourFall.capacityT).toBe(3.9);
+        expect(mct88FourFall.capacityBasis).toBe("published-4-fall");
+        expect(mct88FourFall.reeving).toBe("4-fall");
+        expect(mct88FourFall.status).toBe("PASS");
+
+        const mct85TwoFall = expectFailure(
+            evaluatePick(
+                mct85,
+                { radiusM: 25, loadT: 3.02, reeving: "2-fall" },
+                { jibM: 25 },
+            ),
+            "UNSUPPORTED",
+            "unsupported-reeving",
+        );
+        expect(mct85TwoFall.capacityT).toBeNull();
+        expect(mct85TwoFall.publishedCapacityT).toBeNull();
+        expect(mct85TwoFall.capacityBasis).toBeNull();
+        expect(mct85TwoFall.adjustedCapacityT).toBeNull();
+        expect(mct85TwoFall.reeving).toBe("2-fall");
+
+        const mct85FourFall = expectEvaluated(
+            evaluatePick(
+                mct85,
+                { radiusM: 25, loadT: 3.02, reeving: "4-fall" },
+                { jibM: 25 },
+            ),
+        );
+        expect(mct85FourFall.capacityT).toBe(3.02);
+        expect(mct85FourFall.capacityBasis).toBe("published-4-fall");
+        expect(mct85FourFall.reeving).toBe("4-fall");
+        expect(mct85FourFall.status).toBe("PASS");
+
+        expectFailure(
+            evaluatePick(
+                mct88,
+                { radiusM: 20, loadT: 1 },
+                { jibM: 32.5 },
+            ),
+            "INVALID",
+            "jib-outside-published-range",
+        );
+        expectFailure(
+            evaluatePick(
+                mct85,
+                { radiusM: 20, loadT: 1 },
+                { jibM: 42 },
+            ),
+            "INVALID",
+            "jib-outside-published-range",
+        );
+    });
+
+    test.each([
+        "jaso-j438pa-2r-td-213",
+        "jaso-j438pa-2r-2r-213",
+    ] as const)(
+        "%s remains unsupported even when 2-fall is selected",
+        (id) => {
+            const catalogue = loadValidatedCatalogue();
+            const crane = findCrane(catalogue, id);
+            const publishedJibM =
+                crane.loadChart[0]?.jibM.value ?? Number.NaN;
+
+            const result = expectFailure(
+                evaluatePick(
+                    crane,
+                    { radiusM: 30, loadT: 1, reeving: "2-fall" },
+                    { jibM: publishedJibM },
+                ),
+                "UNSUPPORTED",
+                "unsupported-crane-type",
+            );
+            expect(result.reeving).toBe("2-fall");
+            expect(result.capacityT).toBeNull();
+            expect(result.publishedCapacityT).toBeNull();
+            expect(result.capacityBasis).toBeNull();
+            expect(result.adjustedCapacityT).toBeNull();
+
+            const defaultReeving = expectFailure(
+                evaluatePick(
+                    crane,
+                    { radiusM: 30, loadT: 1 },
+                    { jibM: publishedJibM },
+                ),
+                "UNSUPPORTED",
+                "unsupported-crane-type",
+            );
+            expect(defaultReeving.reeving).toBe("4-fall");
+            expect(defaultReeving.capacityT).toBeNull();
+        },
+    );
 });

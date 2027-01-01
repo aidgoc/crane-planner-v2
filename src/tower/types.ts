@@ -1,16 +1,38 @@
 /**
- * Source metadata attached to an individual catalogue source.
+ * Source metadata attached to a manufacturer-document source.
  *
  * `document` and `page` identify the manufacturer document. The remaining
  * fields are optional metadata recorded by the catalogue.
  */
-export interface SourceMetadata {
+export interface DocumentSourceMetadata {
     readonly document: string;
     readonly page: number;
     readonly section?: string;
     readonly url?: string;
     readonly note?: string;
 }
+
+/**
+ * Source metadata attached to a provenance statement supplied in a GitHub
+ * issue comment rather than a manufacturer PDF page.
+ *
+ * `attribution` records the exact provenance wording supplied by the comment.
+ * This variant deliberately has no `document` or `page` fields so that an
+ * issue comment never masquerades as a PDF page.
+ */
+export interface IssueCommentSourceMetadata {
+    readonly kind: "issueComment";
+    readonly issue: number;
+    readonly commentId: number;
+    readonly attribution: string;
+    readonly section?: string;
+    readonly url?: string;
+    readonly note?: string;
+}
+
+export type SourceMetadata =
+    | DocumentSourceMetadata
+    | IssueCommentSourceMetadata;
 
 export type CraneSourceId = string;
 
@@ -117,7 +139,7 @@ export type CraneType = "trolley-jib" | "luffing-jib";
 export interface CraneCatalogueEntryBase {
     readonly id: CraneId;
     readonly name: string;
-    readonly standard: string;
+    readonly standard: string | NotStated;
     readonly sources: CraneSourceRegistry;
     readonly maxCapacityT: SourcedNumber;
     readonly maxJibLengthM: SourcedNumber;
@@ -135,19 +157,21 @@ export interface CraneCatalogueEntryBase {
 }
 
 /**
- * Trolley-jib entries carry a concrete heaviest erection component. The
- * documented `notStated` exception applies only to the JASO luffing-jib model.
+ * Trolley-jib entries normally carry a concrete heaviest erection component.
+ * The validator permits `NotStated` only for the documented model-specific
+ * exceptions: the Issue #33 Potain chart entries, whose issue comment does not
+ * publish erection-component data.
  */
 export interface TrolleyJibCraneEntry extends CraneCatalogueEntryBase {
     readonly craneType: "trolley-jib";
-    readonly heaviestErectionComponent: ErectionComponent;
+    readonly heaviestErectionComponent: ErectionComponent | NotStated;
 }
 
 /**
  * Luffing-jib entries structurally permit `NotStated` for the heaviest erection
  * component because the current JASO entries do not publish an individual
  * erection mass. This is not automatic runtime permission for every luffing
- * crane; T1-B must enforce the documented model-specific JASO exception.
+ * crane; the validator enforces the documented model-specific JASO exception.
  */
 export interface LuffingJibCraneEntry extends CraneCatalogueEntryBase {
     readonly craneType: "luffing-jib";
