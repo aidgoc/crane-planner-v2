@@ -71,9 +71,13 @@ function result(
  * - The lifted load and rigging act at the larger of the pick and set radii.
  * - The carrier heading is not modelled, so the load is placed in the worst direction
  *   relative to the pads. With a = 1/L and b = 1/B, the pad reaction change is
- *   (W e / 2) (|cos t| a + |sin t| b), which is largest at tan t = a / b and equals
+ *   (W e / 2) (|cos t| a + |sin t| b), which is largest at tan t = b / a and equals
  *   (W e / 2) sqrt(a^2 + b^2). Passing here therefore holds for any carrier heading.
  * The pad reactions and pressures come from the M3 and M4 modules (STANDARD STATICS).
+ *
+ * A PASS covers pad lift-off and ground pressure only. It is not the manufacturer's tipping
+ * stability or load-chart rating. Wind and dynamic effects are not modelled, and taking the crane
+ * weight at the outrigger centre can be non-conservative.
  */
 export function evaluateMobileStability(input: MobileStabilityInput): MobileStabilityResult {
     const numbers = [

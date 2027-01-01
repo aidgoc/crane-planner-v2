@@ -106,7 +106,7 @@ export function createPropertiesPanelMarkup(): string {
                             <label class="field">Pad area, each (m²) <input id="mobile-pad-area" type="number" min="0" step="any"></label>
                             <label class="field">Allowable ground pressure (t/m²) <input id="mobile-allowable-bearing" type="number" min="0" step="any"></label>
                         </div>
-                        <p class="field-note">Uses the load, rigging, pick and set above. All five values are USER INPUT: this tool has no sourced crane weight, spread, pad or soil data. The crane's own weight is taken at the outrigger centre. The carrier direction is not modelled, so the load is placed in the worst direction.</p>
+                        <p class="field-note">Uses the load, rigging, pick and set above. All five values are USER INPUT: this tool has no sourced crane weight, spread, pad or soil data. The crane's own weight is taken at the outrigger centre. The carrier direction is not modelled, so the load is placed in the worst direction. A PASS covers pad lift-off and ground pressure only, not the manufacturer's tipping stability or load-chart rating.</p>
                     </fieldset>
                     <label class="field">Building clearance (m, optional)
                         <input id="mobile-building-clearance" type="number" min="0" step="any">

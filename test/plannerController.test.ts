@@ -740,6 +740,9 @@ describe("planner controller", () => {
         expect(groundRow()?.textContent).toContain("Smallest pad reaction 7.88 t, largest 26.63 t");
         expect(groundRow()?.textContent).toContain("USER INPUT");
         expect(groundRow()?.textContent).toContain("STANDARD STATICS");
+        expect(groundRow()?.textContent).toContain("A PASS covers pad lift-off and ground pressure only");
+        expect(groundRow()?.textContent).toContain("Wind and dynamic effects are not modelled");
+        expect(document.querySelector("#mobile-fields")?.textContent).toContain("not the manufacturer's tipping stability");
 
         change("#mobile-allowable-bearing", "10");
         expect(groundRow()?.dataset.status).toBe("FAIL");

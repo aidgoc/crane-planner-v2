@@ -461,6 +461,7 @@ export function createPlannerController({
                 );
             }
             stabilityLines.push("Inputs are USER INPUT. Pad reactions and pressure are STANDARD STATICS (rigid plate, four pads). Crane weight is taken at the outrigger centre and the load in the worst direction.");
+            stabilityLines.push("A PASS covers pad lift-off and ground pressure only. It is not the manufacturer's tipping stability or load-chart rating. Wind and dynamic effects are not modelled, and taking the crane weight at the outrigger centre can be non-conservative.");
         }
         const stabilityRow = resultRow(stability?.status ?? "NOT_CHECKED", "Ground bearing and stability", stabilityLines);
         const readout = document.createElement("div");
