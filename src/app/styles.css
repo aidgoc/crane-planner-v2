@@ -1203,3 +1203,65 @@ button.ribbon-tab {
 .primary-button + .primary-button {
     margin-top: 8px;
 }
+
+#user-load-chart-table {
+    width: 100%;
+    margin: 8px 0;
+    border-collapse: collapse;
+    font-size: 13px;
+}
+
+#user-load-chart-table th,
+#user-load-chart-table td {
+    border: 1px solid var(--line);
+    padding: 6px 8px;
+    text-align: left;
+}
+
+#user-load-chart-table th {
+    background: #f8fafc;
+    font-weight: 600;
+    font-size: 12px;
+}
+
+#user-load-chart-table td input {
+    width: 100%;
+    padding: 4px;
+    font-size: 13px;
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    background: #fff;
+}
+
+#user-load-chart-table td input:focus {
+    outline: none;
+    border-color: #2563eb;
+}
+
+#user-supplied-chart-fields {
+    margin-top: 16px;
+    padding-top: 16px;
+    border-top: 1px solid var(--line);
+}
+
+#user-supplied-chart-fields .field-pair {
+    margin-top: 8px;
+}
+
+/* Responsive: stack field pairs on smaller screens */
+@media (max-width: 640px) {
+    .field-pair {
+        display: block;
+    }
+    .field-pair .field {
+        display: block;
+        margin-bottom: 8px;
+    }
+    #user-load-chart-table {
+        font-size: 12px;
+    }
+    #user-load-chart-table th,
+    #user-load-chart-table td {
+        padding: 4px 6px;
+    }
+}

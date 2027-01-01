@@ -22,12 +22,17 @@ import { createSceneStore, type SceneStore } from "../scene/sceneStore";
 import type { DxfLengthUnit } from "../scene/units";
 import { importSiteFromDxf } from "../site/dxfImporter";
 import { buildTowerReport, openReportPrintWindow } from "../report";
-import type { TowerReportInput } from "../report";
+import type { ReportData, TowerReportInput } from "../report";
 import { loadTowerCatalogue } from "../tower/catalogue";
 import { assessedLoadT, describeLiftLoad } from "../tower/liftLoad";
 import type { LiftLoad, LiftLoadMode } from "../tower/liftLoad";
-import type { PickEvaluationResult } from "../tower/pick";
-import type { CraneCatalogueEntry } from "../tower/types";
+import { evaluatePickUserChart } from "../tower/pick";
+import type { PickEvaluationResult, UserPickEvaluationResult } from "../tower/pick";
+import type { CraneCatalogueEntry, UserSuppliedCrane } from "../tower/types";
+import {
+    validateUserSuppliedCrane,
+    parseCsvLoadChart,
+} from "../tower/userLoadChart";
 import { buildMobileBoomGroup } from "../viewport/mobileLayer";
 import { buildCraneGroup, craneRings, type CraneRing, type SlewStatus } from "../viewport/craneLayer";
 import type { GroundDragHandler } from "../viewport/groundDrag";
@@ -151,9 +156,28 @@ function resultRow(status: CheckStatus | PickEvaluationResult["status"], title: 
     return row;
 }
 
-function describePick(pick: PickEvaluationResult, crane: CraneCatalogueEntry, load: LiftLoad): string[] {
+function describePick(
+    pick: PickEvaluationResult | UserPickEvaluationResult,
+    crane: CraneCatalogueEntry | UserSuppliedCrane,
+    load: LiftLoad,
+): string[] {
     if ("message" in pick) return [pick.message, describeLiftLoad(load)];
-    const source = crane.sources[pick.capacityProvenance.sourceId];
+
+    // User-supplied charts carry USER_INPUT provenance and are never labelled SOURCED.
+    if (!("sourceId" in pick.capacityProvenance)) {
+        return [
+            `${formatNumber(pick.loadT, 3)} t load against ${pick.adjustedCapacityT.toFixed(2)} t capacity: ${pick.utilisationPct.toFixed(1)}% used.`,
+            describeLiftLoad(load),
+            `Chart radius used: ${formatNumber(pick.chartRadiusM)} m for a ${formatNumber(pick.requestedRadiusM)} m hook radius.`,
+            "Source: User-supplied load chart.",
+            ...(pick.windFactor === 1
+                ? []
+                : [`${pick.windAssumption.kind}, ${pick.windAssumption.provenance}: ${pick.windAssumption.note}`]),
+        ];
+    }
+
+    const catalogueCrane = crane as CraneCatalogueEntry;
+    const source = catalogueCrane.sources[pick.capacityProvenance.sourceId];
     return [
         `${formatNumber(pick.loadT, 3)} t load against ${pick.adjustedCapacityT.toFixed(2)} t capacity: ${pick.utilisationPct.toFixed(1)}% used.`,
         describeLiftLoad(load),
@@ -209,6 +233,18 @@ export function createPlannerController({
     const fields = requireElement<HTMLFieldSetElement>(root, "#crane-fields");
     const towerFields = requireElement<HTMLElement>(root, "#tower-fields");
     const mobileFields = requireElement<HTMLElement>(root, "#mobile-fields");
+    const chartSourceSelect = requireElement<HTMLSelectElement>(root, "#chart-source-select");
+    const catalogueCraneFields = requireElement<HTMLElement>(root, "#catalogue-crane-fields");
+    const userSuppliedChartFields = requireElement<HTMLElement>(root, "#user-supplied-chart-fields");
+    const userChartError = requireElement<HTMLElement>(root, "#user-chart-error");
+    const userCraneName = requireElement<HTMLInputElement>(root, "#user-crane-name");
+    const userCraneModelId = requireElement<HTMLInputElement>(root, "#user-crane-model-id");
+    const userCraneJibM = requireElement<HTMLInputElement>(root, "#user-crane-jib-m");
+    const userCraneMinRadiusM = requireElement<HTMLInputElement>(root, "#user-crane-min-radius-m");
+    const userLoadChartRows = requireElement<HTMLTableSectionElement>(root, "#user-load-chart-rows");
+    const userAddChartRow = requireElement<HTMLButtonElement>(root, "#user-add-chart-row");
+    const userRemoveChartRow = requireElement<HTMLButtonElement>(root, "#user-remove-chart-row");
+    const userCsvImport = requireElement<HTMLInputElement>(root, "#user-csv-import");
     const modeButtons = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-planner-mode]"));
     const craneSelect = requireElement<HTMLSelectElement>(root, "#crane-select");
     const jibSelect = requireElement<HTMLSelectElement>(root, "#jib-select");
@@ -258,6 +294,14 @@ export function createPlannerController({
     const catalogue = loadTowerCatalogue();
     const cranes = catalogue.ok ? catalogue.catalogue.cranes : [];
     let plannerMode: PlannerMode = "tower";
+    let chartSource: "catalogue" | "user-supplied" = "catalogue";
+    let userChartPoints: { readonly radiusM: number; readonly capacityT: number }[] = [];
+    let assessedUserChart: {
+        readonly chart: UserSuppliedCrane;
+        readonly pick: UserPickEvaluationResult;
+        readonly load: LiftLoad;
+        readonly slewDeg: number;
+    } | null = null;
     let siteObject: THREE.Object3D | null = null;
     let craneObject: THREE.Object3D | null = null;
     let lastFile: File | null = null;
@@ -539,12 +583,83 @@ export function createPlannerController({
         showMobileResults(clearance);
     };
 
+    const showUserChartResults = (
+        pick: UserPickEvaluationResult,
+        chart: UserSuppliedCrane,
+        lift: LiftInputs,
+    ): void => {
+        results.replaceChildren();
+        if ("message" in pick) {
+            results.appendChild(
+                resultRow(pick.status, "Load against crane capacity", [pick.message]),
+            );
+        } else {
+            results.appendChild(
+                resultRow(pick.status, "Load against crane capacity", describePick(pick, chart, lift.load)),
+            );
+        }
+        results.appendChild(
+            textElement(
+                "p",
+                "Site checks (oversail, height clearance, etc.) are not available for user-supplied cranes because crane geometry and configuration are not defined.",
+                "field-note",
+            ),
+        );
+        results.appendChild(
+            textElement("p", PLANNING_DISCLAIMER, "results-disclaimer"),
+        );
+    };
+
+    const recalculateUserChart = (): void => {
+        results.replaceChildren();
+        resultMessage.textContent = "";
+        userChartError.hidden = true;
+
+        const name = userCraneName.value.trim();
+        const modelId = userCraneModelId.value.trim();
+        const jibM = Number(userCraneJibM.value);
+        const minRadiusM = Number(userCraneMinRadiusM.value);
+
+        const validation = validateUserSuppliedCrane({
+            id: "user-supplied",
+            name,
+            modelId,
+            jibM: Number.isFinite(jibM) && jibM > 0 ? jibM : null,
+            minRadiusM: Number.isFinite(minRadiusM) && minRadiusM > 0 ? minRadiusM : null,
+            points: userChartPoints,
+        });
+
+        if (!validation.ok) {
+            userChartError.textContent = validation.errors
+                .map((e) => `${e.path}: ${e.message}`)
+                .join(" ");
+            userChartError.hidden = false;
+            resultMessage.textContent = "Fix chart validation errors above.";
+            reportControls.hidden = true;
+            assessedUserChart = null;
+            return;
+        }
+
+        const chart = validation.chart;
+        const lift = readInputs();
+        const pick = evaluatePickUserChart(chart, {
+            radiusM: lift.radiusM,
+            loadT: assessedLoadT(lift.load),
+            windKmh: lift.windKmh,
+        });
+
+        showUserChartResults(pick, chart, lift);
+        assessedUserChart = { chart, pick, load: lift.load, slewDeg: lift.slewDeg };
+        reportControls.hidden = false;
+    };
+
     const recalculate = (): void => {
         if (craneObject) viewport.removeObject(craneObject);
         craneObject = null;
         results.replaceChildren();
         resultMessage.textContent = "";
         assessed = null;
+        assessedUserChart = null;
         reportControls.hidden = true;
         reportError.hidden = true;
 
@@ -557,6 +672,10 @@ export function createPlannerController({
         try {
             if (plannerMode === "mobile") {
                 recalculateMobile(scene);
+                return;
+            }
+            if (chartSource === "user-supplied") {
+                recalculateUserChart();
                 return;
             }
             const crane = selectedCrane();
@@ -577,13 +696,105 @@ export function createPlannerController({
     };
 
     const openReport = (): void => {
-        if (!assessed) return;
         const author = reportAuthor.value.trim();
         const now = new Date();
         const date = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((part) => String(part).padStart(2, "0")).join("-");
         reportError.hidden = true;
         try {
             if (author === "") throw new RangeError("Enter who prepared the report.");
+
+            if (assessedUserChart !== null) {
+                const { chart, pick, load } = assessedUserChart;
+                const radiusM = pick.requestedRadiusM ?? 0;
+                const loadT = assessedLoadT(load);
+                const capacityT = pick.capacityT ?? 0;
+                const adjustedCapacityT = pick.adjustedCapacityT ?? 0;
+                const utilisationPct = pick.utilisationPct ?? 0;
+                const windFactor = pick.windFactor ?? 1;
+                const chartRadiusM = pick.chartRadiusM ?? 0;
+                const status = pick.status;
+                const method = pick.method ?? "EXACT";
+
+                const capacityLine = windFactor === 1
+                    ? `${loadT.toFixed(3)} t against ${capacityT.toFixed(2)} t capacity: ${utilisationPct.toFixed(1)}% used. Chart radius ${chartRadiusM.toFixed(2)} m for a ${radiusM.toFixed(2)} m hook radius (${method}).`
+                    : `${loadT.toFixed(3)} t against ${capacityT.toFixed(2)} t capacity and ${adjustedCapacityT.toFixed(2)} t wind-adjusted capacity: ${utilisationPct.toFixed(1)}% used. Chart radius ${chartRadiusM.toFixed(2)} m for a ${radiusM.toFixed(2)} m hook radius (${method}).`;
+
+                const windKmhValue = inputs.windKmh.value.trim();
+                const windKmh = windKmhValue === "" ? null : Number(windKmhValue);
+
+                const reportData = {
+                    metadata: {
+                        product: "tower-planner" as const,
+                        title: "Tower crane lift check",
+                        projectName: store.getScene()?.name ?? "Untitled project",
+                        author,
+                        date,
+                    },
+                    layout: "compact" as const,
+                    verdict: (status === "PASS" ? "PASS" : "FAIL") as "PASS" | "FAIL",
+                    verdictSummary: `Capacity check: ${status}. ${capacityLine}`,
+                    sections: [
+                        {
+                            heading: "Lift",
+                            rows: [
+                                {
+                                    label: "Crane",
+                                    value: `${chart.name}, ${chart.loadChart[0]?.jibM ?? 0} m jib`,
+                                    status: "INFO" as const,
+                                    source: "User-supplied crane",
+                                    sourceStatus: "USER_INPUT" as const,
+                                },
+                                {
+                                    label: "Load",
+                                    value: describeLiftLoad(load),
+                                    status: "INFO" as const,
+                                    source: "Entered by the user",
+                                    sourceStatus: "INDICATIVE" as const,
+                                },
+                                {
+                                    label: "Hook radius",
+                                    value: `${radiusM.toFixed(2)} m`,
+                                    status: "INFO" as const,
+                                    source: "Entered by the user",
+                                    sourceStatus: "INDICATIVE" as const,
+                                },
+                                {
+                                    label: "Wind",
+                                    value: windKmh === null ? "Not entered" : `${windKmh} km/h`,
+                                    status: "INFO" as const,
+                                    source: "Entered by the user",
+                                    sourceStatus: "INDICATIVE" as const,
+                                },
+                            ],
+                        },
+                        {
+                            heading: "Checks",
+                            rows: [
+                                {
+                                    label: "Load against crane capacity",
+                                    value: capacityLine,
+                                    status,
+                                    source: "User-supplied load chart",
+                                    sourceStatus: "USER_INPUT" as const,
+                                },
+                            ],
+                        },
+                    ],
+                    assumptions: [
+                        "Capacity is taken from the user-supplied load chart for the selected jib, at the requested radius or the next larger published radius. Nothing is interpolated.",
+                        ...(windFactor !== 1
+                            ? [`Wind derating applied: factor ${windFactor}. This is a project assumption, not a manufacturer-published limit.`]
+                            : []),
+                    ],
+                    sources: ["Load chart: User-supplied load chart."],
+                } as ReportData;
+                if (!openReportPrintWindow(reportData)) {
+                    throw new Error("The browser blocked the report window. Allow pop-ups for this page, then try again.");
+                }
+                return;
+            }
+
+            if (!assessed) return;
             if (!openReportPrintWindow(buildTowerReport({ ...assessed, author, date }))) {
                 throw new Error("The browser blocked the report window. Allow pop-ups for this page, then try again.");
             }
@@ -620,6 +831,65 @@ export function createPlannerController({
             ...crane.loadChart.map((row) => optionElement(formatNumber(row.jibM.value), String(row.jibM.value))),
         );
         jibSelect.value = String(crane.defaultJibM.value);
+    };
+
+    const syncChartSourceUI = (): void => {
+        const isUserSupplied = chartSource === "user-supplied";
+        catalogueCraneFields.hidden = isUserSupplied;
+        userSuppliedChartFields.hidden = !isUserSupplied;
+        jibSelect.disabled = isUserSupplied;
+        craneSelect.disabled = isUserSupplied;
+    };
+
+    const renderChartRows = (): void => {
+        userLoadChartRows.replaceChildren();
+        for (const point of userChartPoints) {
+            const tr = document.createElement("tr");
+            const radiusTd = document.createElement("td");
+            const radiusInput = document.createElement("input");
+            radiusInput.type = "number";
+            radiusInput.step = "any";
+            radiusInput.value = String(point.radiusM);
+            radiusInput.addEventListener("change", () => {
+                const v = Number(radiusInput.value);
+                if (Number.isFinite(v)) {
+                    userChartPoints = userChartPoints.map((p) =>
+                        p === point ? { radiusM: v, capacityT: p.capacityT } : p,
+                    );
+                    renderChartRows();
+                }
+            });
+            radiusTd.appendChild(radiusInput);
+            tr.appendChild(radiusTd);
+            const capacityTd = document.createElement("td");
+            const capacityInput = document.createElement("input");
+            capacityInput.type = "number";
+            capacityInput.step = "any";
+            capacityInput.value = String(point.capacityT);
+            capacityInput.addEventListener("change", () => {
+                const v = Number(capacityInput.value);
+                if (Number.isFinite(v)) {
+                    userChartPoints = userChartPoints.map((p) =>
+                        p === point ? { radiusM: p.radiusM, capacityT: v } : p,
+                    );
+                    renderChartRows();
+                }
+            });
+            capacityTd.appendChild(capacityInput);
+            tr.appendChild(capacityTd);
+            userLoadChartRows.appendChild(tr);
+        }
+    };
+
+    const addChartRow = (): void => {
+        userChartPoints = [...userChartPoints, { radiusM: 0, capacityT: 0 }];
+        renderChartRows();
+    };
+
+    const removeChartRow = (): void => {
+        if (userChartPoints.length === 0) return;
+        userChartPoints = userChartPoints.slice(0, -1);
+        renderChartRows();
     };
 
     const loadSite = (dxfText: string, name: string, sample: SampleSite | null, unitOverride?: UnitOverride): void => {
@@ -805,6 +1075,7 @@ export function createPlannerController({
         catalogueError.textContent = `Crane catalogue is invalid. ${catalogue.errors.map((error) => `${error.path}: ${error.message}`).join(" ")}`;
         catalogueError.hidden = false;
     }
+    syncChartSourceUI();
 
     const loadSample = (sample: SampleSite): void => {
         loadSequence += 1;
@@ -829,6 +1100,45 @@ export function createPlannerController({
         recalculate();
     });
     jibSelect.addEventListener("change", recalculate);
+    chartSourceSelect.addEventListener("change", () => {
+        chartSource = chartSourceSelect.value as "catalogue" | "user-supplied";
+        syncChartSourceUI();
+        userChartPoints = [];
+        userChartError.hidden = true;
+        renderChartRows();
+        recalculate();
+    });
+    userAddChartRow.addEventListener("click", () => {
+        addChartRow();
+        recalculate();
+    });
+    userRemoveChartRow.addEventListener("click", () => {
+        removeChartRow();
+        recalculate();
+    });
+    userCsvImport.addEventListener("change", async () => {
+        const file = userCsvImport.files?.[0] ?? null;
+        if (file === null) return;
+        try {
+            const text = await file.text();
+            const parsed = parseCsvLoadChart(text);
+            if (!parsed.ok) {
+                userChartError.textContent = parsed.error;
+                userChartError.hidden = false;
+                userChartPoints = [];
+                renderChartRows();
+                return;
+            }
+            userChartPoints = [...parsed.points];
+            userChartError.hidden = true;
+            renderChartRows();
+            recalculate();
+        } catch (error) {
+            userChartError.textContent = `Failed to read CSV file: ${error instanceof Error ? error.message : String(error)}`;
+            userChartError.hidden = false;
+        }
+        userCsvImport.value = "";
+    });
     requireElement<HTMLButtonElement>(root, "#open-report").addEventListener("click", openReport);
     loadModeSelect.addEventListener("change", () => {
         setLoadMode(loadModeSelect.value as LiftLoadMode);

@@ -1,7 +1,7 @@
 import { checkClearance, circlePolygonRelation, distancePointToPolygon, pointInPolygon } from "../geometry/clearance2d";
 import type { SiteScene } from "../scene/sceneModel";
 import { evaluatePick } from "../tower/pick";
-import type { PickEvaluationResult } from "../tower/pick";
+import type { PickEvaluationResult, UserPickEvaluationResult } from "../tower/pick";
 import type { CatalogueNumber, CraneCatalogueEntry } from "../tower/types";
 
 export type CheckStatus = "PASS" | "FAIL" | "REVIEW" | "NOT_CHECKED";
@@ -36,7 +36,7 @@ export interface TowerPlanInput {
 }
 
 export interface TowerPlanResult {
-    pick: PickEvaluationResult;
+    pick: PickEvaluationResult | UserPickEvaluationResult;
     checks: readonly PlanCheck[];
 }
 

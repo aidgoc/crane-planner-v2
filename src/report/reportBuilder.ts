@@ -44,6 +44,7 @@ const VALID_SOURCE_STATUSES = new Set<ReportSourceStatus>([
     "LEGACY",
     "NOT_STATED",
     "UNKNOWN",
+    "USER_INPUT",
 ]);
 
 function assertNonBlank(value: string | undefined, field: string): string {

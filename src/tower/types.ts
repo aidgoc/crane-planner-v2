@@ -36,7 +36,13 @@ export interface IndicativeProvenance {
     readonly basis: string;
 }
 
-export type Provenance = SourcedProvenance | IndicativeProvenance;
+/** A value entered or imported by the user, not sourced from a manufacturer document. */
+export interface UserSuppliedProvenance {
+    readonly kind: "user";
+    readonly basis: string;
+}
+
+export type Provenance = SourcedProvenance | IndicativeProvenance | UserSuppliedProvenance;
 
 /** A numeric value with sourced provenance. */
 export interface SourcedNumber {
@@ -83,6 +89,28 @@ export interface LoadChartRow {
     readonly jibM: SourcedNumber;
     readonly minRadiusM: SourcedNumber;
     readonly points: readonly LoadChartPoint[];
+}
+
+/** A single radius/capacity point supplied by the user (no source registry required). */
+export interface UserLoadChartPoint {
+    readonly radiusM: number;
+    readonly capacityT: number;
+}
+
+/** A load-chart row supplied by the user for a single jib configuration. */
+export interface UserLoadChartRow {
+    readonly jibM: number;
+    readonly minRadiusM: number;
+    readonly points: readonly UserLoadChartPoint[];
+}
+
+/** A crane defined entirely by a user-supplied load chart (not in the catalogue). */
+export interface UserSuppliedCrane {
+    readonly id: string;
+    readonly name: string;
+    readonly modelId: ModelId;
+    readonly craneType: "trolley-jib";
+    readonly loadChart: readonly UserLoadChartRow[];
 }
 
 export interface HeightUnderHookByJibRange {

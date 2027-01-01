@@ -36,9 +36,17 @@ export function createPropertiesPanelMarkup(): string {
             <fieldset id="crane-fields" aria-labelledby="crane-section-heading" disabled>
                 <p class="field-note" id="sample-note" hidden>Example values for the synthetic sample site. Not recommendations. The 5 m height clearance is INDICATIVE. The high-rise height check is expected to FAIL and the low-rise one to need REVIEW; no real catalogue crane can pass this check today because the relevant freestanding heights are not stated.</p>
                 <div id="tower-fields">
-                    <label class="field">Crane <select id="crane-select"></select></label>
-                    <label class="field">Jib length (m) <select id="jib-select" aria-describedby="jib-note"></select></label>
-                    <p class="field-note" id="jib-note">The starting jib length is INDICATIVE, not a manufacturer recommendation.</p>
+                    <label class="field">Chart source
+                        <select id="chart-source-select">
+                            <option value="catalogue">Catalogue crane</option>
+                            <option value="user-supplied">User-supplied chart</option>
+                        </select>
+                    </label>
+                    <div id="catalogue-crane-fields">
+                        <label class="field">Crane <select id="crane-select"></select></label>
+                        <label class="field">Jib length (m) <select id="jib-select" aria-describedby="jib-note"></select></label>
+                        <p class="field-note" id="jib-note">The starting jib length is INDICATIVE, not a manufacturer recommendation.</p>
+                    </div>
                     <div class="field-pair">
                         <label class="field">Mast X, east (m) <input id="mast-x" type="number" step="any"></label>
                         <label class="field">Mast Y, north (m) <input id="mast-y" type="number" step="any"></label>
@@ -74,6 +82,34 @@ export function createPropertiesPanelMarkup(): string {
                         <input id="tie-in-spacing-m" type="number" min="0.1" step="any" aria-describedby="tie-in-spacing-note">
                     </label>
                     <p class="field-note" id="tie-in-spacing-note">Optional INDICATIVE spacing rule for level generation only, not manufacturer tie-in positions or structural design. Leave empty to disable level generation. Software safety limits: 0.1 m minimum spacing and 100 generated levels; these are not engineering limits.</p>
+                    <div id="user-supplied-chart-fields" hidden>
+                        <label class="field">Crane name <input id="user-crane-name" type="text"></label>
+                        <label class="field">Model ID <input id="user-crane-model-id" type="text"></label>
+                        <div class="field-pair">
+                            <label class="field">Jib length (m) <input id="user-crane-jib-m" type="number" min="0" step="any"></label>
+                            <label class="field">Min radius (m) <input id="user-crane-min-radius-m" type="number" min="0" step="any"></label>
+                        </div>
+                        <label class="field">Load chart (radius m, capacity t)
+                            <table id="user-load-chart-table">
+                                <thead>
+                                    <tr>
+                                        <th>Radius (m)</th>
+                                        <th>Capacity (t)</th>
+                                        <th></th>
+                                    </tr>
+                                </thead>
+                                <tbody id="user-load-chart-rows">
+                                </tbody>
+                            </table>
+                        </label>
+                        <div class="field-pair">
+                            <button class="primary-button" type="button" id="user-add-chart-row">Add row</button>
+                            <button class="primary-button" type="button" id="user-remove-chart-row">Remove last</button>
+                        </div>
+                        <label class="field">Import CSV <input id="user-csv-import" type="file" accept=".csv"></label>
+                        <p class="field-note" id="user-csv-note">CSV must use the header: radiusM,capacityT</p>
+                        <p class="planner-error" id="user-chart-error" role="alert" hidden></p>
+                    </div>
                 </div>
                 <div id="mobile-fields" hidden>
                     <p class="field-note">Boom pivot offset 0.8 m and pivot height 2.5 m are INDICATIVE (not manufacturer dimensions).</p>
