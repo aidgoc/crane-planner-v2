@@ -6,6 +6,7 @@ import {
     type BoomClearanceResult,
 } from "../mobile/minDistance";
 import { evaluateMobileLift } from "../mobile/liftCheck";
+import { evaluateMobileStability } from "../mobile/stabilityCheck";
 import { MAX_SWEEP_SAMPLES, sweepBoomClearance, type SwingSweepResult } from "../mobile/swingSweep";
 import {
     evaluateTowerPlan,
@@ -260,6 +261,11 @@ export function createPlannerController({
         setY: requireElement<HTMLInputElement>(root, "#mobile-set-y"),
         loadT: requireElement<HTMLInputElement>(root, "#mobile-load-t"),
         riggingT: requireElement<HTMLInputElement>(root, "#mobile-rigging-t"),
+        craneWeightT: requireElement<HTMLInputElement>(root, "#mobile-crane-weight-t"),
+        lengthSpreadM: requireElement<HTMLInputElement>(root, "#mobile-outrigger-length"),
+        widthSpreadM: requireElement<HTMLInputElement>(root, "#mobile-outrigger-width"),
+        padAreaM2: requireElement<HTMLInputElement>(root, "#mobile-pad-area"),
+        allowableBearingTM2: requireElement<HTMLInputElement>(root, "#mobile-allowable-bearing"),
     };
 
     const catalogue = loadTowerCatalogue();
@@ -426,6 +432,38 @@ export function createPlannerController({
             } else liftDetail = lift.message;
         }
         const liftRow = resultRow(lift?.status ?? "NOT_CHECKED", "Lift check", [liftDetail]);
+        const groundFields = [
+            mobileInputs.craneWeightT, mobileInputs.lengthSpreadM, mobileInputs.widthSpreadM,
+            mobileInputs.padAreaM2, mobileInputs.allowableBearingTM2,
+        ];
+        const groundReady = !emptyLiftField && groundFields.every((input) => input.value.trim() !== "");
+        const stability = groundReady
+            ? evaluateMobileStability({
+                  craneM: { x: Number(mobileInputs.x.value), y: Number(mobileInputs.y.value) },
+                  pickM: { x: Number(mobileInputs.pickX.value), y: Number(mobileInputs.pickY.value) },
+                  setM: { x: Number(mobileInputs.setX.value), y: Number(mobileInputs.setY.value) },
+                  craneWeightT: Number(mobileInputs.craneWeightT.value),
+                  loadT: Number(mobileInputs.loadT.value),
+                  riggingT: Number(mobileInputs.riggingT.value),
+                  lengthSpreadM: Number(mobileInputs.lengthSpreadM.value),
+                  widthSpreadM: Number(mobileInputs.widthSpreadM.value),
+                  padAreaM2: Number(mobileInputs.padAreaM2.value),
+                  allowableBearingTM2: Number(mobileInputs.allowableBearingTM2.value),
+              })
+            : null;
+        const stabilityLines = ["Enter the pick, set, load and rigging above, then the crane weight, outrigger spreads, pad area and allowable ground pressure."];
+        if (stability) {
+            stabilityLines.length = 0;
+            stabilityLines.push(stability.message);
+            if (stability.maxPressureKPa !== null) {
+                stabilityLines.push(
+                    `Largest pad pressure ${stability.maxPressureKPa.toFixed(1)} kPa on pad ${stability.governingPad} against ${stability.allowableKPa!.toFixed(1)} kPa allowed: ${(stability.utilisation! * 100).toFixed(1)}% used. Smallest pad reaction ${stability.minReactionT!.toFixed(2)} t, largest ${stability.maxReactionT!.toFixed(2)} t. Total weight ${stability.totalWeightT!.toFixed(1)} t, load radius ${stability.loadRadiusM!.toFixed(2)} m.`,
+                );
+            }
+            stabilityLines.push("Inputs are USER INPUT. Pad reactions and pressure are STANDARD STATICS (rigid plate, four pads). Crane weight is taken at the outrigger centre and the load in the worst direction.");
+            stabilityLines.push("A PASS covers pad lift-off and ground pressure only. It is not the manufacturer's tipping stability or load-chart rating. Wind and dynamic effects are not modelled, and taking the crane weight at the outrigger centre can be non-conservative.");
+        }
+        const stabilityRow = resultRow(stability?.status ?? "NOT_CHECKED", "Ground bearing and stability", stabilityLines);
         const readout = document.createElement("div");
         readout.className = "clearance-readout";
         readout.dataset.status = sweep ? sweep.overallStatus : clearance.overallStatus;
@@ -501,6 +539,7 @@ export function createPlannerController({
         results.replaceChildren(
             readout,
             liftRow,
+            stabilityRow,
             ...obstacleRows,
             ...skippedRows,
             textElement(
