@@ -163,7 +163,7 @@ export function drawMobilePlan(
     const scaleBarY = HEIGHT_PX - 12;
     const scalePath = `M${formatPx(scaleBarEndX - scaleBarM * scale)} ${scaleBarY - 5} `
         + `v5 H${scaleBarEndX} v-5`;
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 ${WIDTH_PX} ${HEIGHT_PX}" `
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${WIDTH_PX} ${HEIGHT_PX}" `
         + `width="${WIDTH_PX}" height="${HEIGHT_PX}" font-family="sans-serif" font-size="16">
 <rect width="${WIDTH_PX}" height="${HEIGHT_PX}" fill="#fff"/>
 ${shapes.join("\n")}

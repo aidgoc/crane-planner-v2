@@ -88,6 +88,19 @@ describe("mobile report (M9)", () => {
         expect(html.toLowerCase()).not.toContain("safe");
     });
 
+    it("gives the plan diagram a four-value viewBox so it scales when printed", () => {
+        const { data } = createReport();
+        const viewBox = data.planView?.svgContent?.match(/^<svg[^>]*\sviewBox="([^"]*)"/)?.[1];
+        const values = (viewBox ?? "").trim().split(/\s+/).map(Number);
+
+        expect(values).toHaveLength(4);
+        expect(values.every(Number.isFinite)).toBe(true);
+        expect(values.slice(0, 2)).toEqual([0, 0]);
+        expect(values[2]).toBeGreaterThan(0);
+        expect(values[3]).toBeGreaterThan(0);
+        expect(() => generateReportHtml(data)).not.toThrow();
+    });
+
     it("marks an absent lift entry as NOT_CHECKED", () => {
         const scene = importSiteFromDxf(HIGH_RISE_SAMPLE.dxf, { name: HIGH_RISE_SAMPLE.name });
         const boom = {
