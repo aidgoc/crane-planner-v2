@@ -30,6 +30,7 @@ function createReport() {
         powerLineClearanceM: HIGH_RISE_SAMPLE.lift.clearanceM,
     });
     const liftInput = {
+        chartSetupConfirmed: true,
         craneM: { x: 0, y: 0 },
         pickM: { x: 6, y: 8 },
         setM: { x: 9, y: 12 },
@@ -65,6 +66,8 @@ describe("mobile report (M9)", () => {
         );
         expect(rows.find((row) => row.label === "Load and rigging")?.value)
             .toBe("20 t load + 1 t rigging and hook block = 21 t");
+        expect(rows.find((row) => row.label === "Chart setup")?.value)
+            .toBe("Confirmed by the user: 80 t counterweight, 7.8 m outrigger width, full outriggers, 360° working sector.");
         for (const item of clearance.obstacles) {
             expect(rows.find((row) => row.label === item.label)?.status).toBe(item.status);
             expect(rows.find((row) => row.label === item.label)).toMatchObject({

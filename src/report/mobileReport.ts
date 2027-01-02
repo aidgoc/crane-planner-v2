@@ -1,4 +1,4 @@
-import { GMK5250L_1_CHART_CONFIGURATION, MOBILE_CRANE_CHART_SOURCE } from "../mobile/capacity";
+import { describeMobileCraneChartConfiguration, GMK5250L_1_CHART_CONFIGURATION, MOBILE_CRANE_CHART_SOURCE } from "../mobile/capacity";
 import type { MobileLiftCheckInput, MobileLiftCheckResult } from "../mobile/liftCheck";
 import type { BoomClearanceResult, MobileBoomPose } from "../mobile/minDistance";
 import { INDICATIVE_BOOM_PIVOT_HEIGHT_M, INDICATIVE_BOOM_PIVOT_OFFSET_M } from "../mobile/minDistance";
@@ -101,6 +101,12 @@ function liftRows(input: MobileReportInput): ReportMetricRow[] {
 
     if (lift && liftInput) {
         rows.push(entered("Load and rigging", loadDescription(lift, liftInput)));
+        rows.push(entered(
+            "Chart setup",
+            liftInput.chartSetupConfirmed
+                ? `Confirmed by the user: ${describeMobileCraneChartConfiguration()}.`
+                : "Not confirmed. Capacity not checked.",
+        ));
     }
     if (input.buildingClearanceM !== null) {
         rows.push(entered("Building clearance limit", metres(input.buildingClearanceM)));

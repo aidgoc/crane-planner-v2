@@ -555,6 +555,7 @@ export function createPlannerController({
                       boomLengthM,
                       loadT: Number(mobileInputs.loadT.value),
                       riggingT: Number(mobileInputs.riggingT.value),
+                      chartSetupConfirmed: mobileInputs.chartSetupConfirmed.checked,
                   }
                 : undefined;
             assessedMobile = {
