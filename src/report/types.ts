@@ -12,7 +12,7 @@ export type ReportStatus =
     | "NOT_CHECKED"
     | "INCOMPLETE";
 
-export type ReportSourceStatus = "SOURCED" | "INDICATIVE" | "LEGACY" | "NOT_STATED" | "UNKNOWN";
+export type ReportSourceStatus = "SOURCED" | "INDICATIVE" | "LEGACY" | "NOT_STATED" | "UNKNOWN" | "USER_INPUT";
 
 export interface ReportMetadata {
     readonly product: ReportProduct;

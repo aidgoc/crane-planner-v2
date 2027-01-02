@@ -3,7 +3,10 @@ import type { PlanCheck, TowerPlanInput, TowerPlanResult } from "../planning/tow
 import { describeLiftLoad } from "../tower/liftLoad";
 import type { LiftLoad } from "../tower/liftLoad";
 import { SIMULATED_WIND_ASSUMPTION } from "../tower/pick";
-import type { PickEvaluationResult } from "../tower/pick";
+import type {
+    PickEvaluationResult,
+    UserPickEvaluationResult,
+} from "../tower/pick";
 import type { CraneCatalogueEntry, SourceMetadata } from "../tower/types";
 import { STATUS_SEVERITY } from "./reportBuilder";
 import { drawTowerPlan } from "./towerPlanSvg";
@@ -43,11 +46,26 @@ function inputRows({ input, plan, load }: TowerReportInput): ReportMetricRow[] {
     ];
 }
 
-function capacityRow(pick: PickEvaluationResult, crane: CraneCatalogueEntry): ReportMetricRow {
+function capacityRow(
+    pick: PickEvaluationResult | UserPickEvaluationResult,
+    crane: CraneCatalogueEntry,
+): ReportMetricRow {
     const label = "Load against crane capacity";
     if ("message" in pick) {
         return { label, value: `Capacity was not assessed: ${pick.message}`, status: pick.status, source: "Capacity check", sourceStatus: "UNKNOWN" };
     }
+
+    // User-supplied charts carry USER_INPUT provenance and are never labelled SOURCED.
+    if (!("sourceId" in pick.capacityProvenance)) {
+        return {
+            label,
+            value: `${Number(pick.loadT.toFixed(3))} t against ${pick.windFactor === 1 ? `${pick.capacityT.toFixed(2)} t capacity` : `${pick.capacityT.toFixed(2)} t capacity and ${pick.adjustedCapacityT.toFixed(2)} t wind-adjusted capacity`}: ${pick.utilisationPct.toFixed(1)}% used. Chart radius ${metres(pick.chartRadiusM)} for a ${metres(pick.requestedRadiusM)} hook radius.`,
+            status: pick.status,
+            source: "User-supplied load chart",
+            sourceStatus: "USER_INPUT",
+        };
+    }
+
     const source = crane.sources[pick.capacityProvenance.sourceId];
     return {
         label,
@@ -78,7 +96,7 @@ function summarise(rows: readonly ReportMetricRow[]): string {
     return `${passed} of ${rows.length} checks pass.${open.length > 0 ? ` Not passed: ${open.join("; ")}.` : ""} This covers the listed checks only, not overall lift feasibility.`;
 }
 
-function windAssumption(pick: PickEvaluationResult): string {
+function windAssumption(pick: PickEvaluationResult | UserPickEvaluationResult): string {
     if (pick.effectiveWindKmh === null) return "No wind value was applied. Wind suitability has not been established.";
     if (pick.windFactor === 1) return "No simulated wind reduction was applied at the recorded wind speed. This does not establish that wind conditions are suitable for lifting.";
     return `${SIMULATED_WIND_ASSUMPTION.kind}, ${SIMULATED_WIND_ASSUMPTION.provenance}: ${SIMULATED_WIND_ASSUMPTION.note}`;
@@ -94,7 +112,9 @@ function assumptions({ input, plan, load }: TowerReportInput): string[] {
         "Each mass (payload, rigging and lifting attachments, hook block) is counted once. Do not add the hook block if the chart already deducts it.",
         ...("message" in plan.pick
             ? [`Capacity was not assessed: ${plan.pick.message}`]
-            : ["Capacity is taken from the published chart for the selected jib, at the requested radius or the next larger published radius. Nothing is interpolated.", windAssumption(plan.pick)]),
+            : !("sourceId" in plan.pick.capacityProvenance)
+                ? ["Capacity is taken from the user-supplied load chart for the selected jib, at the requested radius or the next larger published radius. Nothing is interpolated.", windAssumption(plan.pick)]
+                : ["Capacity is taken from the published chart for the selected jib, at the requested radius or the next larger published radius. Nothing is interpolated.", windAssumption(plan.pick)]),
         SLEW_RADIUS_NOTE,
         ...(scene.powerLines.length > 0
             ? ["Power lines are treated as running north-south without end. Confirm the required distance with the electricity authority."]
@@ -107,11 +127,13 @@ function assumptions({ input, plan, load }: TowerReportInput): string[] {
 function sources({ input, plan }: TowerReportInput): string[] {
     const { crane, scene } = input;
     const ids = new Set<string>();
-    if (!("message" in plan.pick)) ids.add(plan.pick.capacityProvenance.sourceId);
+    if (!("message" in plan.pick) && "sourceId" in plan.pick.capacityProvenance) {
+        ids.add(plan.pick.capacityProvenance.sourceId);
+    }
     const cited = Object.entries(crane.sources).filter(([id]) => ids.has(id));
     const height = resolveHeightUnderHookM(crane, input.jibM);
     const heightSource = Object.entries(crane.sources).find(([id]) => height.provenance.includes(`(${id})`));
-    return [
+    const sourceNotes: string[] = [
         ...cited.map(([, source]) => `${source.section ?? "Load chart"}: ${describeSource(source)}.`),
         ...(cited.length > 0 ? CHART_NOTES[crane.id]?.(input.jibM) ?? [] : []),
         height.valueM !== null && heightSource
@@ -120,6 +142,14 @@ function sources({ input, plan }: TowerReportInput): string[] {
         ...("value" in crane.freestandingHeightM ? [] : ["Freestanding height: not stated in the manufacturer document."]),
         `Site drawing: ${scene.name}.`,
     ];
+
+    // User-supplied charts are reported with USER_INPUT provenance and no
+    // catalogue source reference.
+    if (!("message" in plan.pick) && !("sourceId" in plan.pick.capacityProvenance)) {
+        sourceNotes.unshift("Load chart: User-supplied load chart.");
+    }
+
+    return sourceNotes;
 }
 
 export function buildTowerReport(report: TowerReportInput): ReportData {

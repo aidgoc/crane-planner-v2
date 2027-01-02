@@ -9,17 +9,22 @@
  * This module does not evaluate multiple picks, select cranes, use
  * coordinates, render UI or assemble reports.
  */
-import { capacityAt } from "./capacity";
+import { capacityAt, capacityAtUserChart } from "./capacity";
 import type {
     CapacityLookupFailure,
     CapacityLookupIssue,
+    CapacityLookupMethod,
     CapacityLookupSuccess,
+    UserCapacityLookupSuccess,
 } from "./capacity";
 import type {
     CraneCatalogueEntry,
     CraneId,
+    CraneSourceId,
     ModelId,
     Provenance,
+    SourceMetadata,
+    UserSuppliedCrane,
 } from "./types";
 
 export type PickEvaluationStatus =
@@ -84,6 +89,26 @@ export interface PickEvaluationSuccess
     readonly utilisationPct: number;
 }
 
+/**
+ * A PASS or FAIL result for a user-supplied chart evaluation. Inherits the
+ * selected chart point and `USER_INPUT` provenance from the capacity lookup.
+ */
+export interface UserPickEvaluationSuccess
+    extends Omit<UserCapacityLookupSuccess, "status"> {
+    readonly status: "PASS" | "FAIL";
+    readonly pickId: string | null;
+    readonly loadT: number;
+    readonly effectiveWindKmh: number | null;
+    readonly windFactor: number;
+    readonly windAssumption: SimulatedWindAssumption;
+    readonly adjustedCapacityT: number;
+    readonly utilisationPct: number;
+}
+
+export type UserPickEvaluationResult =
+    | UserPickEvaluationSuccess
+    | PickEvaluationFailure;
+
 export interface PickEvaluationFailure {
     readonly status: Exclude<PickEvaluationStatus, "PASS" | "FAIL">;
     readonly issue: PickEvaluationIssue;
@@ -110,6 +135,8 @@ export type PickEvaluationResult =
     | PickEvaluationFailure;
 
 interface PickFailureContext {
+    readonly craneId: CraneId;
+    readonly modelId: ModelId;
     readonly loadT?: number | null;
     readonly requestedRadiusM?: number | null;
     readonly effectiveWindKmh?: number | null;
@@ -137,20 +164,19 @@ function pickIdOrNull(pick: PickInput): string | null {
 }
 
 function failure(
-    crane: CraneCatalogueEntry,
+    context: PickFailureContext,
     pickId: string | null,
     status: PickEvaluationFailure["status"],
     issue: PickEvaluationIssue,
     message: string,
-    context: PickFailureContext = {},
 ): PickEvaluationFailure {
     return {
         status,
         issue,
         message,
         pickId,
-        craneId: crane.id,
-        modelId: crane.modelId,
+        craneId: context.craneId,
+        modelId: context.modelId,
         loadT: context.loadT ?? null,
         requestedRadiusM: context.requestedRadiusM ?? null,
         effectiveWindKmh: context.effectiveWindKmh ?? null,
@@ -167,19 +193,15 @@ function failure(
 }
 
 function capacityFailure(
-    crane: CraneCatalogueEntry,
     pickId: string | null,
     capacity: CapacityLookupFailure,
     loadT: number,
     effectiveWindKmh: number | null,
 ): PickEvaluationFailure {
     return failure(
-        crane,
-        pickId,
-        capacity.status,
-        capacity.issue,
-        capacity.message,
         {
+            craneId: capacity.craneId,
+            modelId: capacity.modelId,
             loadT,
             requestedRadiusM: capacity.requestedRadiusM,
             effectiveWindKmh,
@@ -187,6 +209,10 @@ function capacityFailure(
             usedDefaultJib: capacity.usedDefaultJib,
             defaultJibProvenance: capacity.defaultJibProvenance,
         },
+        pickId,
+        capacity.status,
+        capacity.issue,
+        capacity.message,
     );
 }
 
@@ -228,6 +254,102 @@ function validateWind(selection: WindSelection): ResolvedWind | null {
 }
 
 /**
+ * Shared post-capacity evaluation for both catalogue and user-supplied charts.
+ *
+ * Applies wind derating, validates derived values, and determines PASS or FAIL.
+ * This is used by both `evaluatePick` (catalogue) and `evaluatePickUserChart`
+ * (user-supplied) so the wind/PASS/FAIL logic is never duplicated.
+ */
+/**
+ * Common shape readable from both catalogue and user-supplied capacity results.
+ */
+interface PickCapacitySource {
+    readonly capacityT: number;
+    readonly requestedRadiusM: number;
+    readonly jibM: number;
+    readonly usedDefaultJib: boolean;
+    readonly defaultJibProvenance: Provenance | null;
+    readonly chartRadiusM: number;
+    readonly method: CapacityLookupMethod;
+    readonly chartRadiusProvenance: Provenance;
+    readonly capacityProvenance: Provenance;
+    readonly sourceId: CraneSourceId | null;
+    readonly source: SourceMetadata | null;
+}
+
+function applyPickVerdict(
+    craneId: CraneId,
+    modelId: ModelId,
+    capacity: PickCapacitySource,
+    pick: PickInput,
+    pickId: string | null,
+    wind: ResolvedWind,
+): PickEvaluationFailure | (PickCapacitySource & {
+    readonly status: "PASS" | "FAIL";
+    readonly pickId: string | null;
+    readonly loadT: number;
+    readonly effectiveWindKmh: number | null;
+    readonly windFactor: number;
+    readonly windAssumption: SimulatedWindAssumption;
+    readonly adjustedCapacityT: number;
+    readonly utilisationPct: number;
+}) {
+    const adjustedCapacityT = capacity.capacityT * wind.factor;
+
+    if (!Number.isFinite(adjustedCapacityT) || adjustedCapacityT <= 0) {
+        return failure(
+            {
+                craneId,
+                modelId,
+                loadT: pick.loadT,
+                requestedRadiusM: capacity.requestedRadiusM,
+                effectiveWindKmh: wind.effectiveWindKmh,
+                jibM: capacity.jibM,
+                usedDefaultJib: capacity.usedDefaultJib,
+                defaultJibProvenance: capacity.defaultJibProvenance,
+            },
+            pickId,
+            "INVALID",
+            "non-finite-derived-value",
+            "The wind-adjusted available capacity is not a finite positive number.",
+        );
+    }
+
+    const utilisationPct = (pick.loadT / adjustedCapacityT) * 100;
+
+    if (!Number.isFinite(utilisationPct)) {
+        return failure(
+            {
+                craneId,
+                modelId,
+                loadT: pick.loadT,
+                requestedRadiusM: capacity.requestedRadiusM,
+                effectiveWindKmh: wind.effectiveWindKmh,
+                jibM: capacity.jibM,
+                usedDefaultJib: capacity.usedDefaultJib,
+                defaultJibProvenance: capacity.defaultJibProvenance,
+            },
+            pickId,
+            "INVALID",
+            "non-finite-derived-value",
+            "The pick utilisation is not a finite number.",
+        );
+    }
+
+    return {
+        ...capacity,
+        status: pick.loadT <= adjustedCapacityT ? "PASS" : "FAIL",
+        pickId,
+        loadT: pick.loadT,
+        effectiveWindKmh: wind.effectiveWindKmh,
+        windFactor: wind.factor,
+        windAssumption: SIMULATED_WIND_ASSUMPTION,
+        adjustedCapacityT,
+        utilisationPct,
+    };
+}
+
+/**
  * Evaluates one pick against a validated tower-crane catalogue entry.
  *
  * Precedence is deterministic: unsupported crane type, invalid load, invalid
@@ -244,7 +366,7 @@ export function evaluatePick(
 
     if (crane.craneType !== "trolley-jib") {
         return failure(
-            crane,
+            { craneId: crane.id, modelId: crane.modelId },
             pickId,
             "UNSUPPORTED",
             "unsupported-crane-type",
@@ -258,15 +380,16 @@ export function evaluatePick(
         pick.loadT <= 0
     ) {
         return failure(
-            crane,
+            {
+                craneId: crane.id,
+                modelId: crane.modelId,
+                loadT: finiteNumberOrNull(pick.loadT),
+                requestedRadiusM: finiteNumberOrNull(pick.radiusM),
+            },
             pickId,
             "INVALID",
             "invalid-load",
             "The requested load must be a finite positive number in tonnes.",
-            {
-                loadT: finiteNumberOrNull(pick.loadT),
-                requestedRadiusM: finiteNumberOrNull(pick.radiusM),
-            },
         );
     }
 
@@ -274,15 +397,16 @@ export function evaluatePick(
 
     if (wind === null) {
         return failure(
-            crane,
+            {
+                craneId: crane.id,
+                modelId: crane.modelId,
+                loadT: pick.loadT,
+                requestedRadiusM: finiteNumberOrNull(pick.radiusM),
+            },
             pickId,
             "INVALID",
             "invalid-wind",
             "The effective wind speed must be a finite number greater than or equal to zero kilometres per hour.",
-            {
-                loadT: pick.loadT,
-                requestedRadiusM: finiteNumberOrNull(pick.radiusM),
-            },
         );
     }
 
@@ -290,7 +414,6 @@ export function evaluatePick(
 
     if (capacity.status !== "OK") {
         return capacityFailure(
-            crane,
             pickId,
             capacity,
             pick.loadT,
@@ -298,57 +421,86 @@ export function evaluatePick(
         );
     }
 
-    const adjustedCapacityT = capacity.capacityT * wind.factor;
-
-    if (!Number.isFinite(adjustedCapacityT) || adjustedCapacityT <= 0) {
-        return failure(
-            crane,
-            pickId,
-            "INVALID",
-            "non-finite-derived-value",
-            "The wind-adjusted available capacity is not a finite positive number.",
-            {
-                loadT: pick.loadT,
-                requestedRadiusM: capacity.requestedRadiusM,
-                effectiveWindKmh: wind.effectiveWindKmh,
-                jibM: capacity.jibM,
-                usedDefaultJib: capacity.usedDefaultJib,
-                defaultJibProvenance: capacity.defaultJibProvenance,
-            },
-        );
-    }
-
-    const utilisationPct = (pick.loadT / adjustedCapacityT) * 100;
-
-    if (!Number.isFinite(utilisationPct)) {
-        return failure(
-            crane,
-            pickId,
-            "INVALID",
-            "non-finite-derived-value",
-            "The pick utilisation is not a finite number.",
-            {
-                loadT: pick.loadT,
-                requestedRadiusM: capacity.requestedRadiusM,
-                effectiveWindKmh: wind.effectiveWindKmh,
-                jibM: capacity.jibM,
-                usedDefaultJib: capacity.usedDefaultJib,
-                defaultJibProvenance: capacity.defaultJibProvenance,
-            },
-        );
-    }
-
-    return {
-        ...capacity,
-        status: pick.loadT <= adjustedCapacityT ? "PASS" : "FAIL",
+    return applyPickVerdict(
+        crane.id,
+        crane.modelId,
+        capacity,
+        pick,
         pickId,
-        loadT: pick.loadT,
-        effectiveWindKmh: wind.effectiveWindKmh,
-        windFactor: wind.factor,
-        windAssumption: SIMULATED_WIND_ASSUMPTION,
-        adjustedCapacityT,
-        utilisationPct,
-    };
+        wind,
+    ) as PickEvaluationResult;
+}
+
+/**
+ * Evaluates one pick against a user-supplied load chart.
+ *
+ * Shares wind derating, derived-value validation, and PASS/FAIL determination
+ * with `evaluatePick` via `applyPickVerdict`. The capacity lookup uses
+ * `capacityAtUserChart`, which applies the same next-larger-radius, no
+ * interpolation behaviour as catalogue charts.
+ */
+export function evaluatePickUserChart(
+    crane: UserSuppliedCrane,
+    pick: PickInput,
+    configuration?: PickConfiguration,
+): UserPickEvaluationResult {
+    const pickId = pickIdOrNull(pick);
+
+    if (
+        typeof pick.loadT !== "number" ||
+        !Number.isFinite(pick.loadT) ||
+        pick.loadT <= 0
+    ) {
+        return failure(
+            {
+                craneId: crane.id,
+                modelId: crane.modelId,
+                loadT: finiteNumberOrNull(pick.loadT),
+                requestedRadiusM: finiteNumberOrNull(pick.radiusM),
+            },
+            pickId,
+            "INVALID",
+            "invalid-load",
+            "The requested load must be a finite positive number in tonnes.",
+        );
+    }
+
+    const wind = validateWind(selectWind(pick, configuration));
+
+    if (wind === null) {
+        return failure(
+            {
+                craneId: crane.id,
+                modelId: crane.modelId,
+                loadT: pick.loadT,
+                requestedRadiusM: finiteNumberOrNull(pick.radiusM),
+            },
+            pickId,
+            "INVALID",
+            "invalid-wind",
+            "The effective wind speed must be a finite number greater than or equal to zero kilometres per hour.",
+        );
+    }
+
+    const capacity = capacityAtUserChart(crane, pick.radiusM, configuration?.jibM);
+
+    if (capacity.status !== "OK") {
+        return capacityFailure(
+            pickId,
+            capacity,
+            pick.loadT,
+            wind.effectiveWindKmh,
+        );
+    }
+
+    return applyPickVerdict(
+        crane.id,
+        crane.modelId,
+        capacity,
+        pick,
+        pickId,
+        wind,
+    ) as UserPickEvaluationResult;
 }
 
 /**
