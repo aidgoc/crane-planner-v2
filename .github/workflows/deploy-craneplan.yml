@@ -38,7 +38,8 @@ jobs:
       - run: npx vite build --base=/
       - name: Check the build uses the root base path
         run: |
-          if grep -rq "crane-planner-v2/" dist; then echo "build still references the Pages base path"; exit 1; fi
+          if grep -Eq '(src|href)="/crane-planner-v2/' dist/index.html; then echo "build still references the Pages base path"; exit 1; fi
+          if ! grep -Eq '(src|href)="/assets/' dist/index.html; then echo "build does not reference root-based assets"; exit 1; fi
           test -f dist/index.html
       - run: tar -C dist -czf site.tgz .
 
