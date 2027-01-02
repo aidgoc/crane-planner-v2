@@ -4,7 +4,9 @@ import {
     INDICATIVE_BOOM_PIVOT_HEIGHT_M,
     INDICATIVE_BOOM_PIVOT_OFFSET_M,
     type BoomClearanceResult,
+    type MobileBoomPose,
 } from "../mobile/minDistance";
+import { evaluateMobileLift } from "../mobile/liftCheck";
 import { MAX_SWEEP_SAMPLES, sweepBoomClearance, type SwingSweepResult } from "../mobile/swingSweep";
 import {
     evaluateTowerPlan,
@@ -21,8 +23,8 @@ import { computeSceneBoundsM, type SceneBoundingBoxM, type SiteScene } from "../
 import { createSceneStore, type SceneStore } from "../scene/sceneStore";
 import type { DxfLengthUnit } from "../scene/units";
 import { importSiteFromDxf } from "../site/dxfImporter";
-import { buildTowerReport, openReportPrintWindow } from "../report";
-import type { TowerReportInput } from "../report";
+import { buildMobileReport, buildTowerReport, openReportPrintWindow } from "../report";
+import type { MobileReportInput, TowerReportInput } from "../report";
 import { loadTowerCatalogue } from "../tower/catalogue";
 import { assessedLoadT, describeLiftLoad } from "../tower/liftLoad";
 import type { LiftLoad, LiftLoadMode } from "../tower/liftLoad";
@@ -228,6 +230,7 @@ export function createPlannerController({
     const reportAuthor = requireElement<HTMLInputElement>(root, "#report-author");
     const reportError = requireElement<HTMLElement>(root, "#report-error");
     let assessed: Omit<TowerReportInput, "author" | "date"> | null = null;
+    let assessedMobile: Omit<MobileReportInput, "author" | "date"> | null = null;
     const inputs = {
         mastX: requireElement<HTMLInputElement>(root, "#mast-x"),
         mastY: requireElement<HTMLInputElement>(root, "#mast-y"),
@@ -253,6 +256,13 @@ export function createPlannerController({
         sweepStartDeg: requireElement<HTMLInputElement>(root, "#mobile-sweep-start"),
         sweepEndDeg: requireElement<HTMLInputElement>(root, "#mobile-sweep-end"),
         sweepStepDeg: requireElement<HTMLInputElement>(root, "#mobile-sweep-step"),
+        pickX: requireElement<HTMLInputElement>(root, "#mobile-pick-x"),
+        pickY: requireElement<HTMLInputElement>(root, "#mobile-pick-y"),
+        setX: requireElement<HTMLInputElement>(root, "#mobile-set-x"),
+        setY: requireElement<HTMLInputElement>(root, "#mobile-set-y"),
+        loadT: requireElement<HTMLInputElement>(root, "#mobile-load-t"),
+        riggingT: requireElement<HTMLInputElement>(root, "#mobile-rigging-t"),
+        chartSetupConfirmed: requireElement<HTMLInputElement>(root, "#mobile-chart-setup"),
     };
 
     const catalogue = loadTowerCatalogue();
@@ -394,7 +404,32 @@ export function createPlannerController({
         onEnd: () => { dragStart = null; },
     };
 
-    const showMobileResults = (clearance: BoomClearanceResult, sweep?: SwingSweepResult): void => {
+    const showMobileResults = (clearance: BoomClearanceResult, sweep?: SwingSweepResult): ReturnType<typeof evaluateMobileLift> | null => {
+        const liftFields = [mobileInputs.pickX, mobileInputs.pickY, mobileInputs.setX, mobileInputs.setY, mobileInputs.loadT, mobileInputs.riggingT];
+        const emptyLiftField = liftFields.some((input) => input.value.trim() === "");
+        const lift = emptyLiftField
+            ? null
+            : evaluateMobileLift({
+                  craneM: { x: Number(mobileInputs.x.value), y: Number(mobileInputs.y.value) },
+                  pickM: { x: Number(mobileInputs.pickX.value), y: Number(mobileInputs.pickY.value) },
+                  setM: { x: Number(mobileInputs.setX.value), y: Number(mobileInputs.setY.value) },
+                  boomLengthM: Number(mobileInputs.boomLengthM.value),
+                  loadT: Number(mobileInputs.loadT.value),
+                  riggingT: Number(mobileInputs.riggingT.value),
+                  chartSetupConfirmed: mobileInputs.chartSetupConfirmed.checked,
+              });
+        let liftDetail = "Enter pick, set, load and rigging to check the lift.";
+        if (lift) {
+            if (lift.status === "PASS" || lift.status === "FAIL") {
+                const point = lift.governingPoint === "set" ? "Set" : "Pick";
+                const otherRadius = lift.governingPoint === "set" ? lift.pickRadiusM : lift.setRadiusM;
+                const radiusDescription = lift.method === "NEXT_LARGER"
+                    ? `next larger published radius ${lift.chartRadiusM!.toFixed(0)} m`
+                    : `chart radius ${lift.chartRadiusM!.toFixed(0)} m (exact)`;
+                liftDetail = `${point} point governs: ${lift.requiredRadiusM!.toFixed(3)} m (${point === "Set" ? "pick" : "set"} ${otherRadius!.toFixed(3)} m). ${radiusDescription}. ${formatNumber(lift.totalT!)} t against ${lift.capacityT!.toFixed(1)} t: ${(lift.utilisation! * 100).toFixed(1)}% used. ${lift.source.document}, page ${lift.source.page}.`;
+            } else liftDetail = lift.message;
+        }
+        const liftRow = resultRow(lift?.status ?? "NOT_CHECKED", "Lift check", [liftDetail]);
         const readout = document.createElement("div");
         readout.className = "clearance-readout";
         readout.dataset.status = sweep ? sweep.overallStatus : clearance.overallStatus;
@@ -458,7 +493,7 @@ export function createPlannerController({
             const detail = item.collides
                 ? `Gap: 0.000 m (collides; ${limitText}).`
                 : item.highlightRed
-                  ? `Gap: ${item.distanceM.toFixed(3)} m — ${item.shortfallM.toFixed(3)} m below ${limitText}.`
+                  ? `Gap: ${item.distanceM.toFixed(3)} m, ${item.shortfallM.toFixed(3)} m below ${limitText}.`
                   : `Gap: ${item.distanceM.toFixed(3)} m (${limitText}).`;
             return resultRow(item.status, item.label, [detail]);
         });
@@ -469,6 +504,7 @@ export function createPlannerController({
 
         results.replaceChildren(
             readout,
+            liftRow,
             ...obstacleRows,
             ...skippedRows,
             textElement(
@@ -480,6 +516,7 @@ export function createPlannerController({
             textElement("p", MOBILE_SCOPE_NOTE, "field-note"),
             textElement("p", PLANNING_DISCLAIMER, "results-disclaimer"),
         );
+        return lift;
     };
 
     const recalculateMobile = (scene: SiteScene): void => {
@@ -504,6 +541,35 @@ export function createPlannerController({
             ? null
             : readOptional(mobileInputs.powerLineClearanceM, "power-line clearance (0 m or more)", (value) => value >= 0);
 
+        const assessMobile = (
+            boom: MobileBoomPose,
+            clearance: BoomClearanceResult,
+            lift: ReturnType<typeof evaluateMobileLift> | null,
+            sweep?: SwingSweepResult,
+        ): void => {
+            const liftInput = lift
+                ? {
+                      craneM: positionM,
+                      pickM: { x: Number(mobileInputs.pickX.value), y: Number(mobileInputs.pickY.value) },
+                      setM: { x: Number(mobileInputs.setX.value), y: Number(mobileInputs.setY.value) },
+                      boomLengthM,
+                      loadT: Number(mobileInputs.loadT.value),
+                      riggingT: Number(mobileInputs.riggingT.value),
+                      chartSetupConfirmed: mobileInputs.chartSetupConfirmed.checked,
+                  }
+                : undefined;
+            assessedMobile = {
+                scene,
+                boom,
+                clearance,
+                sweep,
+                lift,
+                liftInput,
+                buildingClearanceM,
+                powerLineClearanceM,
+            };
+        };
+
         if (mobileSweepEnabled.checked) {
             const startSlewDeg = readRequired(mobileInputs.sweepStartDeg, "the pick slew angle");
             const endSlewDeg = readRequired(mobileInputs.sweepEndDeg, "the set slew angle");
@@ -523,7 +589,14 @@ export function createPlannerController({
                 spanDeg: sweep.spanDeg,
             });
             viewport.addObject(craneObject);
-            showMobileResults(sweep.worstResult, sweep);
+            const lift = showMobileResults(sweep.worstResult, sweep);
+            assessMobile(
+                { positionM, boomLengthM, boomRadiusM, elevationDeg, slewDeg: sweep.worstSlewDeg },
+                sweep.worstResult,
+                lift,
+                sweep,
+            );
+            reportControls.hidden = false;
             return;
         }
 
@@ -536,7 +609,9 @@ export function createPlannerController({
         });
         craneObject = buildMobileBoomGroup(clearance);
         viewport.addObject(craneObject);
-        showMobileResults(clearance);
+        const lift = showMobileResults(clearance);
+        assessMobile({ positionM, boomLengthM, boomRadiusM, elevationDeg, slewDeg }, clearance, lift);
+        reportControls.hidden = false;
     };
 
     const recalculate = (): void => {
@@ -545,6 +620,7 @@ export function createPlannerController({
         results.replaceChildren();
         resultMessage.textContent = "";
         assessed = null;
+        assessedMobile = null;
         reportControls.hidden = true;
         reportError.hidden = true;
 
@@ -570,6 +646,8 @@ export function createPlannerController({
             assessed = { input, plan, load, slewDeg };
             reportControls.hidden = false;
         } catch (error) {
+            assessedMobile = null;
+            reportControls.hidden = true;
             resultMessage.textContent = errorMessage(error);
         } finally {
             setMovingCrane(movingCrane);
@@ -577,14 +655,17 @@ export function createPlannerController({
     };
 
     const openReport = (): void => {
-        if (!assessed) return;
+        if (plannerMode === "mobile" ? !assessedMobile : !assessed) return;
         const author = reportAuthor.value.trim();
         const now = new Date();
         const date = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((part) => String(part).padStart(2, "0")).join("-");
         reportError.hidden = true;
         try {
             if (author === "") throw new RangeError("Enter who prepared the report.");
-            if (!openReportPrintWindow(buildTowerReport({ ...assessed, author, date }))) {
+            const report = plannerMode === "mobile"
+                ? buildMobileReport({ ...assessedMobile!, author, date })
+                : buildTowerReport({ ...assessed!, author, date });
+            if (!openReportPrintWindow(report)) {
                 throw new Error("The browser blocked the report window. Allow pop-ups for this page, then try again.");
             }
         } catch (error) {
