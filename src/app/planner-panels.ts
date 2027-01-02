@@ -1,3 +1,5 @@
+import { SIMULATED_WIND_ASSUMPTION } from "../tower/pick";
+
 export function createProjectPanelMarkup(): string {
     return `
         <section class="planner-section" id="site-section" tabindex="-1" aria-labelledby="site-section-heading">
@@ -62,7 +64,8 @@ export function createPropertiesPanelMarkup(): string {
                         <input id="slew-deg" type="number" step="any" aria-describedby="slew-note">
                     </label>
                     <p class="field-note" id="slew-note">Turns the drawing only. The checks cover the full circle.</p>
-                    <label class="field">Wind (km/h, optional) <input id="wind-kmh" type="number" min="0" step="any"></label>
+                    <label class="field">Wind (km/h, optional) <input id="wind-kmh" type="number" min="0" step="any" aria-describedby="wind-note"></label>
+                    <p class="field-note" id="wind-note">INDICATIVE project assumption: at ${SIMULATED_WIND_ASSUMPTION.thresholdKmh} km/h or more, chart capacity is multiplied by ${SIMULATED_WIND_ASSUMPTION.aboveThresholdFactor}. Not a manufacturer wind limit. The crane's in-service wind limit is not checked.</p>
                     <label class="field" id="clearance-field" hidden>Power-line clearance (m), INDICATIVE
                         <input id="clearance-m" type="number" min="0" step="any">
                     </label>
