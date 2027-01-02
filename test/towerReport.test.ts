@@ -135,4 +135,41 @@ describe("tower report (T10)", () => {
         expect(svg).not.toContain("<b a=");
         expect(data.assumptions).toContain("Site import warning: Units assumed");
     });
+
+    it("includes the DGOC logo and uses an explicit projectName override when provided", () => {
+        const loaded = loadTowerCatalogue();
+        if (!loaded.ok) throw new Error("catalogue");
+        const crane = loaded.catalogue.cranes.find((entry) => entry.id === "potain-mct-88");
+        if (!crane) throw new Error("crane");
+        const { lift } = LOW_RISE_SAMPLE;
+        const load: LiftLoad = { mode: "payload_only", payloadT: 2 };
+        const input: TowerPlanInput = {
+            scene: importSiteFromDxf(LOW_RISE_SAMPLE.dxf, { name: LOW_RISE_SAMPLE.name }),
+            crane,
+            jibM: 30,
+            positionM: { x: lift.mastX, y: lift.mastY },
+            loadT: assessedLoadT(load),
+            radiusM: lift.radiusM,
+            windKmh: null,
+            powerLineClearanceM: lift.clearanceM,
+            heightClearanceM: lift.heightClearanceM,
+        };
+        const plan = evaluateTowerPlan(input);
+        const data = buildTowerReport({
+            input,
+            plan,
+            load,
+            slewDeg: 90,
+            projectName: "Client Tower <Plot A>",
+            author: "Ajit",
+            date: "2026-12-29",
+        });
+        const html = generateReportHtml(data);
+
+        expect(data.metadata.projectName).toBe("Client Tower <Plot A>");
+        expect(html).toContain('class="report-logo"');
+        expect(html).toContain("Client Tower &lt;Plot A&gt;");
+        expect(html).not.toContain("Client Tower <Plot A>");
+        expect(html).toContain('<body class="compact">');
+    });
 });

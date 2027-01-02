@@ -234,7 +234,10 @@ function rowStatus(title: string): string | undefined {
 }
 
 describe("planner controller", () => {
-    beforeEach(() => { document.body.innerHTML = ""; });
+    beforeEach(() => {
+        document.body.innerHTML = "";
+        window.localStorage.removeItem("crane-planner-v2:report-author");
+    });
 
     it("loads the sample site and shows a cited pick result with the school", () => {
         const viewport = setup();
@@ -327,17 +330,32 @@ describe("planner controller", () => {
         expect(controls.hidden).toBe(true);
         field("#load-low-rise").click();
         expect(controls.hidden).toBe(false);
+        expect(field("#report-project").value).toBe("DGOC low-rise sample site (synthetic)");
         button.click();
         expect(error.textContent).toBe("Enter who prepared the report.");
         expect(open).not.toHaveBeenCalled();
 
+        field("#report-project").value = "   ";
         field("#report-author").value = "Test Author";
+        button.click();
+        expect(error.textContent).toBe("Enter a project name.");
+        expect(open).not.toHaveBeenCalled();
+
+        field("#report-project").value = "Custom Demo Project <1>";
         enter("#mast-x", "41");
         button.click();
         expect(error.hidden).toBe(true);
         const html = String(write.mock.calls[0]?.[0]);
-        for (const text of ["Test Author", "DGOC low-rise sample site (synthetic)", "X 41 m east", "Payload only: 2 t"]) expect(html).toContain(text);
+        for (const text of [
+            'class="report-logo"',
+            "Test Author",
+            "Custom Demo Project &lt;1&gt;",
+            "X 41 m east",
+            "Payload only: 2 t",
+        ]) expect(html).toContain(text);
+        expect(html).not.toContain("Custom Demo Project <1>");
 
+        // Re-check popup-blocked, empty load, and mobile mode on the active controller
         open.mockReturnValue(null);
         button.click();
         expect(error.textContent).toContain("Allow pop-ups");
@@ -347,6 +365,13 @@ describe("planner controller", () => {
         element<HTMLButtonElement>('[data-planner-mode="mobile"]').click();
         expect(controls.hidden).toBe(true);
         expect(viewport.objects.length).toBeGreaterThan(0);
+
+        // Remembers last entered author for the next session
+        document.body.innerHTML = "";
+        setup();
+        expect(field("#report-author").value).toBe("Test Author");
+        field("#load-low-rise").click();
+        expect(field("#report-project").value).toBe("DGOC low-rise sample site (synthetic)");
         open.mockRestore();
     });
 

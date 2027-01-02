@@ -48,6 +48,8 @@ describe("S7 — Shared A4 print-ready HTML report helper", () => {
         const html = generateReportHtml(makeBaseReport());
 
         expect(html.split(PLANNING_DISCLAIMER).length - 1).toBeGreaterThanOrEqual(2);
+        expect(html).toContain('class="report-logo"');
+        expect(html).toContain('aria-label="DGOC logo"');
         expect(html).toContain("DGOC Mobile Crane Planner");
         expect(html).toContain("@page { size: A4;");
         expect(html).toContain("print-color-adjust: exact");

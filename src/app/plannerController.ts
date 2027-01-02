@@ -225,9 +225,26 @@ export function createPlannerController({
     const loadModeSelect = requireElement<HTMLSelectElement>(root, "#load-mode");
     const suspendedFields = requireElement<HTMLElement>(root, "#suspended-fields");
     const reportControls = requireElement<HTMLElement>(root, "#report-controls");
+    const reportProject = requireElement<HTMLInputElement>(root, "#report-project");
     const reportAuthor = requireElement<HTMLInputElement>(root, "#report-author");
     const reportError = requireElement<HTMLElement>(root, "#report-error");
-    let assessed: Omit<TowerReportInput, "author" | "date"> | null = null;
+    const REPORT_AUTHOR_STORAGE_KEY = "crane-planner-v2:report-author";
+    const readStoredAuthor = (): string => {
+        try {
+            return window.localStorage.getItem(REPORT_AUTHOR_STORAGE_KEY) ?? "";
+        } catch {
+            return "";
+        }
+    };
+    const writeStoredAuthor = (author: string): void => {
+        try {
+            window.localStorage.setItem(REPORT_AUTHOR_STORAGE_KEY, author);
+        } catch {
+            // Storage may be blocked in private/restricted browser contexts.
+        }
+    };
+    reportAuthor.value = readStoredAuthor();
+    let assessed: Omit<TowerReportInput, "projectName" | "author" | "date"> | null = null;
     const inputs = {
         mastX: requireElement<HTMLInputElement>(root, "#mast-x"),
         mastY: requireElement<HTMLInputElement>(root, "#mast-y"),
@@ -367,8 +384,8 @@ export function createPlannerController({
         interactionHint.textContent = movingCrane
             ? "Drag to move the crane. Esc to stop."
             : isPlan
-              ? "Drag to pan; scroll or pinch to zoom."
-              : "Orbit · pan · zoom";
+                ? "Drag to pan; scroll or pinch to zoom."
+                : "Orbit · pan · zoom";
     };
 
     const setMovingCrane = (on: boolean): void => {
@@ -403,8 +420,8 @@ export function createPlannerController({
         const minText = minDistance === null
             ? "No obstacles checked"
             : sweep
-              ? `${minDistance.toFixed(3)} m at ${sweep.worstSlewDeg.toFixed(1)}°`
-              : `${minDistance.toFixed(3)} m`;
+                ? `${minDistance.toFixed(3)} m at ${sweep.worstSlewDeg.toFixed(1)}°`
+                : `${minDistance.toFixed(3)} m`;
         const nearest = sweep ? sweep.worstObstacle : clearance.nearestObstacle;
         const nearestText = nearest
             ? `${sweep ? "Critical (smallest margin to its limit)" : "Nearest"}: ${nearest.label} (${nearest.distanceM.toFixed(3)} m)`
@@ -415,12 +432,12 @@ export function createPlannerController({
         const summaryStatus = collides
             ? "Collision (0.000 m)"
             : underClearance
-              ? "Below clearance limit"
-              : overallStatus === "PASS"
-                ? "Meets clearance limits"
-                : sweep && sweep.guaranteedMarginM !== null && sweep.guaranteedMarginM < 0
-                  ? "Not guaranteed between samples"
-                  : "Threshold not checked";
+                ? "Below clearance limit"
+                : overallStatus === "PASS"
+                    ? "Meets clearance limits"
+                    : sweep && sweep.guaranteedMarginM !== null && sweep.guaranteedMarginM < 0
+                        ? "Not guaranteed between samples"
+                        : "Threshold not checked";
 
         const badge = textElement("span", overallStatus.replaceAll("_", " "), "check-status");
         const valueEl = textElement("span", minText, "clearance-readout-value");
@@ -433,21 +450,21 @@ export function createPlannerController({
             textElement("p", `${summaryStatus}. ${nearestText}`),
             ...(sweep
                 ? [
-                      textElement(
-                          "p",
-                          `Sweep ${formatNumber(sweep.startSlewDeg, 1)}° → ${formatNumber(sweep.endSlewDeg, 1)}° (step ${formatNumber(sweep.stepDeg, 1)}°, ${sweep.coarseSampleCount} coarse / ${sweep.totalEvaluations} total evaluations). The boom turns directly from pick to set: ${formatNumber(Math.abs(sweep.spanDeg), 1)}° ${sweep.spanDeg < 0 ? "clockwise" : "counter-clockwise"}.`,
-                          "field-note",
-                      ),
-                      ...(sweep.capReached
-                          ? [
-                                textElement(
-                                    "p",
-                                    `Warning: refinement stopped at the ${MAX_SWEEP_SAMPLES}-evaluation limit, so clearance between samples is not guaranteed. Use a larger step or a shorter swing.`,
-                                    "field-note",
-                                ),
-                            ]
-                          : []),
-                  ]
+                    textElement(
+                        "p",
+                        `Sweep ${formatNumber(sweep.startSlewDeg, 1)}° → ${formatNumber(sweep.endSlewDeg, 1)}° (step ${formatNumber(sweep.stepDeg, 1)}°, ${sweep.coarseSampleCount} coarse / ${sweep.totalEvaluations} total evaluations). The boom turns directly from pick to set: ${formatNumber(Math.abs(sweep.spanDeg), 1)}° ${sweep.spanDeg < 0 ? "clockwise" : "counter-clockwise"}.`,
+                        "field-note",
+                    ),
+                    ...(sweep.capReached
+                        ? [
+                            textElement(
+                                "p",
+                                `Warning: refinement stopped at the ${MAX_SWEEP_SAMPLES}-evaluation limit, so clearance between samples is not guaranteed. Use a larger step or a shorter swing.`,
+                                "field-note",
+                            ),
+                        ]
+                        : []),
+                ]
                 : []),
         );
 
@@ -458,8 +475,8 @@ export function createPlannerController({
             const detail = item.collides
                 ? `Gap: 0.000 m (collides; ${limitText}).`
                 : item.highlightRed
-                  ? `Gap: ${item.distanceM.toFixed(3)} m — ${item.shortfallM.toFixed(3)} m below ${limitText}.`
-                  : `Gap: ${item.distanceM.toFixed(3)} m (${limitText}).`;
+                    ? `Gap: ${item.distanceM.toFixed(3)} m — ${item.shortfallM.toFixed(3)} m below ${limitText}.`
+                    : `Gap: ${item.distanceM.toFixed(3)} m (${limitText}).`;
             return resultRow(item.status, item.label, [detail]);
         });
 
@@ -583,15 +600,18 @@ export function createPlannerController({
 
     const openReport = (): void => {
         if (!assessed) return;
+        const projectName = reportProject.value.trim();
         const author = reportAuthor.value.trim();
         const now = new Date();
         const date = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((part) => String(part).padStart(2, "0")).join("-");
         reportError.hidden = true;
         try {
+            if (projectName === "") throw new RangeError("Enter a project name.");
             if (author === "") throw new RangeError("Enter who prepared the report.");
-            if (!openReportPrintWindow(buildTowerReport({ ...assessed, author, date }))) {
+            if (!openReportPrintWindow(buildTowerReport({ ...assessed, projectName, author, date }))) {
                 throw new Error("The browser blocked the report window. Allow pop-ups for this page, then try again.");
             }
+            writeStoredAuthor(author);
         } catch (error) {
             reportError.textContent = errorMessage(error);
             reportError.hidden = false;
@@ -642,6 +662,7 @@ export function createPlannerController({
         viewport.addObject(nextSite);
         viewport.frameBounds(computeSceneBoundsM(scene));
         store.setScene(scene);
+        reportProject.value = scene.name;
 
         for (const input of Object.values(inputs)) input.value = "";
         setLoadMode("payload_only");
