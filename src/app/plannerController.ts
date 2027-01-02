@@ -597,6 +597,14 @@ export function createPlannerController({
             results.appendChild(
                 resultRow(pick.status, "Load against crane capacity", describePick(pick, chart, lift.load)),
             );
+            // Visible USER INPUT badge so the provenance is unambiguous.
+            if (!("sourceId" in pick.capacityProvenance)) {
+                const badge = document.createElement("span");
+                badge.className = "badge badge-user-input";
+                badge.textContent = "USER INPUT";
+                badge.title = "Load chart supplied by the user, not from a manufacturer catalogue.";
+                results.appendChild(badge);
+            }
         }
         results.appendChild(
             textElement(
@@ -705,14 +713,92 @@ export function createPlannerController({
 
             if (assessedUserChart !== null) {
                 const { chart, pick, load } = assessedUserChart;
-                const radiusM = pick.requestedRadiusM ?? 0;
                 const loadT = assessedLoadT(load);
-                const capacityT = pick.capacityT ?? 0;
-                const adjustedCapacityT = pick.adjustedCapacityT ?? 0;
-                const utilisationPct = pick.utilisationPct ?? 0;
                 const windFactor = pick.windFactor ?? 1;
-                const chartRadiusM = pick.chartRadiusM ?? 0;
-                const status = pick.status;
+
+                // A failed capacity lookup has no usable capacity or chart radius
+                // (capacityT is null on failure, a number on success).
+                // Report the failure accurately instead of fabricating zero values.
+                if (pick.capacityT === null) {
+                    const capacityLine = `Capacity was not assessed: ${pick.message}. Requested radius ${(pick.requestedRadiusM ?? 0).toFixed(2)} m is outside the user-supplied chart range.`;
+                    const reportData = {
+                        metadata: {
+                            product: "tower-planner" as const,
+                            title: "Tower crane lift check",
+                            projectName: store.getScene()?.name ?? "Untitled project",
+                            author,
+                            date,
+                        },
+                        layout: "compact" as const,
+                        verdict: "FAIL" as const,
+                        verdictSummary: `Capacity check: ${pick.status}. ${capacityLine}`,
+                        sections: [
+                            {
+                                heading: "Lift",
+                                rows: [
+                                    {
+                                        label: "Crane",
+                                        value: `${chart.name}, ${chart.loadChart[0]?.jibM ?? 0} m jib`,
+                                        status: "INFO" as const,
+                                        source: "User-supplied crane",
+                                        sourceStatus: "USER_INPUT" as const,
+                                    },
+                                    {
+                                        label: "Load",
+                                        value: describeLiftLoad(load),
+                                        status: "INFO" as const,
+                                        source: "Entered by the user",
+                                        sourceStatus: "INDICATIVE" as const,
+                                    },
+                                    {
+                                        label: "Hook radius",
+                                        value: `${(pick.requestedRadiusM ?? 0).toFixed(2)} m`,
+                                        status: "INFO" as const,
+                                        source: "Entered by the user",
+                                        sourceStatus: "INDICATIVE" as const,
+                                    },
+                                    {
+                                        label: "Wind",
+                                        value: inputs.windKmh.value.trim() === "" ? "Not entered" : `${Number(inputs.windKmh.value.trim())} km/h`,
+                                        status: "INFO" as const,
+                                        source: "Entered by the user",
+                                        sourceStatus: "INDICATIVE" as const,
+                                    },
+                                ],
+                            },
+                            {
+                                heading: "Checks",
+                                rows: [
+                                    {
+                                        label: "Load against crane capacity",
+                                        value: capacityLine,
+                                        status: pick.status,
+                                        source: "User-supplied load chart",
+                                        sourceStatus: "USER_INPUT" as const,
+                                    },
+                                ],
+                            },
+                        ],
+                        assumptions: [
+                            "Capacity is taken from the user-supplied load chart for the selected jib, at the requested radius or the next larger published radius. Nothing is interpolated.",
+                            ...(windFactor !== 1
+                                ? [`Wind derating applied: factor ${windFactor}. This is a project assumption, not a manufacturer-published limit.`]
+                                : []),
+                        ],
+                        sources: ["Load chart: User-supplied load chart."],
+                    } as ReportData;
+                    if (!openReportPrintWindow(reportData)) {
+                        throw new Error("The browser blocked the report window. Allow pop-ups for this page, then try again.");
+                    }
+                    return;
+                }
+
+                // Pick succeeded: capacityT is a number.
+                const radiusM = pick.requestedRadiusM;
+                const capacityT = pick.capacityT;
+                const adjustedCapacityT = pick.adjustedCapacityT;
+                const utilisationPct = pick.utilisationPct;
+                const chartRadiusM = pick.chartRadiusM;
                 const method = pick.method ?? "EXACT";
 
                 const capacityLine = windFactor === 1
@@ -843,7 +929,9 @@ export function createPlannerController({
 
     const renderChartRows = (): void => {
         userLoadChartRows.replaceChildren();
-        for (const point of userChartPoints) {
+        for (let rowIndex = 0; rowIndex < userChartPoints.length; rowIndex += 1) {
+            const point = userChartPoints[rowIndex];
+            if (point === undefined) continue;
             const tr = document.createElement("tr");
             const radiusTd = document.createElement("td");
             const radiusInput = document.createElement("input");
@@ -853,10 +941,17 @@ export function createPlannerController({
             radiusInput.addEventListener("change", () => {
                 const v = Number(radiusInput.value);
                 if (Number.isFinite(v)) {
-                    userChartPoints = userChartPoints.map((p) =>
-                        p === point ? { radiusM: v, capacityT: p.capacityT } : p,
+                    userChartPoints = userChartPoints.map((p, index) =>
+                        index === rowIndex
+                            ? { radiusM: v, capacityT: p.capacityT }
+                            : p,
                     );
                     renderChartRows();
+                    recalculate();
+                    const inputs = userLoadChartRows.querySelectorAll("input");
+                    if (inputs[rowIndex * 2]) {
+                        (inputs[rowIndex * 2] as HTMLInputElement).focus();
+                    }
                 }
             });
             radiusTd.appendChild(radiusInput);
@@ -869,10 +964,17 @@ export function createPlannerController({
             capacityInput.addEventListener("change", () => {
                 const v = Number(capacityInput.value);
                 if (Number.isFinite(v)) {
-                    userChartPoints = userChartPoints.map((p) =>
-                        p === point ? { radiusM: p.radiusM, capacityT: v } : p,
+                    userChartPoints = userChartPoints.map((p, index) =>
+                        index === rowIndex
+                            ? { radiusM: p.radiusM, capacityT: v }
+                            : p,
                     );
                     renderChartRows();
+                    recalculate();
+                    const inputs = userLoadChartRows.querySelectorAll("input");
+                    if (inputs[rowIndex * 2 + 1]) {
+                        (inputs[rowIndex * 2 + 1] as HTMLInputElement).focus();
+                    }
                 }
             });
             capacityTd.appendChild(capacityInput);

@@ -119,6 +119,22 @@ export function validateUserSuppliedCrane(
             continue;
         }
 
+        if (point.radiusM <= 0) {
+            errors.push({
+                path: `${base}.radiusM`,
+                message: "must be a finite number greater than zero.",
+            });
+            continue;
+        }
+
+        if (input.minRadiusM !== null && point.radiusM < input.minRadiusM) {
+            errors.push({
+                path: `${base}.radiusM`,
+                message: `must be at least the minimum radius of ${input.minRadiusM} m.`,
+            });
+            continue;
+        }
+
         if (previousRadius !== null && point.radiusM <= previousRadius) {
             errors.push({
                 path: `${base}.radiusM`,

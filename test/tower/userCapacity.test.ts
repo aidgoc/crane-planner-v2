@@ -212,6 +212,80 @@ describe("user-supplied chart validation", () => {
             expect(result.errors.some((e) => e.path === "minRadiusM")).toBe(true);
         }
     });
+
+    test("rejects zero radius", () => {
+        const result = validateChart(30, 3, [
+            { radiusM: 0, capacityT: 5 },
+        ]);
+        expect(result.ok).toBe(false);
+        if (!result.ok) {
+            expect(result.errors.some((e) =>
+                e.path === "points[0].radiusM" &&
+                e.message === "must be a finite number greater than zero.",
+            )).toBe(true);
+        }
+    });
+
+    test("rejects negative radius", () => {
+        const result = validateChart(30, 3, [
+            { radiusM: -5, capacityT: 5 },
+        ]);
+        expect(result.ok).toBe(false);
+        if (!result.ok) {
+            expect(result.errors.some((e) =>
+                e.path === "points[0].radiusM" &&
+                e.message === "must be a finite number greater than zero.",
+            )).toBe(true);
+        }
+    });
+
+    test("rejects radius below minRadiusM", () => {
+        const result = validateChart(30, 10, [
+            { radiusM: 5, capacityT: 5 },
+        ]);
+        expect(result.ok).toBe(false);
+        if (!result.ok) {
+            expect(result.errors.some((e) =>
+                e.path === "points[0].radiusM" &&
+                e.message === "must be at least the minimum radius of 10 m.",
+            )).toBe(true);
+        }
+    });
+
+    test("accepts radius exactly at minRadiusM", () => {
+        const result = validateChart(30, 10, [
+            { radiusM: 10, capacityT: 5 },
+        ]);
+        expect(result.ok).toBe(true);
+    });
+
+    test("rejects later point below minRadiusM", () => {
+        const result = validateChart(30, 10, [
+            { radiusM: 10, capacityT: 5 },
+            { radiusM: 8, capacityT: 4 },
+        ]);
+        expect(result.ok).toBe(false);
+        if (!result.ok) {
+            expect(result.errors.some((e) =>
+                e.path === "points[1].radiusM" &&
+                e.message === "must be at least the minimum radius of 10 m.",
+            )).toBe(true);
+        }
+    });
+
+    test("rejects later point below previous radius even when above minRadiusM", () => {
+        const result = validateChart(30, 3, [
+            { radiusM: 10, capacityT: 5 },
+            { radiusM: 8, capacityT: 4 },
+        ]);
+        expect(result.ok).toBe(false);
+        if (!result.ok) {
+            expect(result.errors.some((e) =>
+                e.path === "points[1].radiusM" &&
+                e.message === "must be strictly greater than the previous radius.",
+            )).toBe(true);
+        }
+    });
 });
 
 describe("CSV parsing", () => {
@@ -389,6 +463,36 @@ describe("user-supplied capacity lookup", () => {
         }
     });
 
+    test("returns null capacity and radius for out-of-range radius (no fabricated zeros)", () => {
+        const result = capacityAtUserChart(chart, 28, 30);
+        expect(result.status).toBe("OUT_OF_RANGE");
+        if (result.status !== "OK") {
+            expect(result.capacityT).toBeNull();
+            expect(result.chartRadiusM).toBeNull();
+            expect(result.method).toBeNull();
+        }
+    });
+
+    test("returns null capacity and radius for radius below minimum", () => {
+        const result = capacityAtUserChart(chart, 2, 30);
+        expect(result.status).toBe("OUT_OF_RANGE");
+        if (result.status !== "OK") {
+            expect(result.capacityT).toBeNull();
+            expect(result.chartRadiusM).toBeNull();
+            expect(result.method).toBeNull();
+        }
+    });
+
+    test("returns null capacity and radius for invalid radius", () => {
+        const result = capacityAtUserChart(chart, 0, 30);
+        expect(result.status).toBe("INVALID");
+        if (result.status !== "OK") {
+            expect(result.capacityT).toBeNull();
+            expect(result.chartRadiusM).toBeNull();
+            expect(result.method).toBeNull();
+        }
+    });
+
     test("retains USER_INPUT provenance", () => {
         const result = capacityAtUserChart(chart, 20, 30);
         expect(result.status).toBe("OK");
@@ -456,5 +560,16 @@ describe("user-supplied pick evaluation", () => {
             windKmh: null,
         });
         expect(result.status).toBe("INVALID");
+    });
+
+    test("out-of-range radius produces failed pick with no capacity", () => {
+        const result = evaluatePickUserChart(chart, {
+            radiusM: 28,
+            loadT: 2,
+            windKmh: null,
+        });
+        expect(result.status).toBe("OUT_OF_RANGE");
+        expect(result.capacityT).toBeNull();
+        expect(result.chartRadiusM).toBeNull();
     });
 });
