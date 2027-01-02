@@ -1,3 +1,7 @@
+import { describeMobileCraneChartConfiguration, getMobileCraneChartSource } from "../mobile/capacity";
+
+const mobileChartSource = getMobileCraneChartSource();
+
 export function createProjectPanelMarkup(): string {
     return `
         <section class="planner-section" id="site-section" tabindex="-1" aria-labelledby="site-section-heading">
@@ -87,6 +91,10 @@ export function createPropertiesPanelMarkup(): string {
                     </div>
                     <fieldset class="field-group">
                         <legend>Lift check</legend>
+                        <label class="field-checkbox">
+                            <input id="mobile-chart-setup" type="checkbox">
+                            Crane is set up as the chart: ${describeMobileCraneChartConfiguration()}. ${mobileChartSource.document}, page ${mobileChartSource.page}.
+                        </label>
                         <div class="field-pair">
                             <label class="field">Pick X, east (m) <input id="mobile-pick-x" type="number" step="any"></label>
                             <label class="field">Pick Y, north (m) <input id="mobile-pick-y" type="number" step="any"></label>

@@ -31,6 +31,15 @@ export const GMK5250L_1_CHART_CONFIGURATION = CHART.configuration;
 export const MOBILE_CRANE_CHART_SOURCE = CHART.source;
 export const MOBILE_CRANE_RADIUS_MATCH_TOLERANCE_M = 1e-9;
 
+export function describeMobileCraneChartConfiguration(): string {
+    const configuration = CHART.configuration;
+    return `${configuration.counterweightT} t counterweight, ${configuration.outriggerWidthM} m outrigger width, ${configuration.outriggers} outriggers, ${configuration.workingSectorDeg}° working sector`;
+}
+
+export function getMobileCraneChartSource(): MobileCraneChartSource {
+    return CHART.source;
+}
+
 /** Read-only radii and boom lengths published in the loaded chart. */
 export function getMobileCraneChartDimensions(): { readonly radiiM: readonly number[]; readonly boomLengthsM: readonly number[] } {
     return { radiiM: CHART.radiiM, boomLengthsM: CHART.boomLengthsM };
