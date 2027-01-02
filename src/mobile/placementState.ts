@@ -4,6 +4,7 @@ import type { SiteScene } from "../scene/sceneModel";
 import type { SceneStore } from "../scene/sceneStore";
 import { degToRad, distance2DM, PLANNING_DISCLAIMER, type Point2DM } from "../scene/units";
 import { lookupMobileCraneCapacity, type MobileCraneConfiguration } from "./capacity";
+import { INDICATIVE_BOOM_PIVOT_OFFSET_M } from "./minDistance";
 import { evaluateGroundBearing } from "./groundBearing";
 import {
     calculatePadReactions,
@@ -17,7 +18,6 @@ import { adaptSiteSceneToMobileObstacles, type MobileSiteObstacles } from "./sit
  * Pivot offset from crane slew centre along the boom direction (metres, ahead when positive),
  * per `data/mobile/SOURCES.md` and M6 `buildMobileBoomGeometry`.
  */
-export const MOBILE_PIVOT_OFFSET_M = 0.8;
 
 export type MobileCheckStatus = "PASS" | "FAIL" | "REVIEW" | "NOT_CHECKED";
 
@@ -39,11 +39,11 @@ export interface MobilePlacementInput {
     readonly boomRadiusM: number;
     /** Height of boom foot pivot above ground (metres); must be explicitly supplied by caller. */
     readonly boomPivotHeightM: number;
-    /** Boom pivot offset along boom direction (metres, >= 0); defaults to `MOBILE_PIVOT_OFFSET_M` (0.8 m). */
+    /** Boom pivot offset along boom direction (metres, >= 0); defaults to `INDICATIVE_BOOM_PIVOT_OFFSET_M`. */
     readonly pivotOffsetM?: number;
     /** Optional suspended load (tonnes, >= 0) for automatic M1 load-chart lookup. */
     readonly loadT?: number;
-    /** Optional M1 chart configuration override (defaults to GMK5250L-1 p. 17). */
+    /** M1 chart configuration confirmed by the caller; omitted configuration leaves capacity unchecked. */
     readonly craneConfiguration?: MobileCraneConfiguration;
     /** Required horizontal clearance to buildings (metres); user/project parameter. */
     readonly buildingClearanceM: number;
@@ -174,7 +174,7 @@ function buildBoomGeometry(input: MobilePlacementInput): {
 } {
     const slewRad = degToRad(input.slewDeg);
     const elevRad = degToRad(input.boomElevationDeg);
-    const pivotOffset = input.pivotOffsetM ?? MOBILE_PIVOT_OFFSET_M;
+    const pivotOffset = input.pivotOffsetM ?? INDICATIVE_BOOM_PIVOT_OFFSET_M;
 
     const dirX = Math.cos(slewRad);
     const dirY = Math.sin(slewRad);
@@ -410,7 +410,7 @@ export function evaluateMobilePlacement(
 
     const liftCapacity: ExternalCheckSummary = calculators.assessLiftCapacity
         ? calculators.assessLiftCapacity(input, boom.reachFromPivotM)
-        : input.loadT !== undefined
+        : input.loadT !== undefined && input.craneConfiguration !== undefined
           ? (() => {
                 const lookup = lookupMobileCraneCapacity({
                     boomLengthM: input.boomLengthM,
@@ -429,10 +429,15 @@ export function evaluateMobilePlacement(
                     detail: `${input.loadT.toFixed(2)} t vs ${lookup.capacityT.toFixed(2)} t chart capacity at ${boom.reachFromPivotM.toFixed(2)} m.`,
                 };
             })()
-          : {
-                status: "NOT_CHECKED",
-                detail: "Suspended load not supplied for M1 chart capacity lookup.",
-            };
+          : input.loadT !== undefined
+            ? {
+                  status: "NOT_CHECKED",
+                  detail: "Crane configuration not confirmed against the M1 chart.",
+              }
+            : {
+                  status: "NOT_CHECKED",
+                  detail: "Suspended load not supplied for M1 chart capacity lookup.",
+              };
 
     const allStatuses: MobileCheckStatus[] = [
         outriggerHazard.status,

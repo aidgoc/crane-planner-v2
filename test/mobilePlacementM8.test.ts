@@ -2,10 +2,11 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, test } from "vitest";
 import {
-    MOBILE_PIVOT_OFFSET_M,
     type MobilePlacementInput,
     createMobilePlacementStore,
 } from "../src/mobile/placementState";
+import { INDICATIVE_BOOM_PIVOT_OFFSET_M } from "../src/mobile/minDistance";
+import { GMK5250L_1_CHART_CONFIGURATION } from "../src/mobile/capacity";
 import { adaptSiteSceneToMobileObstacles } from "../src/mobile/siteObstacleAdapter";
 import { PLANNING_DISCLAIMER, createSceneStore } from "../src/scene";
 import { importSiteFromDxf } from "../src/site";
@@ -52,7 +53,7 @@ function makeDefaultInput(overrides: Partial<MobilePlacementInput> = {}): Mobile
     };
 }
 
-describe("M8 — Mobile placement shared state wiring & obstacle adaptation", () => {
+describe("M8: Mobile placement shared state wiring and obstacle adaptation", () => {
     test("hand check: symmetric 40 t M3 reactions = 10 t/pad and M5 boom collision on Tower A vs +100 m shifted Site B", () => {
         // HAND CHECK:
         // 1. Outriggers (M3): totalWeight = 40 t, ex = 0, ey = 0 -> each pad FL/FR/RL/RR = 40 / 4 = 10.0 t.
@@ -84,7 +85,7 @@ describe("M8 — Mobile placement shared state wiring & obstacle adaptation", ()
         const stateA = mobileStore.getState();
         expect(stateA.disclaimer).toBe(PLANNING_DISCLAIMER);
         expect(stateA.padReactions.reactions).toEqual({ FL: 10, FR: 10, RL: 10, RR: 10 });
-        expect(stateA.boomReachFromPivotM).toBeCloseTo(MOBILE_PIVOT_OFFSET_M + 15, 6);
+        expect(stateA.boomReachFromPivotM).toBeCloseTo(INDICATIVE_BOOM_PIVOT_OFFSET_M + 15, 6);
 
         const towerAA = stateA.buildingClearances.find((b) => b.id === "tower_a");
         expect(towerAA?.collides).toBe(true);
@@ -171,7 +172,7 @@ describe("M8 — Mobile placement shared state wiring & obstacle adaptation", ()
         const sceneB = importSiteFromDxf(sampleDxf, { name: "Site B" });
         const sceneStore = createSceneStore(sceneA);
 
-        const degFor15m = (Math.acos((15 - MOBILE_PIVOT_OFFSET_M) / 23.6) * 180) / Math.PI;
+        const degFor15m = (Math.acos((15 - INDICATIVE_BOOM_PIVOT_OFFSET_M) / 23.6) * 180) / Math.PI;
         const store = createMobilePlacementStore(
             sceneStore,
             makeDefaultInput({
@@ -179,6 +180,7 @@ describe("M8 — Mobile placement shared state wiring & obstacle adaptation", ()
                 boomLengthM: 23.6,
                 boomElevationDeg: degFor15m,
                 loadT: 40,
+                craneConfiguration: GMK5250L_1_CHART_CONFIGURATION,
                 allowableBearingTM2: 25,
                 padAreaM2: 2,
             }),
@@ -213,5 +215,32 @@ describe("M8 — Mobile placement shared state wiring & obstacle adaptation", ()
         });
         expect(straddleRoad.outriggerHazardStatus).toBe("FAIL");
         expect(straddleRoad.outriggerHazardNotes.some((n) => n.toLowerCase().includes("road"))).toBe(true);
+    });
+
+    test("requires a supplied M1 chart configuration before checking suspended load capacity", () => {
+        const sceneStore = createSceneStore(importSiteFromDxf(sampleDxf));
+        const degFor15m = (Math.acos((15 - INDICATIVE_BOOM_PIVOT_OFFSET_M) / 23.6) * 180) / Math.PI;
+        const input = makeDefaultInput({ loadT: 40, boomLengthM: 23.6, boomElevationDeg: degFor15m });
+        const unconfirmed = createMobilePlacementStore(sceneStore, input);
+        expect(unconfirmed.getState().liftCapacity).toEqual({
+            status: "NOT_CHECKED",
+            detail: "Crane configuration not confirmed against the M1 chart.",
+        });
+        unconfirmed.dispose();
+
+        const mismatched = createMobilePlacementStore(sceneStore, {
+            ...input,
+            craneConfiguration: { ...GMK5250L_1_CHART_CONFIGURATION, counterweightT: 60 },
+        });
+        expect(mismatched.getState().liftCapacity.status).toBe("NOT_CHECKED");
+        mismatched.dispose();
+
+        const matching = createMobilePlacementStore(sceneStore, {
+            ...input,
+            craneConfiguration: GMK5250L_1_CHART_CONFIGURATION,
+        });
+        expect(matching.getState().liftCapacity.status).toBe("PASS");
+        expect(matching.updateInput({ loadT: 46 }).liftCapacity.status).toBe("FAIL");
+        matching.dispose();
     });
 });
