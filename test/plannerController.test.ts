@@ -670,6 +670,8 @@ describe("planner controller", () => {
         change("#mobile-boom-length", "20");
         change("#mobile-boom-radius", "25");
         expect(message()).toBe("The boom tube radius (25 m) cannot be larger than the boom length (20 m).");
+        change("#mobile-boom-radius", "20.01");
+        expect(message()).toBe("The boom tube radius (20.01 m) cannot be larger than the boom length (20 m).");
         change("#mobile-boom-radius", "20");
         expect(message()).toBe("");
         change("#mobile-boom-radius", "0.5");
