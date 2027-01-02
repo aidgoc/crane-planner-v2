@@ -493,7 +493,12 @@ export function createPlannerController({
         if (boomLengthM <= 0) throw new RangeError("Enter a boom length above 0 m.");
         // A real boom has a radius, and the M8 placement module also needs one above 0.
         // The M6 function itself still accepts 0 (a line), as the M5 kernel does.
-        if (boomRadiusM <= 0) throw new RangeError("Enter a boom radius above 0 m.");
+        if (boomRadiusM <= 0) throw new RangeError("Enter a boom tube radius above 0 m.");
+        if (boomRadiusM > boomLengthM) {
+            throw new RangeError(
+                `The boom tube radius (${formatNumber(boomRadiusM)} m) cannot be larger than the boom length (${formatNumber(boomLengthM)} m).`,
+            );
+        }
         if (elevationDeg < 0 || elevationDeg > 90) throw new RangeError("Enter a boom elevation from 0° to 90°.");
         const buildingClearanceM = readOptional(
             mobileInputs.buildingClearanceM,

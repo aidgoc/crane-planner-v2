@@ -657,6 +657,29 @@ describe("planner controller", () => {
         expect(boomGroup?.userData.underClearance).toBe(true);
     });
 
+    it("rejects a boom tube radius larger than the boom length and says what the field means", () => {
+        setup();
+        field("#load-sample").click();
+        document.querySelector<HTMLButtonElement>('[data-planner-mode="mobile"]')?.click();
+        const message = (): string => document.querySelector("#result-message")?.textContent ?? "";
+        const change = (selector: string, value: string): void => {
+            const input = field(selector);
+            input.value = value;
+            input.dispatchEvent(new Event("change", { bubbles: true }));
+        };
+        change("#mobile-boom-length", "20");
+        change("#mobile-boom-radius", "25");
+        expect(message()).toBe("The boom tube radius (25 m) cannot be larger than the boom length (20 m).");
+        change("#mobile-boom-radius", "20.01");
+        expect(message()).toBe("The boom tube radius (20.01 m) cannot be larger than the boom length (20 m).");
+        change("#mobile-boom-radius", "20");
+        expect(message()).toBe("");
+        change("#mobile-boom-radius", "0.5");
+        expect(message()).toBe("");
+        expect(document.querySelector("#mobile-fields")?.textContent).toContain("Boom tube radius (m)");
+        expect(document.querySelector("#mobile-boom-radius-note")?.textContent).toContain("not the working radius");
+    });
+
     it("shows plain messages for an invalid boom length, radius or elevation, and asks for a site first", () => {
         setup();
         document.querySelector<HTMLButtonElement>('[data-planner-mode="mobile"]')?.click();
@@ -674,7 +697,7 @@ describe("planner controller", () => {
         expect(message()).toBe("Enter a boom length above 0 m.");
         change("#mobile-boom-length", "20");
         change("#mobile-boom-radius", "0");
-        expect(message()).toBe("Enter a boom radius above 0 m.");
+        expect(message()).toBe("Enter a boom tube radius above 0 m.");
         change("#mobile-boom-radius", "0.5");
         change("#mobile-elevation", "95");
         expect(message()).toBe("Enter a boom elevation from 0° to 90°.");
