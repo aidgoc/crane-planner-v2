@@ -8,6 +8,7 @@ import { calculateHorizontalDistance, type PlanPoint } from "./radius";
 
 export type MobileLiftCheckStatus = "PASS" | "FAIL" | "OUT_OF_RANGE" | "NOT_CHECKED" | "INVALID";
 export interface MobileLiftCheckInput {
+    readonly chartSetupConfirmed: boolean;
     readonly craneM: PlanPoint;
     readonly pickM: PlanPoint;
     readonly setM: PlanPoint;
@@ -42,6 +43,9 @@ export function evaluateMobileLift(input: MobileLiftCheckInput): MobileLiftCheck
     const values = [input?.craneM?.x, input?.craneM?.y, input?.pickM?.x, input?.pickM?.y, input?.setM?.x, input?.setM?.y, input?.boomLengthM, input?.loadT, input?.riggingT];
     if (values.some((value) => typeof value !== "number" || !Number.isFinite(value)) || input.loadT <= 0 || input.riggingT < 0 || input.boomLengthM <= 0) {
         return result("INVALID", "Enter finite coordinates, a boom length above 0 m, a load above 0 t and rigging of 0 t or more.");
+    }
+    if (input.chartSetupConfirmed !== true) {
+        return result("NOT_CHECKED", "Confirm the crane is set up as the chart states to check capacity.");
     }
     const pickRadiusM = calculateHorizontalDistance(input.craneM, input.pickM);
     const setRadiusM = calculateHorizontalDistance(input.craneM, input.setM);

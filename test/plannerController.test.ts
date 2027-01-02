@@ -683,6 +683,12 @@ describe("planner controller", () => {
         change("#mobile-set-x", "9"); change("#mobile-set-y", "12");
         change("#mobile-load-t", "20"); change("#mobile-rigging-t", "1");
         let liftRow = [...document.querySelectorAll<HTMLElement>(".check-row")].find((element) => element.querySelector(".check-title")?.textContent === "Lift check") ?? null;
+        expect(liftRow?.dataset.status).toBe("NOT_CHECKED");
+        expect(liftRow?.textContent).toContain("Confirm the crane is set up as the chart states to check capacity.");
+        const chartSetup = field("#mobile-chart-setup");
+        chartSetup.checked = true;
+        chartSetup.dispatchEvent(new Event("change", { bubbles: true }));
+        liftRow = [...document.querySelectorAll<HTMLElement>(".check-row")].find((element) => element.querySelector(".check-title")?.textContent === "Lift check") ?? null;
         expect(liftRow?.dataset.status).toBe("PASS");
         expect(liftRow?.textContent).toContain("Set point governs: 15.000 m (pick 10.000 m)");
 
@@ -690,6 +696,11 @@ describe("planner controller", () => {
         liftRow = [...document.querySelectorAll<HTMLElement>(".check-row")].find((element) => element.querySelector(".check-title")?.textContent === "Lift check") ?? null;
         expect(liftRow?.dataset.status).toBe("FAIL");
         expect(liftRow?.textContent).toContain("31 t against 30.5 t");
+        chartSetup.checked = false;
+        chartSetup.dispatchEvent(new Event("change", { bubbles: true }));
+        liftRow = [...document.querySelectorAll<HTMLElement>(".check-row")].find((element) => element.querySelector(".check-title")?.textContent === "Lift check") ?? null;
+        expect(liftRow?.dataset.status).toBe("NOT_CHECKED");
+        expect(liftRow?.textContent).toContain("Confirm the crane is set up as the chart states to check capacity.");
     });
 
     it("shows plain messages for an invalid boom length, radius or elevation, and asks for a site first", () => {

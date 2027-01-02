@@ -260,6 +260,7 @@ export function createPlannerController({
         setY: requireElement<HTMLInputElement>(root, "#mobile-set-y"),
         loadT: requireElement<HTMLInputElement>(root, "#mobile-load-t"),
         riggingT: requireElement<HTMLInputElement>(root, "#mobile-rigging-t"),
+        chartSetupConfirmed: requireElement<HTMLInputElement>(root, "#mobile-chart-setup"),
     };
 
     const catalogue = loadTowerCatalogue();
@@ -413,6 +414,7 @@ export function createPlannerController({
                   boomLengthM: Number(mobileInputs.boomLengthM.value),
                   loadT: Number(mobileInputs.loadT.value),
                   riggingT: Number(mobileInputs.riggingT.value),
+                  chartSetupConfirmed: mobileInputs.chartSetupConfirmed.checked,
               });
         let liftDetail = "Enter pick, set, load and rigging to check the lift.";
         if (lift) {
@@ -489,7 +491,7 @@ export function createPlannerController({
             const detail = item.collides
                 ? `Gap: 0.000 m (collides; ${limitText}).`
                 : item.highlightRed
-                  ? `Gap: ${item.distanceM.toFixed(3)} m — ${item.shortfallM.toFixed(3)} m below ${limitText}.`
+                  ? `Gap: ${item.distanceM.toFixed(3)} m, ${item.shortfallM.toFixed(3)} m below ${limitText}.`
                   : `Gap: ${item.distanceM.toFixed(3)} m (${limitText}).`;
             return resultRow(item.status, item.label, [detail]);
         });

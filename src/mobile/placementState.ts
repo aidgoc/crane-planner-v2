@@ -43,7 +43,7 @@ export interface MobilePlacementInput {
     readonly pivotOffsetM?: number;
     /** Optional suspended load (tonnes, >= 0) for automatic M1 load-chart lookup. */
     readonly loadT?: number;
-    /** Optional M1 chart configuration override (defaults to GMK5250L-1 p. 17). */
+    /** M1 chart configuration confirmed by the caller; omitted configuration leaves capacity unchecked. */
     readonly craneConfiguration?: MobileCraneConfiguration;
     /** Required horizontal clearance to buildings (metres); user/project parameter. */
     readonly buildingClearanceM: number;
@@ -410,7 +410,7 @@ export function evaluateMobilePlacement(
 
     const liftCapacity: ExternalCheckSummary = calculators.assessLiftCapacity
         ? calculators.assessLiftCapacity(input, boom.reachFromPivotM)
-        : input.loadT !== undefined
+        : input.loadT !== undefined && input.craneConfiguration !== undefined
           ? (() => {
                 const lookup = lookupMobileCraneCapacity({
                     boomLengthM: input.boomLengthM,
@@ -429,10 +429,15 @@ export function evaluateMobilePlacement(
                     detail: `${input.loadT.toFixed(2)} t vs ${lookup.capacityT.toFixed(2)} t chart capacity at ${boom.reachFromPivotM.toFixed(2)} m.`,
                 };
             })()
-          : {
-                status: "NOT_CHECKED",
-                detail: "Suspended load not supplied for M1 chart capacity lookup.",
-            };
+          : input.loadT !== undefined
+            ? {
+                  status: "NOT_CHECKED",
+                  detail: "Crane configuration not confirmed against the M1 chart.",
+              }
+            : {
+                  status: "NOT_CHECKED",
+                  detail: "Suspended load not supplied for M1 chart capacity lookup.",
+              };
 
     const allStatuses: MobileCheckStatus[] = [
         outriggerHazard.status,
