@@ -385,6 +385,11 @@ describe("planner controller", () => {
         expect(reeving.getAttribute("aria-label")).toBe("Reeving");
         expect(reeving.getAttribute("aria-describedby")).toBe("reeving-note");
         expect(reeving.closest("label")?.textContent).toContain("Reeving");
+        expect(reeving.disabled).toBe(false);
+        expect(element<HTMLOptionElement>('option[value="2-fall"]').textContent).toBe(
+            "2-fall (calculated, INDICATIVE)",
+        );
+        expect(element("#reeving-note").textContent).not.toMatch(/Issue #33/i);
     });
 
     it("restores 2-fall only for Issue #33 models and recalculates through the controller", () => {
@@ -428,8 +433,10 @@ describe("planner controller", () => {
         crane.value = "potain-mct-88";
         crane.dispatchEvent(new Event("change", { bubbles: true }));
         expect(reeving.value).toBe("4-fall");
+        expect(reeving.disabled).toBe(false);
         expect(element<HTMLOptionElement>('option[value="2-fall"]').disabled).toBe(true);
         expect(element<HTMLElement>("#reeving-note").textContent).toContain("unsupported");
+        expect(element<HTMLElement>("#reeving-note").textContent).not.toMatch(/Issue #33/i);
         expect(element("#results").textContent).toContain("3.90 t capacity");
         expect(element("#results").textContent).toContain("published 4-fall chart value");
     });
@@ -613,8 +620,14 @@ describe("planner controller", () => {
 
             const reeving = element<HTMLSelectElement>("#reeving-select");
             expect(reeving.value).toBe("4-fall");
-            expect(element<HTMLOptionElement>('option[value="2-fall"]').disabled).toBe(false);
-            expect(element<HTMLElement>("#reeving-note").textContent).toContain("derived");
+            expect(reeving.disabled).toBe(false);
+            const twoFallOption = element<HTMLOptionElement>('option[value="2-fall"]');
+            expect(twoFallOption.disabled).toBe(false);
+            expect(twoFallOption.textContent).toBe("2-fall (calculated, INDICATIVE)");
+            const note = element<HTMLElement>("#reeving-note").textContent ?? "";
+            expect(note).toContain("derived");
+            expect(note).toContain("INDICATIVE");
+            expect(note).not.toMatch(/Issue #33/i);
 
             reeving.value = "2-fall";
             reeving.dispatchEvent(new Event("change", { bubbles: true }));

@@ -16,6 +16,13 @@ const ISSUE_COMMENT_ATTRIBUTION =
     "Potain manufacturer load charts, hand-transcribed by DGOC at 300 dpi, verified by 54 monotonicity and shape tests";
 const ISSUE_COMMENT_URL =
     "https://github.com/aidgoc/crane-planner-v2/issues/33#issuecomment-8138940812";
+const escapeHtml = (raw: string) =>
+    raw
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;")
+        .replaceAll("'", "&#39;");
 
 function report(sample: SampleSite, changes: Partial<TowerPlanInput> = {}, load: LiftLoad = { mode: "payload_only", payloadT: 2 }, craneId = "potain-mct-88", craneOverride?: CraneCatalogueEntry) {
     const loaded = loadTowerCatalogue();
@@ -306,6 +313,118 @@ describe("tower report (T10)", () => {
         expect(row(data, "Load against crane capacity")?.value).toContain("Chart radius 30 m");
         expect(data.sources.join(" ")).not.toContain("not stated for a 33 m jib");
     });
+
+    it.each(["potain-mc-85a", "potain-mci85-a-b"] as const)(
+        "uses requested 34.9 m jib geometry while capacity stays on the effective 30 m jib for %s with 2-fall and wind",
+        (craneId) => {
+            const changes = {
+                jibM: 34.9,
+                radiusM: 20,
+                loadT: 2,
+                windKmh: 20,
+                reeving: "2-fall" as const,
+            };
+            const { data, plan, svg } = report(
+                LOW_RISE_SAMPLE,
+                changes,
+                undefined,
+                craneId,
+            );
+            const baseline = report(
+                LOW_RISE_SAMPLE,
+                { ...changes, jibM: 30 },
+                undefined,
+                craneId,
+            );
+
+            expect(plan.requestedJibM).toBe(34.9);
+            expect(plan.effectiveJibM).toBe(30);
+            expect(row(data, "Requested jib")?.value).toBe("34.9 m");
+            expect(row(data, "Effective jib")?.value).toBe(
+                "30 m published jib (rounded down from the requested 34.9 m jib)",
+            );
+            expect(row(data, "Crane")?.value).toContain(", 30 m jib");
+            const capacity = row(data, "Load against crane capacity");
+            expect(capacity?.status).toBe("PASS");
+            expect(capacity?.value).toContain("2 t against 2.50 t derived 2-fall capacity");
+            expect(capacity?.value).toContain("and 2.00 t wind-adjusted capacity");
+            expect(capacity?.value).toContain("Chart radius 20 m");
+            expect(row(data, "Oversail: plot boundary")?.value).toContain("1.10 m to spare");
+            expect(svg).not.toBe(baseline.svg);
+            expect(svg).toContain('data-kind="slew"');
+            expect(svg).toContain('data-kind="jib"');
+            expect(data.assumptions.join(" ")).toContain(
+                "slew radius uses the greater of the requested jib length and the resolved published jib length",
+            );
+        },
+    );
+
+    it.each(["potain-mc-85a", "potain-mci85-a-b"] as const)(
+        "preserves all compact report content for %s with 2-fall and wind",
+        (craneId) => {
+            const { data, html } = report(
+                LOW_RISE_SAMPLE,
+                { jibM: 30, radiusM: 20, loadT: 2, windKmh: 20, reeving: "2-fall" },
+                undefined,
+                craneId,
+            );
+
+            expect(html).toContain('<body class="compact">');
+            expect(html.split(PLANNING_DISCLAIMER).length - 1).toBeGreaterThanOrEqual(2);
+            for (const assumption of data.assumptions) {
+                expect(html).toContain(escapeHtml(assumption));
+            }
+            for (const source of data.sources) {
+                expect(html).toContain(escapeHtml(source));
+            }
+            const capacity = row(data, "Load against crane capacity");
+            expect(capacity?.value).toContain("2.50 t derived 2-fall capacity");
+            expect(capacity?.value).toContain("underlying published 4-fall chart value 3.90 t");
+            expect(capacity?.value).toContain("and 2.00 t wind-adjusted capacity");
+            expect(html).toContain("Selected reeving: 2-fall");
+            expect(html).toContain("Freestanding height: not stated in the cited issue comment.");
+            expect(html).not.toContain("Issue #33");
+            expect(html).toContain("GitHub issue #33 comment 8138940812");
+            expect(html).toContain("Generated 2026-12-21");
+        },
+    );
+
+    it.each(["potain-mc-85a", "potain-mci85-a-b"] as const)(
+        "preserves all compact high-rise report content for %s with 2-fall and wind",
+        (craneId) => {
+            const { data, html } = report(
+                HIGH_RISE_SAMPLE,
+                { jibM: 30, radiusM: 20, loadT: 2, windKmh: 20, reeving: "2-fall" },
+                undefined,
+                craneId,
+            );
+
+            expect(html).toContain('<body class="compact">');
+            expect(html.split(PLANNING_DISCLAIMER).length - 1).toBeGreaterThanOrEqual(2);
+            expect(html).toContain('<figure class="plan-figure">');
+            for (const section of data.sections) {
+                expect(html).toContain(`<h2>${escapeHtml(section.heading)}</h2>`);
+                for (const entry of section.rows) {
+                    expect(html).toContain(escapeHtml(entry.label));
+                }
+            }
+            for (const assumption of data.assumptions) {
+                expect(html).toContain(escapeHtml(assumption));
+            }
+            for (const source of data.sources) {
+                expect(html).toContain(escapeHtml(source));
+            }
+            const capacity = row(data, "Load against crane capacity");
+            expect(capacity?.value).toContain("2.50 t derived 2-fall capacity");
+            expect(capacity?.value).toContain("underlying published 4-fall chart value 3.90 t");
+            expect(capacity?.value).toContain("and 2.00 t wind-adjusted capacity");
+            expect(html).toContain("Selected reeving: 2-fall");
+            expect(html).toContain("Freestanding height: not stated in the cited issue comment.");
+            expect(html).not.toContain("Issue #33");
+            expect(html).toContain("GitHub issue #33 comment 8138940812");
+            expect(html).toContain("Generated 2026-12-21");
+        },
+    );
 
     it.each([19, 51])(
         "reports unresolved Issue #33 %s m jib without using it as an effective jib or geometry",

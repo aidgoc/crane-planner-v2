@@ -1,6 +1,6 @@
 import { checkClearance, circlePolygonRelation, distancePointToPolygon, pointInPolygon } from "../geometry/clearance2d";
 import type { SiteScene } from "../scene/sceneModel";
-import { isIssue33Model, resolveJibM } from "../tower/modelRules";
+import { isIssue33Model, resolveJibM, slewGeometryJibM } from "../tower/modelRules";
 import type { Reeving } from "../tower/modelRules";
 import { evaluatePick } from "../tower/pick";
 import type { PickEvaluationResult } from "../tower/pick";
@@ -54,7 +54,7 @@ export const MAX_TIE_IN_LEVELS = 100;
 export const TIE_IN_LEVEL_RULE =
     "Tie-in levels are INDICATIVE candidates strictly above the freestanding height and strictly below the required hook height.";
 
-export const SLEW_RADIUS_NOTE = "INDICATIVE: slew radius uses the published jib length; jib-tip overhang beyond it is not included.";
+export const SLEW_RADIUS_NOTE = "INDICATIVE: slew radius uses the greater of the requested jib length and the resolved published jib length; jib-tip overhang beyond it is not included.";
 export const HEIGHT_DATUM_NOTE = "Heights are compared as reported values (m). A common vertical datum/base level is assumed; confirm site levels, foundations and crane base elevation separately.";
 
 function finitePoint(point: { x: number; y: number }): boolean {
@@ -188,6 +188,7 @@ export function evaluateTowerPlan(input: TowerPlanInput): TowerPlanResult {
     const jibResolution = resolveJibM(crane, input.jibM);
     const requestedJibM = jibResolution.requestedJibM;
     const effectiveJibM = jibResolution.ok ? jibResolution.effectiveJibM : null;
+    const slewJibM = jibResolution.ok ? slewGeometryJibM(jibResolution) : null;
     const pickConfiguration = input.reeving === undefined
         ? { jibM: input.jibM }
         : { jibM: input.jibM, reeving: input.reeving };
@@ -195,7 +196,7 @@ export function evaluateTowerPlan(input: TowerPlanInput): TowerPlanResult {
     const chartHasJib = effectiveJibM !== null && crane.loadChart.some((row) => row.jibM.value === effectiveJibM);
     const slewAvailable = crane.craneType === "trolley-jib" && chartHasJib;
     const counterJibRadius = statedValue(crane.dimensions.counterJibRadiusM);
-    const slewRadiusM = Math.max(effectiveJibM ?? 0, counterJibRadius ?? 0);
+    const slewRadiusM = Math.max(slewJibM ?? 0, counterJibRadius ?? 0);
     const unavailableReason = crane.craneType !== "trolley-jib"
         ? "Slew-dependent check not performed: crane is not a trolley-jib."
         : !jibResolution.ok && isIssue33Model(crane)

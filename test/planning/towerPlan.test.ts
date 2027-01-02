@@ -462,7 +462,7 @@ function pickFailure(result: ReturnType<typeof plan>) {
 
 describe("Issue #33 tower-plan effective jib and reeving", () => {
     test.each(ISSUE33_MODEL_IDS_FOR_PLAN)(
-        "%s uses the resolved 30 m jib for pick, slew checks and height context when 33 m is requested",
+        "%s uses the resolved 30 m jib for pick and height context and 33 m for slew checks when 33 m is requested",
         (id) => {
             const result = plan({
                 crane: issueCraneForPlan(id),
@@ -489,17 +489,17 @@ describe("Issue #33 tower-plan effective jib and reeving", () => {
                 sourceId: "loadChartIssueComment",
             });
 
-            // HAND CHECK: effective 30 m jib oversails the 72 m plot boundary by 9 m
-            // (not 12 m for the requested 33 m), leaves 24 m to the power line at x=-9
-            // from mast x=45 (54 - 30), and overlaps nb_north (27 m away) by 3 m.
+            // HAND CHECK: max(requested 33 m, effective 30 m) = 33 m slew geometry
+            // oversails the 72 m plot boundary by 12 m, leaves 21 m to the power line
+            // at x=-9 from mast x=45 (54 - 33), and overlaps nb_north (27 m away) by 6 m.
             expect(check(result, "oversail:boundary").message).toContain(
-                "by 9.00 m",
+                "by 12.00 m",
             );
             expect(check(result, "oversail:boundary").message).not.toContain(
-                "12.00 m",
+                "9.00 m",
             );
-            expect(check(result, "power-line:0").actualM).toBeCloseTo(24);
-            expect(check(result, "oversail:nb_north").actualM).toBeCloseTo(3);
+            expect(check(result, "power-line:0").actualM).toBeCloseTo(21);
+            expect(check(result, "oversail:nb_north").actualM).toBeCloseTo(6);
 
             const height = check(result, "height-clearance");
             expect(height.status).toBe("NOT_CHECKED");
@@ -507,6 +507,37 @@ describe("Issue #33 tower-plan effective jib and reeving", () => {
             expect(height.provenance).not.toContain(
                 "not evaluated: no effective published jib",
             );
+        },
+    );
+
+    test.each(ISSUE33_MODEL_IDS_FOR_PLAN)(
+        "%s uses requested 34.9 m for slew checks while capacity remains on the 30 m row",
+        (id) => {
+            const result = plan({
+                crane: issueCraneForPlan(id),
+                jibM: 34.9,
+                radiusM: 30,
+                loadT: 2.4,
+            });
+
+            expect(result.requestedJibM).toBe(34.9);
+            expect(result.effectiveJibM).toBe(30);
+            expect(result.pick.status).toBe("PASS");
+            if ("message" in result.pick) throw new Error(result.pick.message);
+            expect(result.pick.jibM).toBe(30);
+            expect(result.pick.requestedJibM).toBe(34.9);
+            expect(result.pick.effectiveJibM).toBe(30);
+            expect(result.pick.capacityT).toBe(2.4);
+            expect(result.pick.chartRadiusM).toBe(30);
+
+            // HAND CHECK: max(34.9, effective 30) = 34.9 m slew radius; the 72 m plot
+            // edge is 21 m away (13.9 m over), the power line at x=-9 is 54 m away
+            // (19.1 m clear), and nb_north is 27 m away (7.9 m overlap).
+            expect(check(result, "oversail:boundary").message).toContain(
+                "by 13.90 m",
+            );
+            expect(check(result, "power-line:0").actualM).toBeCloseTo(19.1);
+            expect(check(result, "oversail:nb_north").actualM).toBeCloseTo(7.9);
         },
     );
 
@@ -677,7 +708,7 @@ describe("Issue #33 tower-plan effective jib and reeving", () => {
     );
 
     test.each(ISSUE33_MODEL_IDS_FOR_PLAN)(
-        "%s draws the resolved effective jib and omits the crane for unresolved jibs",
+        "%s draws the requested jib for slew geometry and omits the crane for unresolved jibs",
         (id) => {
             const base = {
                 scene,
@@ -691,14 +722,19 @@ describe("Issue #33 tower-plan effective jib and reeving", () => {
                 tieInSpacingM: null,
             };
 
-            const resolved = drawTowerPlan({ ...base, jibM: 33 }, 45).svg;
-            const effective = drawTowerPlan({ ...base, jibM: 30 }, 45).svg;
-            expect(resolved).toBe(effective);
-            expect(resolved).toContain('data-kind="slew"');
-            expect(resolved).toContain('data-kind="jib"');
+            const requested33 = drawTowerPlan({ ...base, jibM: 33 }, 45).svg;
+            const effective30 = drawTowerPlan({ ...base, jibM: 30 }, 45).svg;
+            const requested349 = drawTowerPlan({ ...base, jibM: 34.9 }, 45).svg;
+            expect(requested33).not.toBe(effective30);
+            expect(requested349).not.toBe(effective30);
+            expect(requested349).not.toBe(requested33);
+            for (const drawn of [requested33, effective30, requested349]) {
+                expect(drawn).toContain('data-kind="slew"');
+                expect(drawn).toContain('data-kind="jib"');
+            }
 
-            const longer = drawTowerPlan({ ...base, jibM: 35 }, 45).svg;
-            expect(longer).not.toBe(resolved);
+            const exact35 = drawTowerPlan({ ...base, jibM: 35 }, 45).svg;
+            expect(exact35).not.toBe(requested33);
 
             for (const jibM of [19, 51]) {
                 const unresolved = drawTowerPlan({ ...base, jibM }, 45).svg;

@@ -412,7 +412,9 @@ requested jib inside that range is resolved downward to the nearest published sh
 `OUT_OF_RANGE` with issue `jib-outside-published-range` and no capacity. It is not clamped to 20 m or
 50 m, and the raw requested jib is never reported as the effective or installed jib. The requested jib
 and effective jib are reported separately; when no published jib resolves, the height-under-hook
-lookup and slew geometry that depends on the jib are not performed. The exact-jib models (MCT 88,
+lookup and slew geometry that depends on the jib are not performed. For a resolved requested jib,
+capacity lookup and height-under-hook context use the resolved published jib, while slew-circle
+geometry and slew-dependent plan checks use `max(requested, effective)`. The exact-jib models (MCT 88,
 MCT 85 F5 and JASO) retain exact-jib validation instead of this downward resolution.
 
 **Radius lookup.** For the resolved effective jib, `capacityAt` reads the stored four-fall chart row:

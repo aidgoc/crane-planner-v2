@@ -1,7 +1,7 @@
 import { statedValue } from "../planning/towerPlan";
 import type { TowerPlanInput } from "../planning/towerPlan";
 import type { Point2DM } from "../scene/units";
-import { isIssue33Model, resolveJibM } from "../tower/modelRules";
+import { isIssue33Model, resolveJibM, slewGeometryJibM } from "../tower/modelRules";
 
 const WIDTH_PX = 640;
 const HEIGHT_PX = 460;
@@ -31,7 +31,7 @@ export function drawTowerPlan(input: TowerPlanInput, slewDeg: number): TowerPlan
     // requested jib is unpublished; Issue #33 models do not draw an
     // unresolved jib.
     const jibM = jibResolution.ok
-        ? jibResolution.effectiveJibM
+        ? slewGeometryJibM(jibResolution)
         : isIssue33Model(crane) ? null : input.jibM;
     const drawsCrane = crane.craneType === "trolley-jib" && jibM !== null;
     const slewRadiusM = Math.max(jibM ?? 0, statedValue(crane.dimensions.counterJibRadiusM) ?? 0);

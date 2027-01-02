@@ -6,6 +6,7 @@ import {
     isIssue33Model,
     isReevingSupported,
     resolveJibM,
+    slewGeometryJibM,
 } from "../../src/tower/modelRules";
 import { hasExpectedIssue33Provenance } from "../../src/tower/sourceMetadata";
 import type {
@@ -151,6 +152,34 @@ describe("Issue #33 model rules require exact provenance", () => {
             }
         }
     });
+
+    test.each(["potain-mc-85a", "potain-mci85-a-b"] as const)(
+        "%s uses max(requested, effective) only for slew geometry",
+        (modelId) => {
+            const crane = craneFor(modelId);
+            const rounded = resolveJibM(crane, 34.9);
+            expect(rounded.ok).toBe(true);
+            if (rounded.ok) {
+                expect(rounded.requestedJibM).toBe(34.9);
+                expect(rounded.effectiveJibM).toBe(30);
+                expect(slewGeometryJibM(rounded)).toBe(34.9);
+            }
+
+            const exact = resolveJibM(crane, 30);
+            expect(exact.ok).toBe(true);
+            if (exact.ok) {
+                expect(slewGeometryJibM(exact)).toBe(30);
+            }
+
+            const defaulted = resolveJibM(crane, undefined);
+            expect(defaulted.ok).toBe(true);
+            if (defaulted.ok) {
+                expect(defaulted.requestedJibM).toBeNull();
+                expect(defaulted.effectiveJibM).toBe(30);
+                expect(slewGeometryJibM(defaulted)).toBe(30);
+            }
+        },
+    );
 
     test("legacy models remain exact-jib and four-fall only", () => {
         const mct88 = craneFor("potain-mct-88");

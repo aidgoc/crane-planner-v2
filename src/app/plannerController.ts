@@ -306,10 +306,9 @@ export function createPlannerController({
         const supported = crane !== undefined && isIssue33Model(crane);
         const twoFallOption = Array.from(reevingSelect.options).find((option) => option.value === "2-fall");
         if (twoFallOption) twoFallOption.disabled = !supported;
-        reevingSelect.disabled = !supported && false;
         if (!supported && reevingSelect.value === "2-fall") reevingSelect.value = "4-fall";
         reevingNote.textContent = supported
-            ? "Issue #33 2-fall is derived from the published 4-fall chart at the same radius: min(2.5 t, 4-fall capacity)."
+            ? "2-fall is derived from the published 4-fall chart at the same radius: min(2.5 t, 4-fall capacity). Calculated values are INDICATIVE."
             : "2-fall is unsupported for this crane. 4-fall is the published chart selection.";
     };
 

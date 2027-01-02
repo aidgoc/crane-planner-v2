@@ -816,6 +816,59 @@ describe("Issue #33 Potain MC 85A and MCi85 A/B catalogue entries", () => {
         }
     });
 
+    test("keeps new-model not-stated reasons user-facing while preserving the source citation", () => {
+        const catalogue = expectValid(validateCatalogue(realCatalogueData));
+
+        for (const model of expectedModels) {
+            const crane = findCrane(catalogue, model.id);
+            const reasons: string[] = [];
+            if (typeof crane.standard !== "string") {
+                reasons.push(crane.standard.reason);
+            }
+            for (const dimension of Object.values(crane.dimensions)) {
+                if ("reason" in dimension) {
+                    reasons.push(dimension.reason);
+                }
+            }
+            for (const value of [
+                crane.heightUnderHookM,
+                crane.freestandingHeightM,
+                crane.heaviestErectionComponent,
+            ]) {
+                if ("reason" in value) {
+                    reasons.push(value.reason);
+                }
+            }
+
+            expect(reasons).toHaveLength(8);
+            for (const reason of reasons) {
+                expect(reason).not.toMatch(/Issue\s*#?33/i);
+                expect(reason).toContain("cited load-chart comment");
+            }
+
+            if (crane.defaultJibM.provenance.kind === "indicative") {
+                expect(crane.defaultJibM.provenance.basis).not.toMatch(
+                    /Issue\s*#?33/i,
+                );
+                expect(crane.defaultJibM.provenance.basis).toContain(
+                    "cited load-chart comment",
+                );
+            }
+
+            expect(
+                requireDefined(
+                    crane.sources.loadChartIssueComment,
+                    `${model.id} load chart source`,
+                ),
+            ).toMatchObject({
+                kind: "issueComment",
+                issue: 33,
+                commentId: 8138940812,
+                url: issueCommentUrl,
+            });
+        }
+    });
+
     test("retains all 70 MC 85A and 74 MCi85 A/B source points exactly", () => {
         const catalogue = expectValid(validateCatalogue(realCatalogueData));
 

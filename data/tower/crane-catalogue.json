@@ -4104,7 +4104,7 @@
             "name": "Potain MC 85A",
             "standard": {
                 "kind": "notStated",
-                "reason": "The Issue #33 comment 8138940812 supplies Potain four-fall load-chart values and provenance wording only. It does not state an applicable crane design standard, so no standard is inferred."
+                "reason": "The cited load-chart comment supplies Potain four-fall load-chart values and provenance wording only. It does not state an applicable crane design standard, so no standard is inferred."
             },
             "sources": {
                 "loadChartIssueComment": {
@@ -4135,7 +4135,7 @@
                 "value": 30,
                 "provenance": {
                     "kind": "indicative",
-                    "basis": "Project default: 30 m is a published jib configuration in the Issue #33 chart, but choosing 30 m as the catalogue default for Potain MC 85A is an indicative project configuration default, not a manufacturer-recommended jib selection."
+                    "basis": "Project default: 30 m is a published jib configuration in the cited load-chart comment, but choosing 30 m as the catalogue default for Potain MC 85A is an indicative project configuration default, not a manufacturer-recommended jib selection."
                 }
             },
             "tipLoadByJib": [
@@ -5503,24 +5503,24 @@
             "dimensions": {
                 "mastWidthM": {
                     "kind": "notStated",
-                    "reason": "The Issue #33 comment 8138940812 supplies load-chart values only and does not state the mast width."
+                    "reason": "The cited load-chart comment supplies load-chart values only and does not state the mast width."
                 },
                 "counterJibLengthM": {
                     "kind": "notStated",
-                    "reason": "The Issue #33 comment 8138940812 supplies load-chart values only and does not state a counter-jib structural length."
+                    "reason": "The cited load-chart comment supplies load-chart values only and does not state a counter-jib structural length."
                 },
                 "baseWidthM": {
                     "kind": "notStated",
-                    "reason": "The Issue #33 comment 8138940812 supplies load-chart values only and does not state a base width."
+                    "reason": "The cited load-chart comment supplies load-chart values only and does not state a base width."
                 },
                 "counterJibRadiusM": {
                     "kind": "notStated",
-                    "reason": "The Issue #33 comment 8138940812 supplies load-chart values only and does not state a counter-jib radius."
+                    "reason": "The cited load-chart comment supplies load-chart values only and does not state a counter-jib radius."
                 }
             },
             "heaviestErectionComponent": {
                 "kind": "notStated",
-                "reason": "The Issue #33 comment 8138940812 supplies load-chart values only and does not state erection-component names or masses; no heaviest erection lift is inferred."
+                "reason": "The cited load-chart comment supplies load-chart values only and does not state erection-component names or masses; no heaviest erection lift is inferred."
             },
             "craneType": "trolley-jib",
             "modelId": "potain-mc-85a",
@@ -5528,11 +5528,11 @@
             "configuration": "50 m jib",
             "heightUnderHookM": {
                 "kind": "notStated",
-                "reason": "The Issue #33 comment 8138940812 supplies load-chart values only and does not state a height under hook."
+                "reason": "The cited load-chart comment supplies load-chart values only and does not state a height under hook."
             },
             "freestandingHeightM": {
                 "kind": "notStated",
-                "reason": "The Issue #33 comment 8138940812 supplies load-chart values only and does not state a freestanding height; no height is inferred from the load chart."
+                "reason": "The cited load-chart comment supplies load-chart values only and does not state a freestanding height; no height is inferred from the load chart."
             }
         },
         {
@@ -5540,7 +5540,7 @@
             "name": "Potain MCi85 A/B",
             "standard": {
                 "kind": "notStated",
-                "reason": "The Issue #33 comment 8138940812 supplies Potain four-fall load-chart values and provenance wording only. It does not state an applicable crane design standard, so no standard is inferred."
+                "reason": "The cited load-chart comment supplies Potain four-fall load-chart values and provenance wording only. It does not state an applicable crane design standard, so no standard is inferred."
             },
             "sources": {
                 "loadChartIssueComment": {
@@ -5571,7 +5571,7 @@
                 "value": 30,
                 "provenance": {
                     "kind": "indicative",
-                    "basis": "Project default: 30 m is a published jib configuration in the Issue #33 chart, but choosing 30 m as the catalogue default for Potain MCi85 A/B is an indicative project configuration default, not a manufacturer-recommended jib selection."
+                    "basis": "Project default: 30 m is a published jib configuration in the cited load-chart comment, but choosing 30 m as the catalogue default for Potain MCi85 A/B is an indicative project configuration default, not a manufacturer-recommended jib selection."
                 }
             },
             "tipLoadByJib": [
@@ -7003,24 +7003,24 @@
             "dimensions": {
                 "mastWidthM": {
                     "kind": "notStated",
-                    "reason": "The Issue #33 comment 8138940812 supplies load-chart values only and does not state the mast width."
+                    "reason": "The cited load-chart comment supplies load-chart values only and does not state the mast width."
                 },
                 "counterJibLengthM": {
                     "kind": "notStated",
-                    "reason": "The Issue #33 comment 8138940812 supplies load-chart values only and does not state a counter-jib structural length."
+                    "reason": "The cited load-chart comment supplies load-chart values only and does not state a counter-jib structural length."
                 },
                 "baseWidthM": {
                     "kind": "notStated",
-                    "reason": "The Issue #33 comment 8138940812 supplies load-chart values only and does not state a base width."
+                    "reason": "The cited load-chart comment supplies load-chart values only and does not state a base width."
                 },
                 "counterJibRadiusM": {
                     "kind": "notStated",
-                    "reason": "The Issue #33 comment 8138940812 supplies load-chart values only and does not state a counter-jib radius."
+                    "reason": "The cited load-chart comment supplies load-chart values only and does not state a counter-jib radius."
                 }
             },
             "heaviestErectionComponent": {
                 "kind": "notStated",
-                "reason": "The Issue #33 comment 8138940812 supplies load-chart values only and does not state erection-component names or masses; no heaviest erection lift is inferred."
+                "reason": "The cited load-chart comment supplies load-chart values only and does not state erection-component names or masses; no heaviest erection lift is inferred."
             },
             "craneType": "trolley-jib",
             "modelId": "potain-mci85-a-b",
@@ -7028,11 +7028,11 @@
             "configuration": "50 m jib",
             "heightUnderHookM": {
                 "kind": "notStated",
-                "reason": "The Issue #33 comment 8138940812 supplies load-chart values only and does not state a height under hook."
+                "reason": "The cited load-chart comment supplies load-chart values only and does not state a height under hook."
             },
             "freestandingHeightM": {
                 "kind": "notStated",
-                "reason": "The Issue #33 comment 8138940812 supplies load-chart values only and does not state a freestanding height; no height is inferred from the load chart."
+                "reason": "The cited load-chart comment supplies load-chart values only and does not state a freestanding height; no height is inferred from the load chart."
             }
         }
     ],

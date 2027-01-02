@@ -76,7 +76,7 @@ These are project selections, not manufacturer recommendations. Confirm the actu
 
 The selected-reeving base capacity is selected from the published four-fall chart row for the resolved working jib. The requested jib and effective jib are recorded separately.
 
-**Jib resolution.** MCT 88, MCT 85 F5 and JASO retain exact-jib matching: an unpublished jib is invalid. For the MC 85A and MCi85 A/B entries, the published jibs are 20, 25, 30, 35, 40, 45 and 50 m; a requested jib within that range rounds down to the nearest published shorter jib (for example, requested 33 m resolves to 30 m). A requested jib below 20 m or above 50 m is `OUT_OF_RANGE` with no capacity, no clamping and no effective jib. The raw requested jib is never presented as effective or installed. When no published jib resolves, no height-under-hook lookup is performed and jib-dependent slew geometry is suppressed.
+**Jib resolution.** MCT 88, MCT 85 F5 and JASO retain exact-jib matching: an unpublished jib is invalid. For the MC 85A and MCi85 A/B entries, the published jibs are 20, 25, 30, 35, 40, 45 and 50 m; a requested jib within that range rounds down to the nearest published shorter jib (for example, requested 33 m resolves to 30 m). A requested jib below 20 m or above 50 m is `OUT_OF_RANGE` with no capacity, no clamping and no effective jib. The raw requested jib is never presented as effective or installed. When no published jib resolves, no height-under-hook lookup is performed and jib-dependent slew geometry is suppressed. For a resolved requested jib, capacity lookup, height-under-hook context and the reported effective jib use the resolved published jib; slew-circle geometry and slew-dependent plan checks use `max(requested, effective)`.
 
 | Method | Assessment basis |
 |---|---|
@@ -178,9 +178,9 @@ Slew-dependent checks are `NOT_CHECKED` where the selected crane type or working
 
 **Mast placement.** The mast reference point is checked against the plot boundary and building footprints. This does not establish the suitability of the complete foundation or installation footprint.
 
-**Slew envelope.** The selected working jib and available counter-jib radius determine the preliminary outer envelope.
+**Slew envelope.** For a resolved crane, the greater of the requested and resolved published jib lengths and any available counter-jib radius determine the preliminary outer envelope. Capacity lookup and height-under-hook context keep using the effective published jib.
 
-> INDICATIVE: slew radius uses the published jib length; jib-tip overhang beyond it is not included.
+> INDICATIVE: slew radius uses the greater of the requested jib length and the resolved published jib length; jib-tip overhang beyond it is not included.
 
 **Neighbour oversail.** The envelope is checked against recorded neighbouring footprints. Contact with a no-oversail footprint fails. Contact requiring permission or further investigation requires review. A geometric result does not grant permission.
 
@@ -378,7 +378,7 @@ For both original document-sourced Potain models (MCT 88 and MCT 85 F5), the 4.3
 
 - **Source:** GitHub Issue #33 comment `8138940812`, not a manufacturer PDF page. The exact attribution is recorded in §2.2; no manufacturer document title, edition, page or standard is supplied.
 - **Chart data:** 7 jib rows each (20, 25, 30, 35, 40, 45, 50 m), with 70 points for MC 85A and 74 points for MCi85 A/B, 144 points total. Values are stored exactly as supplied, without rounding or interpolation. Every row starts at 3.2 m / 5 t and ends at its jib length. The charts agree through 30 m and differ from 35 m onward.
-- **Jib resolution and lookup:** requested jibs within 20-50 m round down to the nearest published shorter jib; below 20 m or above 50 m is `OUT_OF_RANGE` without clamping, and the requested jib is not presented as effective. Radius lookup is exact or next-larger published point without interpolation. Unresolved jibs do not produce a height-under-hook lookup or jib-dependent slew geometry.
+- **Jib resolution and lookup:** requested jibs within 20-50 m round down to the nearest published shorter jib; below 20 m or above 50 m is `OUT_OF_RANGE` without clamping, and the requested jib is not presented as effective. Radius lookup is exact or next-larger published point without interpolation. For a resolved requested jib, capacity lookup and height-under-hook context use the effective published jib, while slew-circle geometry and slew-dependent checks use the greater of the requested and effective jib lengths. Unresolved jibs do not produce a height-under-hook lookup or jib-dependent slew geometry.
 - **Reeving:** the comment states 2-fall capacity = min(2.5 t, 4-fall capacity at the same radius). No separate 2-fall chart is supplied. For these two models only, `2-fall` is implemented as a derived calculation from the published 4-fall chart, retaining `publishedCapacityT` and marking the comparison `INDICATIVE`; it is never `SOURCED` or labelled directly published. MCT 88, MCT 85 F5 and both JASO configurations reject unsupported `2-fall` with no capacity. Wind is applied once after the selected reeving capacity, including derived 2-fall.
 - **Default:** `defaultJibM` is 30 m with `indicative` provenance; it is a project default, not a manufacturer recommendation.
 - **Missing values:** `standard`, all four dimensions, `heightUnderHookM`, `freestandingHeightM` and `heaviestErectionComponent` are `notStated` with reasons. The comment supplies no basis for inferring them.
@@ -425,7 +425,7 @@ The following conditions refer to existing evaluator results unless explicitly m
 |---|---|---|
 | Explicit evaluated jib | Successful `pick.usedDefaultJib === false` | Assessment uses the selected working jib of [jib] m. |
 | Requested jib | `input.jibM`, `pick.requestedJibM` | Requested working jib: [requested] m. |
-| Effective jib rounded down | Successful `pick.effectiveJibM < pick.requestedJibM` | The requested [requested] m jib resolved downward to the published [effective] m jib; capacity and geometry use [effective] m. |
+| Effective jib rounded down | Successful `pick.effectiveJibM < pick.requestedJibM` | The requested [requested] m jib resolved downward to the published [effective] m jib; capacity and height context use [effective] m, while slew-circle geometry and slew-dependent checks use the greater of [requested] m and [effective] m. |
 | Unresolved requested jib | `pick.effectiveJibM === null` with requested jib input | No published jib resolved for the requested [jib] m jib; capacity, height lookup and jib-dependent geometry were not assessed. Never present the requested jib as installed/effective. |
 | Evaluator default jib | `pick.usedDefaultJib === true` | The INDICATIVE catalogue default jib of [jib] m was used. |
 | Selected reeving | Successful `pick.reeving` | Selected reeving: [2-fall/4-fall]. |
@@ -471,11 +471,11 @@ Source: [Tower planning evaluator](../../src/planning/towerPlan.ts) and [2D clea
 | `no-go:<zone.id>` | REVIEW when reached; PASS otherwise | Horizontal gap, clamped to zero for overlap |
 | `height-clearance` | Always NOT_CHECKED, optionally accompanied by taller-building information | Absent |
 
-Slew-dependent checks return `NOT_CHECKED` when the selected crane is not a supported trolley-jib configuration or the jib is unpublished.
+Slew-dependent checks return `NOT_CHECKED` when the selected crane is not a supported trolley-jib configuration or no published jib resolves for the requested length.
 
 Additional interpretation rules:
 
-- The slew radius is the larger of the selected working jib and available counter-jib radius. The selected working jib governs the current Potain entries. Missing counter-jib information must not be reported as a manufacturer-stated zero.
+- The slew radius is the larger of the slew-geometry jib length and any available counter-jib radius. For a resolved requested jib, the slew-geometry jib length is the greater of the requested and effective published jib lengths; exact-jib models use the resolved published jib length. Missing counter-jib information must not be reported as a manufacturer-stated zero.
 - Oversail applies to neighbouring buildings. The DXF importer infers `no_oversail` from a `NO OVERSAIL` label; otherwise it assigns `oversail_by_permission` to imported neighbours.
 - Touching a footprint counts as intersection. A zero oversail depth can therefore accompany FAIL or REVIEW.
 - For power lines, the recorded `line.clearanceM` takes precedence over `input.powerLineClearanceM`. If both are null, the check is not performed.

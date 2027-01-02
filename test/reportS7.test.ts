@@ -58,6 +58,29 @@ describe("S7 — Shared A4 print-ready HTML report helper", () => {
         expect(html).not.toContain("— m");
     });
 
+    test("applies compact print layout tuning without removing report content", () => {
+        const data = makeBaseReport({ layout: "compact" });
+        const html = generateReportHtml(data);
+
+        expect(html).toContain('<body class="compact">');
+        expect(html).toContain("@page { margin: 9mm; }");
+        expect(html).toContain(
+            ".compact .plan-figure img { max-height: 195px; }",
+        );
+        expect(html).toContain("gap: 4px 10px;");
+        expect(html).toContain("padding: 1px 5px;");
+        expect(html).toContain(
+            ".compact .report-footer { margin-top: 4px; padding-top: 3px; }",
+        );
+        expect(html).toMatch(/\.report-footer \{[^}]*break-inside: avoid;/);
+        for (const assumption of data.assumptions) {
+            expect(html).toContain(assumption);
+        }
+        for (const source of data.sources) {
+            expect(html).toContain(source);
+        }
+    });
+
     test("supports tower-planner label, escapes XSS HTML, and wraps SVG as safe img data URL", () => {
         const html = generateReportHtml(
             makeBaseReport({

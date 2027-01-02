@@ -44,6 +44,20 @@ export function isReeving(value: unknown): value is Reeving {
 }
 
 /**
+ * Jib length used for slew geometry and slew-dependent checks only.
+ *
+ * When a requested jib rounds down to a shorter published capacity row, the
+ * requested length can still physically extend beyond that row. Capacity
+ * lookup and height context must continue to use `effectiveJibM`.
+ */
+export function slewGeometryJibM(resolution: JibResolutionSuccess): number {
+    return Math.max(
+        resolution.effectiveJibM,
+        resolution.requestedJibM ?? resolution.effectiveJibM,
+    );
+}
+
+/**
  * Whether the selected reeving has a documented calculation rule for this
  * model. Four-fall is the published chart basis for every supported trolley-jib
  * model; two-fall is documented only for the two Issue #33 models.

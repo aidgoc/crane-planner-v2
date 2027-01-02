@@ -219,8 +219,11 @@ inverse-radius formula.
   the nearest published shorter jib (for example, 33 m resolves to 30 m). A
   requested jib below 20 m or above 50 m is OUT_OF_RANGE without clamping and
   has no effective jib. The raw requested jib is never reported as installed or
-  effective. When no published jib resolves, height-under-hook lookup and
-  jib-dependent slew geometry are not performed.
+  effective. For a resolved requested jib, capacity lookup and
+  height-under-hook context use the effective published jib, while slew-circle
+  geometry and slew-dependent checks use the greater of the requested and
+  effective jib lengths. When no published jib resolves, height-under-hook
+  lookup and jib-dependent slew geometry are not performed.
 - The hook radius must be positive and at least the published minimum radius
   (2.7 m for MCT 88/MCT 85 F5; 3.2 m for MC 85A/MCi85 A/B).
 - The hook radius must not exceed the resolved effective jib.
@@ -369,8 +372,11 @@ Potain MC 85A and MCi85 A/B (Issue #33):
   manufacturer recommendation.
 - Requested jibs from 20 to 50 m resolve downward to the nearest published
   shorter jib; requests below 20 m or above 50 m are OUT_OF_RANGE without
-  clamping, with requested and effective jib reported separately. Unresolved
-  jibs have no height lookup and no jib-dependent slew geometry.
+  clamping, with requested and effective jib reported separately. For a
+  resolved requested jib, capacity lookup and height-under-hook context use the
+  effective published jib, while slew-circle geometry and slew-dependent
+  checks use the greater of the requested and effective jib lengths.
+  Unresolved jibs have no height lookup and no jib-dependent slew geometry.
 - Radius lookup uses exact published points or the next larger published point
   without interpolation; ranges and plateaus follow the stored four-fall rows.
 - The comment states 2-fall capacity = min(2.5, 4-fall capacity at the same
