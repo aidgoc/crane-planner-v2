@@ -518,6 +518,16 @@ describe("planner controller", () => {
         expect(results.toLowerCase()).not.toContain("safe");
     });
 
+    it("explains the INDICATIVE wind factor next to the wind field", () => {
+        setup();
+        const note = document.querySelector("#wind-note")?.textContent ?? "";
+        expect(field("#wind-kmh").getAttribute("aria-describedby")).toBe("wind-note");
+        expect(note).toBe(
+            "INDICATIVE project assumption: at 20 km/h or more, chart capacity is multiplied by 0.8. Not a manufacturer wind limit. The crane's in-service wind limit is not checked.",
+        );
+        expect(note.toLowerCase()).not.toContain("safe");
+    });
+
     it("blocks the result when an optional field holds invalid text instead of treating it as empty", () => {
         const viewport = setup();
         field("#load-sample").click();
