@@ -4098,6 +4098,2942 @@
                 },
                 "note": "Packing-list line P/W 45310 lb on p. 6, converted to 20.5523 t. It is a combined transport package, not an individual erection component; do not use it as the heaviest erection lift."
             }
+        },
+        {
+            "id": "potain-mc-85a",
+            "name": "Potain MC 85A",
+            "standard": {
+                "kind": "notStated",
+                "reason": "The cited load-chart comment supplies Potain four-fall load-chart values and provenance wording only. It does not state an applicable crane design standard, so no standard is inferred."
+            },
+            "sources": {
+                "loadChartIssueComment": {
+                    "kind": "issueComment",
+                    "issue": 33,
+                    "commentId": 8138940812,
+                    "attribution": "Potain manufacturer load charts, hand-transcribed by DGOC at 300 dpi, verified by 54 monotonicity and shape tests",
+                    "url": "https://github.com/aidgoc/crane-planner-v2/issues/33#issuecomment-8138940812",
+                    "section": "fourFallCharts[\"Potain MC 85A\"]",
+                    "note": "Source is GitHub Issue #33 comment 8138940812, not a manufacturer PDF page; the comment does not state a manufacturer document title or page number. It supplies units radius m and capacity t, the four-fall curve as [radius m, capacity t] pairs ascending by radius for jib lengths 20, 25, 30, 35, 40, 45 and 50 m, and the reeving rule: fourFallMaxT 5, twoFallMaxT 2.5, twoFallRule \"2-fall capacity = min(2.5, 4-fall capacity at the same radius)\". The comment states the first point is the minimum radius (3.2 m) and capacity is flat at 5 t up to the next point. The 2-fall rule is not represented as a separate transcribed chart. The comment does not state dimensions, height under hook, freestanding height, standard or heaviest erection component. All 70 points for Potain MC 85A are stored exactly as supplied."
+                }
+            },
+            "maxCapacityT": {
+                "value": 5,
+                "provenance": {
+                    "kind": "source",
+                    "sourceId": "loadChartIssueComment"
+                }
+            },
+            "maxJibLengthM": {
+                "value": 50,
+                "provenance": {
+                    "kind": "source",
+                    "sourceId": "loadChartIssueComment"
+                }
+            },
+            "defaultJibM": {
+                "value": 30,
+                "provenance": {
+                    "kind": "indicative",
+                    "basis": "Project default: 30 m is a published jib configuration in the cited load-chart comment, but choosing 30 m as the catalogue default for Potain MC 85A is an indicative project configuration default, not a manufacturer-recommended jib selection."
+                }
+            },
+            "tipLoadByJib": [
+                {
+                    "jibM": {
+                        "value": 20,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "loadChartIssueComment"
+                        }
+                    },
+                    "tipT": {
+                        "value": 3.9,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "loadChartIssueComment"
+                        }
+                    }
+                },
+                {
+                    "jibM": {
+                        "value": 25,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "loadChartIssueComment"
+                        }
+                    },
+                    "tipT": {
+                        "value": 3,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "loadChartIssueComment"
+                        }
+                    }
+                },
+                {
+                    "jibM": {
+                        "value": 30,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "loadChartIssueComment"
+                        }
+                    },
+                    "tipT": {
+                        "value": 2.4,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "loadChartIssueComment"
+                        }
+                    }
+                },
+                {
+                    "jibM": {
+                        "value": 35,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "loadChartIssueComment"
+                        }
+                    },
+                    "tipT": {
+                        "value": 2.1,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "loadChartIssueComment"
+                        }
+                    }
+                },
+                {
+                    "jibM": {
+                        "value": 40,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "loadChartIssueComment"
+                        }
+                    },
+                    "tipT": {
+                        "value": 1.8,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "loadChartIssueComment"
+                        }
+                    }
+                },
+                {
+                    "jibM": {
+                        "value": 45,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "loadChartIssueComment"
+                        }
+                    },
+                    "tipT": {
+                        "value": 1.5,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "loadChartIssueComment"
+                        }
+                    }
+                },
+                {
+                    "jibM": {
+                        "value": 50,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "loadChartIssueComment"
+                        }
+                    },
+                    "tipT": {
+                        "value": 1.2,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "loadChartIssueComment"
+                        }
+                    }
+                }
+            ],
+            "loadChart": [
+                {
+                    "jibM": {
+                        "value": 20,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "loadChartIssueComment"
+                        }
+                    },
+                    "minRadiusM": {
+                        "value": 3.2,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "loadChartIssueComment"
+                        }
+                    },
+                    "points": [
+                        {
+                            "radiusM": {
+                                "value": 3.2,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 16.3,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 17,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 4.8,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 20,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3.9,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        }
+                    ]
+                },
+                {
+                    "jibM": {
+                        "value": 25,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "loadChartIssueComment"
+                        }
+                    },
+                    "minRadiusM": {
+                        "value": 3.2,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "loadChartIssueComment"
+                        }
+                    },
+                    "points": [
+                        {
+                            "radiusM": {
+                                "value": 3.2,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 16.3,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 17,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 4.8,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 20,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3.9,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 22,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 25,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        }
+                    ]
+                },
+                {
+                    "jibM": {
+                        "value": 30,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "loadChartIssueComment"
+                        }
+                    },
+                    "minRadiusM": {
+                        "value": 3.2,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "loadChartIssueComment"
+                        }
+                    },
+                    "points": [
+                        {
+                            "radiusM": {
+                                "value": 3.2,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 16.3,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 17,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 4.8,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 20,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3.9,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 22,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 25,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 27,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.75,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 30,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.4,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        }
+                    ]
+                },
+                {
+                    "jibM": {
+                        "value": 35,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "loadChartIssueComment"
+                        }
+                    },
+                    "minRadiusM": {
+                        "value": 3.2,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "loadChartIssueComment"
+                        }
+                    },
+                    "points": [
+                        {
+                            "radiusM": {
+                                "value": 3.2,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 15.7,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 17,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 4.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 20,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3.7,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 22,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3.3,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 25,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.85,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 27.8,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 30.2,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 32,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.3,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 35,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.1,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        }
+                    ]
+                },
+                {
+                    "jibM": {
+                        "value": 40,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "loadChartIssueComment"
+                        }
+                    },
+                    "minRadiusM": {
+                        "value": 3.2,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "loadChartIssueComment"
+                        }
+                    },
+                    "points": [
+                        {
+                            "radiusM": {
+                                "value": 3.2,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 15.7,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 17,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 4.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 20,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3.7,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 22,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3.3,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 25,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.85,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 27.8,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 30.2,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 32,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.3,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 35,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.1,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 37,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 1.95,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 40,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 1.8,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        }
+                    ]
+                },
+                {
+                    "jibM": {
+                        "value": 45,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "loadChartIssueComment"
+                        }
+                    },
+                    "minRadiusM": {
+                        "value": 3.2,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "loadChartIssueComment"
+                        }
+                    },
+                    "points": [
+                        {
+                            "radiusM": {
+                                "value": 3.2,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 15.3,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 17,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 4.4,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 20,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3.6,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 22,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3.2,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 25,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.75,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 27.2,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 29.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 32,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.25,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 35,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.05,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 37,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 1.9,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 40,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 1.75,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 42,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 1.65,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 45,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 1.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        }
+                    ]
+                },
+                {
+                    "jibM": {
+                        "value": 50,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "loadChartIssueComment"
+                        }
+                    },
+                    "minRadiusM": {
+                        "value": 3.2,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "loadChartIssueComment"
+                        }
+                    },
+                    "points": [
+                        {
+                            "radiusM": {
+                                "value": 3.2,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 14.1,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 17,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 4,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 20,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3.3,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 22,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.9,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 25,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 27.2,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 30,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.2,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 32,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.05,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 35,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 1.85,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 37,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 1.75,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 40,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 1.6,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 42,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 1.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 45,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 1.35,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 47,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 1.3,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 50,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 1.2,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        }
+                    ]
+                }
+            ],
+            "dimensions": {
+                "mastWidthM": {
+                    "kind": "notStated",
+                    "reason": "The cited load-chart comment supplies load-chart values only and does not state the mast width."
+                },
+                "counterJibLengthM": {
+                    "kind": "notStated",
+                    "reason": "The cited load-chart comment supplies load-chart values only and does not state a counter-jib structural length."
+                },
+                "baseWidthM": {
+                    "kind": "notStated",
+                    "reason": "The cited load-chart comment supplies load-chart values only and does not state a base width."
+                },
+                "counterJibRadiusM": {
+                    "kind": "notStated",
+                    "reason": "The cited load-chart comment supplies load-chart values only and does not state a counter-jib radius."
+                }
+            },
+            "heaviestErectionComponent": {
+                "kind": "notStated",
+                "reason": "The cited load-chart comment supplies load-chart values only and does not state erection-component names or masses; no heaviest erection lift is inferred."
+            },
+            "craneType": "trolley-jib",
+            "modelId": "potain-mc-85a",
+            "modelName": "Potain MC 85A",
+            "configuration": "50 m jib",
+            "heightUnderHookM": {
+                "kind": "notStated",
+                "reason": "The cited load-chart comment supplies load-chart values only and does not state a height under hook."
+            },
+            "freestandingHeightM": {
+                "kind": "notStated",
+                "reason": "The cited load-chart comment supplies load-chart values only and does not state a freestanding height; no height is inferred from the load chart."
+            }
+        },
+        {
+            "id": "potain-mci85-a-b",
+            "name": "Potain MCi85 A/B",
+            "standard": {
+                "kind": "notStated",
+                "reason": "The cited load-chart comment supplies Potain four-fall load-chart values and provenance wording only. It does not state an applicable crane design standard, so no standard is inferred."
+            },
+            "sources": {
+                "loadChartIssueComment": {
+                    "kind": "issueComment",
+                    "issue": 33,
+                    "commentId": 8138940812,
+                    "attribution": "Potain manufacturer load charts, hand-transcribed by DGOC at 300 dpi, verified by 54 monotonicity and shape tests",
+                    "url": "https://github.com/aidgoc/crane-planner-v2/issues/33#issuecomment-8138940812",
+                    "section": "fourFallCharts[\"Potain MCi85 A/B\"]",
+                    "note": "Source is GitHub Issue #33 comment 8138940812, not a manufacturer PDF page; the comment does not state a manufacturer document title or page number. It supplies units radius m and capacity t, the four-fall curve as [radius m, capacity t] pairs ascending by radius for jib lengths 20, 25, 30, 35, 40, 45 and 50 m, and the reeving rule: fourFallMaxT 5, twoFallMaxT 2.5, twoFallRule \"2-fall capacity = min(2.5, 4-fall capacity at the same radius)\". The comment states the first point is the minimum radius (3.2 m) and capacity is flat at 5 t up to the next point. The 2-fall rule is not represented as a separate transcribed chart. The comment does not state dimensions, height under hook, freestanding height, standard or heaviest erection component. All 74 points for Potain MCi85 A/B are stored exactly as supplied."
+                }
+            },
+            "maxCapacityT": {
+                "value": 5,
+                "provenance": {
+                    "kind": "source",
+                    "sourceId": "loadChartIssueComment"
+                }
+            },
+            "maxJibLengthM": {
+                "value": 50,
+                "provenance": {
+                    "kind": "source",
+                    "sourceId": "loadChartIssueComment"
+                }
+            },
+            "defaultJibM": {
+                "value": 30,
+                "provenance": {
+                    "kind": "indicative",
+                    "basis": "Project default: 30 m is a published jib configuration in the cited load-chart comment, but choosing 30 m as the catalogue default for Potain MCi85 A/B is an indicative project configuration default, not a manufacturer-recommended jib selection."
+                }
+            },
+            "tipLoadByJib": [
+                {
+                    "jibM": {
+                        "value": 20,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "loadChartIssueComment"
+                        }
+                    },
+                    "tipT": {
+                        "value": 3.9,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "loadChartIssueComment"
+                        }
+                    }
+                },
+                {
+                    "jibM": {
+                        "value": 25,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "loadChartIssueComment"
+                        }
+                    },
+                    "tipT": {
+                        "value": 3,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "loadChartIssueComment"
+                        }
+                    }
+                },
+                {
+                    "jibM": {
+                        "value": 30,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "loadChartIssueComment"
+                        }
+                    },
+                    "tipT": {
+                        "value": 2.4,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "loadChartIssueComment"
+                        }
+                    }
+                },
+                {
+                    "jibM": {
+                        "value": 35,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "loadChartIssueComment"
+                        }
+                    },
+                    "tipT": {
+                        "value": 2.2,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "loadChartIssueComment"
+                        }
+                    }
+                },
+                {
+                    "jibM": {
+                        "value": 40,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "loadChartIssueComment"
+                        }
+                    },
+                    "tipT": {
+                        "value": 1.9,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "loadChartIssueComment"
+                        }
+                    }
+                },
+                {
+                    "jibM": {
+                        "value": 45,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "loadChartIssueComment"
+                        }
+                    },
+                    "tipT": {
+                        "value": 1.6,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "loadChartIssueComment"
+                        }
+                    }
+                },
+                {
+                    "jibM": {
+                        "value": 50,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "loadChartIssueComment"
+                        }
+                    },
+                    "tipT": {
+                        "value": 1.3,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "loadChartIssueComment"
+                        }
+                    }
+                }
+            ],
+            "loadChart": [
+                {
+                    "jibM": {
+                        "value": 20,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "loadChartIssueComment"
+                        }
+                    },
+                    "minRadiusM": {
+                        "value": 3.2,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "loadChartIssueComment"
+                        }
+                    },
+                    "points": [
+                        {
+                            "radiusM": {
+                                "value": 3.2,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 16.3,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 17,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 4.8,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 20,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3.9,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        }
+                    ]
+                },
+                {
+                    "jibM": {
+                        "value": 25,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "loadChartIssueComment"
+                        }
+                    },
+                    "minRadiusM": {
+                        "value": 3.2,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "loadChartIssueComment"
+                        }
+                    },
+                    "points": [
+                        {
+                            "radiusM": {
+                                "value": 3.2,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 16.3,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 17,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 4.8,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 20,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3.9,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 22,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 25,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        }
+                    ]
+                },
+                {
+                    "jibM": {
+                        "value": 30,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "loadChartIssueComment"
+                        }
+                    },
+                    "minRadiusM": {
+                        "value": 3.2,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "loadChartIssueComment"
+                        }
+                    },
+                    "points": [
+                        {
+                            "radiusM": {
+                                "value": 3.2,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 16.3,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 17,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 4.8,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 20,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3.9,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 22,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 25,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 27,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.75,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 30,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.4,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        }
+                    ]
+                },
+                {
+                    "jibM": {
+                        "value": 35,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "loadChartIssueComment"
+                        }
+                    },
+                    "minRadiusM": {
+                        "value": 3.2,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "loadChartIssueComment"
+                        }
+                    },
+                    "points": [
+                        {
+                            "radiusM": {
+                                "value": 3.2,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 16.4,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 17,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 4.8,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 20,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3.9,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 22,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 25,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 27,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.75,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 29.1,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 31.6,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 32,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.45,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 35,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.2,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        }
+                    ]
+                },
+                {
+                    "jibM": {
+                        "value": 40,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "loadChartIssueComment"
+                        }
+                    },
+                    "minRadiusM": {
+                        "value": 3.2,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "loadChartIssueComment"
+                        }
+                    },
+                    "points": [
+                        {
+                            "radiusM": {
+                                "value": 3.2,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 16.4,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 17,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 4.8,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 20,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3.9,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 22,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 25,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 27,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.75,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 29.1,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 31.6,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 32,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.45,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 35,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.2,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 37,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.1,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 40,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 1.9,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        }
+                    ]
+                },
+                {
+                    "jibM": {
+                        "value": 45,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "loadChartIssueComment"
+                        }
+                    },
+                    "minRadiusM": {
+                        "value": 3.2,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "loadChartIssueComment"
+                        }
+                    },
+                    "points": [
+                        {
+                            "radiusM": {
+                                "value": 3.2,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 16,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 17,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 4.6,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 20,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3.8,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 22,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3.4,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 25,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.9,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 27,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.65,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 28.4,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 30.8,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 32,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.4,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 35,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.2,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 37,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 40,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 1.85,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 42,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 1.75,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 45,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 1.6,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        }
+                    ]
+                },
+                {
+                    "jibM": {
+                        "value": 50,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "loadChartIssueComment"
+                        }
+                    },
+                    "minRadiusM": {
+                        "value": 3.2,
+                        "provenance": {
+                            "kind": "source",
+                            "sourceId": "loadChartIssueComment"
+                        }
+                    },
+                    "points": [
+                        {
+                            "radiusM": {
+                                "value": 3.2,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 15,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 17,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 4.3,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 20,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3.6,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 22,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 3.2,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 25,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.7,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 26.7,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 28.9,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 30,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.4,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 32,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2.2,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 35,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 2,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 37,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 1.9,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 40,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 1.7,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 42,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 1.6,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 45,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 1.5,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 47,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 1.4,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        },
+                        {
+                            "radiusM": {
+                                "value": 50,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            },
+                            "capacityT": {
+                                "value": 1.3,
+                                "provenance": {
+                                    "kind": "source",
+                                    "sourceId": "loadChartIssueComment"
+                                }
+                            }
+                        }
+                    ]
+                }
+            ],
+            "dimensions": {
+                "mastWidthM": {
+                    "kind": "notStated",
+                    "reason": "The cited load-chart comment supplies load-chart values only and does not state the mast width."
+                },
+                "counterJibLengthM": {
+                    "kind": "notStated",
+                    "reason": "The cited load-chart comment supplies load-chart values only and does not state a counter-jib structural length."
+                },
+                "baseWidthM": {
+                    "kind": "notStated",
+                    "reason": "The cited load-chart comment supplies load-chart values only and does not state a base width."
+                },
+                "counterJibRadiusM": {
+                    "kind": "notStated",
+                    "reason": "The cited load-chart comment supplies load-chart values only and does not state a counter-jib radius."
+                }
+            },
+            "heaviestErectionComponent": {
+                "kind": "notStated",
+                "reason": "The cited load-chart comment supplies load-chart values only and does not state erection-component names or masses; no heaviest erection lift is inferred."
+            },
+            "craneType": "trolley-jib",
+            "modelId": "potain-mci85-a-b",
+            "modelName": "Potain MCi85 A/B",
+            "configuration": "50 m jib",
+            "heightUnderHookM": {
+                "kind": "notStated",
+                "reason": "The cited load-chart comment supplies load-chart values only and does not state a height under hook."
+            },
+            "freestandingHeightM": {
+                "kind": "notStated",
+                "reason": "The cited load-chart comment supplies load-chart values only and does not state a freestanding height; no height is inferred from the load chart."
+            }
         }
     ],
     "defaultCraneId": "potain-mct-88"

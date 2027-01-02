@@ -27,6 +27,9 @@ import { loadTowerCatalogue } from "../tower/catalogue";
 import { assessedLoadT, describeLiftLoad } from "../tower/liftLoad";
 import type { LiftLoad, LiftLoadMode } from "../tower/liftLoad";
 import type { PickEvaluationResult } from "../tower/pick";
+import { isIssue33Model, TWO_FALL_RULE_TEXT } from "../tower/modelRules";
+import type { Reeving } from "../tower/modelRules";
+import { describeSourceMetadata } from "../tower/sourceMetadata";
 import type { CraneCatalogueEntry } from "../tower/types";
 import { buildMobileBoomGroup } from "../viewport/mobileLayer";
 import { buildCraneGroup, craneRings, type CraneRing, type SlewStatus } from "../viewport/craneLayer";
@@ -63,6 +66,10 @@ export interface PlannerControllerOptions {
     readonly root: HTMLElement;
     readonly viewport: PlannerViewport;
     readonly store?: SceneStore;
+}
+
+export interface PlannerController {
+    readonly restoreTowerReeving: (value: unknown) => Reeving;
 }
 
 type UnitOverride = Exclude<DxfLengthUnit, "unitless">;
@@ -151,14 +158,34 @@ function resultRow(status: CheckStatus | PickEvaluationResult["status"], title: 
     return row;
 }
 
-function describePick(pick: PickEvaluationResult, crane: CraneCatalogueEntry, load: LiftLoad): string[] {
-    if ("message" in pick) return [pick.message, describeLiftLoad(load)];
+/** Exported for focused presentation tests; produces the planner result lines for one pick. */
+export function describePick(pick: PickEvaluationResult, crane: CraneCatalogueEntry, load: LiftLoad): string[] {
+    if ("message" in pick) {
+        const reevingLine = pick.reeving === null
+            ? "Reeving selection: invalid (must be 2-fall or 4-fall)."
+            : `Selected reeving: ${pick.reeving}.`;
+        return [pick.message, reevingLine, describeLiftLoad(load)];
+    }
     const source = crane.sources[pick.capacityProvenance.sourceId];
+    const derived = pick.capacityBasis === "derived-2-fall";
+    const basisLine = derived
+        ? `Selected reeving: 2-fall. Derived 2-fall capacity ${pick.capacityT.toFixed(2)} t = ${TWO_FALL_RULE_TEXT}; underlying published 4-fall capacity ${pick.publishedCapacityT.toFixed(2)} t. This is a calculated INDICATIVE value, not a directly published 2-fall capacity.`
+        : `Selected reeving: 4-fall. Capacity basis: published 4-fall chart value.`;
+    const capacityLine = pick.windFactor === 1
+        ? `${formatNumber(pick.loadT, 3)} t load against ${pick.capacityT.toFixed(2)} t capacity: ${pick.utilisationPct.toFixed(1)}% used.`
+        : `${formatNumber(pick.loadT, 3)} t load against ${pick.adjustedCapacityT.toFixed(2)} t wind-adjusted capacity: ${pick.utilisationPct.toFixed(1)}% used.`;
+    const windLine = pick.windFactor === 1
+        ? null
+        : `Wind-adjusted capacity ${pick.adjustedCapacityT.toFixed(2)} t: factor ${pick.windFactor} applied once to the ${derived ? "derived 2-fall" : "published 4-fall"} base capacity of ${pick.capacityT.toFixed(2)} t.`;
     return [
-        `${formatNumber(pick.loadT, 3)} t load against ${pick.adjustedCapacityT.toFixed(2)} t capacity: ${pick.utilisationPct.toFixed(1)}% used.`,
+        capacityLine,
+        basisLine,
+        ...(windLine ? [windLine] : []),
         describeLiftLoad(load),
         `Chart radius used: ${formatNumber(pick.chartRadiusM)} m for a ${formatNumber(pick.requestedRadiusM)} m hook radius.`,
-        source ? `Source: ${source.document}, page ${source.page}.` : "Source not recorded.",
+        source
+            ? `Source: ${describeSourceMetadata(source)}.`
+            : "Source not recorded.",
         ...(pick.windFactor === 1
             ? []
             : [`${pick.windAssumption.kind}, ${pick.windAssumption.provenance}: ${pick.windAssumption.note}`]),
@@ -191,7 +218,7 @@ export function createPlannerController({
     root,
     viewport,
     store = createSceneStore(),
-}: PlannerControllerOptions): void {
+}: PlannerControllerOptions): PlannerController {
     const projectPanel = requireElement<HTMLElement>(root, "#project-panel-content");
     const propertiesPanel = requireElement<HTMLElement>(root, "#properties-panel-content");
     projectPanel.innerHTML = createProjectPanelMarkup();
@@ -212,6 +239,8 @@ export function createPlannerController({
     const modeButtons = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-planner-mode]"));
     const craneSelect = requireElement<HTMLSelectElement>(root, "#crane-select");
     const jibSelect = requireElement<HTMLSelectElement>(root, "#jib-select");
+    const reevingSelect = requireElement<HTMLSelectElement>(root, "#reeving-select");
+    const reevingNote = requireElement<HTMLElement>(root, "#reeving-note");
     const clearanceField = requireElement<HTMLElement>(root, "#clearance-field");
     const mobilePowerClearanceField = requireElement<HTMLElement>(root, "#mobile-power-clearance-field");
     const mobileSweepEnabled = requireElement<HTMLInputElement>(root, "#mobile-sweep-enabled");
@@ -265,6 +294,37 @@ export function createPlannerController({
 
     const selectedCrane = (): CraneCatalogueEntry | undefined => cranes.find((crane) => crane.id === craneSelect.value);
 
+    const readSelectedReeving = (): Reeving => {
+        const crane = selectedCrane();
+        const value = reevingSelect.value;
+        if (value === "2-fall" && crane && isIssue33Model(crane)) return "2-fall";
+        return "4-fall";
+    };
+
+    const syncReevingUi = (): void => {
+        const crane = selectedCrane();
+        const supported = crane !== undefined && isIssue33Model(crane);
+        const twoFallOption = Array.from(reevingSelect.options).find((option) => option.value === "2-fall");
+        if (twoFallOption) twoFallOption.disabled = !supported;
+        if (!supported && reevingSelect.value === "2-fall") reevingSelect.value = "4-fall";
+        reevingNote.textContent = supported
+            ? "2-fall is derived from the published 4-fall chart at the same radius: min(2.5 t, 4-fall capacity). Calculated values are INDICATIVE."
+            : "2-fall is unsupported for this crane. 4-fall is the published chart selection.";
+    };
+
+    /** Applies a restored tower-lift reeving value through the same UI and model checks. */
+    const restoreReeving = (value: unknown): Reeving => {
+        const crane = selectedCrane();
+        const supported = crane !== undefined && isIssue33Model(crane);
+        const restored = value === "2-fall" && supported
+            ? "2-fall"
+            : "4-fall";
+        reevingSelect.value = restored;
+        syncReevingUi();
+        recalculate();
+        return restored;
+    };
+
     const readRequired = (input: HTMLInputElement, label: string): number => {
         const value = input.value.trim();
         if (value === "" || !Number.isFinite(Number(value))) throw new RangeError(`Enter ${label}.`);
@@ -317,9 +377,9 @@ export function createPlannerController({
         })(),
     });
 
-    const showCrane = (crane: CraneCatalogueEntry, jibM: number, lift: LiftInputs, plan: TowerPlanResult): CraneRing[] => {
-        const row = crane.loadChart.find((candidate) => candidate.jibM.value === jibM);
-        if (crane.craneType !== "trolley-jib" || !row) return [];
+    const showCrane = (crane: CraneCatalogueEntry, jibM: number | null, lift: LiftInputs, plan: TowerPlanResult): CraneRing[] => {
+        const row = jibM === null ? undefined : crane.loadChart.find((candidate) => candidate.jibM.value === jibM);
+        if (crane.craneType !== "trolley-jib" || jibM === null || !row) return [];
         const options = {
             positionM: lift.positionM,
             jibM,
@@ -568,10 +628,11 @@ export function createPlannerController({
             if (!crane) return;
             const lift = readInputs();
             const jibM = Number(jibSelect.value);
+            const reeving = readSelectedReeving();
             const { load, slewDeg, ...limits } = lift;
-            const input: TowerPlanInput = { scene, crane, jibM, ...limits, loadT: assessedLoadT(load) };
+            const input: TowerPlanInput = { scene, crane, jibM, reeving, ...limits, loadT: assessedLoadT(load) };
             const plan = evaluateTowerPlan(input);
-            showResults(plan, crane, load, showCrane(crane, jibM, lift, plan));
+            showResults(plan, crane, load, showCrane(crane, plan.effectiveJibM, lift, plan));
             assessed = { input, plan, load, slewDeg };
             reportControls.hidden = false;
         } catch (error) {
@@ -804,7 +865,9 @@ export function createPlannerController({
     if (catalogue.ok) {
         craneSelect.append(...cranes.map((crane) => optionElement(crane.name, crane.id)));
         craneSelect.value = catalogue.catalogue.defaultCraneId;
+        reevingSelect.value = "4-fall";
         updateJibs();
+        syncReevingUi();
     } else {
         const catalogueError = requireElement<HTMLElement>(root, "#catalogue-error");
         catalogueError.textContent = `Crane catalogue is invalid. ${catalogue.errors.map((error) => `${error.path}: ${error.message}`).join(" ")}`;
@@ -831,9 +894,11 @@ export function createPlannerController({
     });
     craneSelect.addEventListener("change", () => {
         updateJibs();
+        syncReevingUi();
         recalculate();
     });
     jibSelect.addEventListener("change", recalculate);
+    reevingSelect.addEventListener("change", recalculate);
     requireElement<HTMLButtonElement>(root, "#open-report").addEventListener("click", openReport);
     loadModeSelect.addEventListener("change", () => {
         setLoadMode(loadModeSelect.value as LiftLoadMode);
@@ -883,4 +948,6 @@ export function createPlannerController({
             section.focus({ preventScroll: true });
         });
     });
+
+    return { restoreTowerReeving: restoreReeving };
 }

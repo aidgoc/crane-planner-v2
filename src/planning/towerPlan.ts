@@ -1,5 +1,7 @@
 import { checkClearance, circlePolygonRelation, distancePointToPolygon, pointInPolygon } from "../geometry/clearance2d";
 import type { SiteScene } from "../scene/sceneModel";
+import { isIssue33Model, resolveJibM, slewGeometryJibM } from "../tower/modelRules";
+import type { Reeving } from "../tower/modelRules";
 import { evaluatePick } from "../tower/pick";
 import type { PickEvaluationResult } from "../tower/pick";
 import type { CatalogueNumber, CraneCatalogueEntry } from "../tower/types";
@@ -33,11 +35,15 @@ export interface TowerPlanInput {
     powerLineClearanceM: number | null;
     heightClearanceM?: number | null;
     tieInSpacingM?: TieInSpacingInput | null;
+    reeving?: Reeving;
 }
 
 export interface TowerPlanResult {
     pick: PickEvaluationResult;
     checks: readonly PlanCheck[];
+    requestedJibM: number | null;
+    effectiveJibM: number | null;
+    reeving: Reeving | null;
 }
 
 /** Numerical tolerance only (same value as the T6 kernel), so rounding cannot turn a touch into a pass. */
@@ -48,7 +54,7 @@ export const MAX_TIE_IN_LEVELS = 100;
 export const TIE_IN_LEVEL_RULE =
     "Tie-in levels are INDICATIVE candidates strictly above the freestanding height and strictly below the required hook height.";
 
-export const SLEW_RADIUS_NOTE = "INDICATIVE: slew radius uses the published jib length; jib-tip overhang beyond it is not included.";
+export const SLEW_RADIUS_NOTE = "INDICATIVE: slew radius uses the greater of the requested jib length and the resolved published jib length; jib-tip overhang beyond it is not included.";
 export const HEIGHT_DATUM_NOTE = "Heights are compared as reported values (m). A common vertical datum/base level is assumed; confirm site levels, foundations and crane base elevation separately.";
 
 function finitePoint(point: { x: number; y: number }): boolean {
@@ -76,13 +82,23 @@ function formatSourcedProvenance(value: { readonly provenance: { readonly source
 }
 
 export function resolveHeightUnderHookM(crane: CraneCatalogueEntry, jibM: number): HeightUnderHookResolution {
+    const resolution = resolveJibM(crane, jibM);
+    if (!resolution.ok) {
+        const requested = Number.isFinite(jibM) ? `requested ${jibM} m jib` : "requested jib";
+        return {
+            valueM: null,
+            provenance: `not evaluated: no published jib resolved for the ${requested}`,
+            detail: resolution.message,
+        };
+    }
+    const effectiveJibM = resolution.effectiveJibM;
     const ranges = crane.heightUnderHookByJibM;
     if (ranges && ranges.length > 0) {
-        const range = ranges.find((candidate) => jibM >= candidate.minJibM && jibM <= candidate.maxJibM);
+        const range = ranges.find((candidate) => effectiveJibM >= candidate.minJibM && effectiveJibM <= candidate.maxJibM);
         if (!range) {
             return {
                 valueM: null,
-                provenance: `not stated for a ${jibM} m jib`,
+                provenance: `not stated for a ${effectiveJibM} m jib`,
                 detail: "The inspected source does not state a height under hook for this jib configuration.",
             };
         }
@@ -169,14 +185,23 @@ export function evaluateTowerPlan(input: TowerPlanInput): TowerPlanResult {
     }
 
     const { scene, crane, positionM: mast } = input;
-    const pick = evaluatePick(crane, { radiusM: input.radiusM, loadT: input.loadT, windKmh: input.windKmh }, { jibM: input.jibM });
-    const chartHasJib = crane.loadChart.some((row) => row.jibM.value === input.jibM);
+    const jibResolution = resolveJibM(crane, input.jibM);
+    const requestedJibM = jibResolution.requestedJibM;
+    const effectiveJibM = jibResolution.ok ? jibResolution.effectiveJibM : null;
+    const slewJibM = jibResolution.ok ? slewGeometryJibM(jibResolution) : null;
+    const pickConfiguration = input.reeving === undefined
+        ? { jibM: input.jibM }
+        : { jibM: input.jibM, reeving: input.reeving };
+    const pick = evaluatePick(crane, { radiusM: input.radiusM, loadT: input.loadT, windKmh: input.windKmh }, pickConfiguration);
+    const chartHasJib = effectiveJibM !== null && crane.loadChart.some((row) => row.jibM.value === effectiveJibM);
     const slewAvailable = crane.craneType === "trolley-jib" && chartHasJib;
     const counterJibRadius = statedValue(crane.dimensions.counterJibRadiusM);
-    const slewRadiusM = Math.max(input.jibM, counterJibRadius ?? 0);
+    const slewRadiusM = Math.max(slewJibM ?? 0, counterJibRadius ?? 0);
     const unavailableReason = crane.craneType !== "trolley-jib"
         ? "Slew-dependent check not performed: crane is not a trolley-jib."
-        : "Slew-dependent check not performed: jib length is not a published load-chart jib value.";
+        : !jibResolution.ok && isIssue33Model(crane)
+            ? `Slew-dependent check not performed: ${jibResolution.message}`
+            : "Slew-dependent check not performed: jib length is not a published load-chart jib value.";
     const checks: PlanCheck[] = [];
 
     const plotLocation = pointInPolygon(mast, scene.boundary.closedPolygonM);
@@ -252,7 +277,13 @@ export function evaluateTowerPlan(input: TowerPlanInput): TowerPlanResult {
         checks.push({ id: `no-go:${zone.id}`, title: `No-go zone: ${zone.label}`, status: reaches ? "REVIEW" : "PASS", message: reaches ? `Slew circle reaches ${zone.label}.` : `Slew circle clears ${zone.label} by ${clearance.toFixed(2)} m.`, actualM: clearance });
     }
 
-    const heightUnderHook = resolveHeightUnderHookM(crane, input.jibM);
+    const heightUnderHook = effectiveJibM === null
+        ? {
+              valueM: null,
+              provenance: `not evaluated: no published jib resolved for the ${Number.isFinite(input.jibM) ? `requested ${input.jibM} m` : "requested"} jib`,
+              detail: jibResolution.ok ? "" : jibResolution.message,
+          }
+        : resolveHeightUnderHookM(crane, effectiveJibM);
     const freestandingHeightM = statedValue(crane.freestandingHeightM);
     const interferingBuildings = slewAvailable
         ? Object.values(scene.buildings).filter((building) => circlePolygonRelation(mast, slewRadiusM, building.polygonM).intersects)
@@ -320,5 +351,11 @@ export function evaluateTowerPlan(input: TowerPlanInput): TowerPlanResult {
         }
     }
 
-    return { pick, checks };
+    return {
+        pick,
+        checks,
+        requestedJibM,
+        effectiveJibM,
+        reeving: pick.reeving,
+    };
 }

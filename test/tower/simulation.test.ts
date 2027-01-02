@@ -1928,3 +1928,98 @@ describe("T5 — Regression tests for review fixes", () => {
     });
 });
 });
+
+describe("Issue #33 simulation catalogue jib resolution", () => {
+    let mc85a: CraneCatalogueEntry;
+    let mci85: CraneCatalogueEntry;
+
+    test.beforeAll(() => {
+        const catalogue = loadValidatedCatalogue();
+        mc85a = findCrane(catalogue, "potain-mc-85a");
+        mci85 = findCrane(catalogue, "potain-mci85-a-b");
+    });
+
+    test.each([
+        ["potain-mc-85a", () => mc85a],
+        ["potain-mci85-a-b", () => mci85],
+    ] as const)(
+        "%s resolves trolley ranges with the effective jib and rejects out-of-range jibs",
+        (_id, model) => {
+            const crane = model();
+            expect(getTrolleyRangeFromCatalogue(crane, 33)).toEqual([3.2, 30]);
+            expect(getTrolleyRangeFromCatalogue(crane, 35)).toEqual([3.2, 35]);
+            expect(getTrolleyRangeFromCatalogue(crane, 50)).toEqual([3.2, 50]);
+            expect(getTrolleyRangeFromCatalogue(crane, 19)).toBeNull();
+            expect(getTrolleyRangeFromCatalogue(crane, 51)).toBeNull();
+        },
+    );
+
+    test("uses the resolved effective jib for hook-height ranges and simulation input", () => {
+        const provenance = {
+            kind: "source" as const,
+            sourceId: "loadChartIssueComment",
+        };
+        const withHeight: CraneCatalogueEntry = {
+            ...mc85a,
+            heightUnderHookByJibM: [
+                {
+                    minJibM: 20,
+                    maxJibM: 30,
+                    heightUnderHookM: { value: 40, provenance },
+                },
+                {
+                    minJibM: 35,
+                    maxJibM: 40,
+                    heightUnderHookM: { value: 35, provenance },
+                },
+            ],
+        };
+
+        expect(getHookHeightRangeFromCatalogue(withHeight, 33)).toEqual([0, 40]);
+        expect(getHookHeightRangeFromCatalogue(withHeight, 35)).toEqual([0, 35]);
+        expect(getHookHeightRangeFromCatalogue(withHeight, 51)).toBeNull();
+
+        const generalOnly: CraneCatalogueEntry = {
+            ...mc85a,
+            heightUnderHookM: { value: 40, provenance },
+        };
+        expect(getHookHeightRangeFromCatalogue(generalOnly, 33)).toEqual([0, 40]);
+        expect(getHookHeightRangeFromCatalogue(generalOnly, 19)).toBeNull();
+        expect(getHookHeightRangeFromCatalogue(generalOnly, 51)).toBeNull();
+
+        const current = createDefaultState(0);
+        const target: CranePose = {
+            slewRad: 0,
+            trolleyRadiusM: 5,
+            hookHeightM: 5,
+            timestampS: 0,
+        };
+        const input = expectInputSuccess(
+            createSimulationInput(withHeight, current, target, 1, 33),
+        );
+        expect(input.trolleyRangeM).toEqual([3.2, 30]);
+        expect(input.hookHeightRangeM).toEqual([0, 40]);
+    });
+
+    test("keeps legacy exact-jib simulation lookups and the general-height fallback", () => {
+        const catalogue = loadValidatedCatalogue();
+        const mct88 = findCrane(catalogue, "potain-mct-88");
+        const mct85f5 = findCrane(catalogue, "potain-mct-85-f5");
+
+        expect(getTrolleyRangeFromCatalogue(mct88, 30)).toEqual([2.7, 30]);
+        expect(getTrolleyRangeFromCatalogue(mct88, 32.5)).toBeNull();
+        expect(getHookHeightRangeFromCatalogue(mct88, 30)).toEqual([0, 43.1]);
+        // HAND CHECK (legacy fallback): MCT 88 has no jib-specific height table,
+        // so even unpublished 32.5 m still falls back to the general 43.1 m
+        // height-under-hook value while its trolley range remains rejected.
+        expect(getHookHeightRangeFromCatalogue(mct88, 32.5)).toEqual([
+            0, 43.1,
+        ]);
+
+        // MCT 85 F5 has explicit 20-40 m and 45-52 m height ranges; an
+        // unmatched requested jib stays null instead of using a nearby range.
+        expect(getHookHeightRangeFromCatalogue(mct85f5, 30)).toEqual([0, 41.6]);
+        expect(getHookHeightRangeFromCatalogue(mct85f5, 50)).toEqual([0, 40.1]);
+        expect(getHookHeightRangeFromCatalogue(mct85f5, 42)).toBeNull();
+    });
+});

@@ -47,6 +47,7 @@ export interface ProvisionalTowerLiftSnapshot {
     readonly radiusM: number;
     readonly windKmh: number | null;
     readonly powerLineClearanceM: number | null;
+    readonly reeving?: "2-fall" | "4-fall";
 }
 
 /**
@@ -116,6 +117,7 @@ const TOWER_LIFT_KEYS = new Set([
     "radiusM",
     "windKmh",
     "powerLineClearanceM",
+    "reeving",
 ]);
 const MOBILE_LIFT_KEYS = new Set([
     "provisional",
@@ -152,6 +154,15 @@ function validateTowerLiftState(value: unknown): asserts value is ProvisionalTow
     assertNonNegativeNumber("towerLift.radiusM", value.radiusM);
     assertNullableNonNegativeNumber("towerLift.windKmh", value.windKmh);
     assertNullablePositiveNumber("towerLift.powerLineClearanceM", value.powerLineClearanceM);
+    if (
+        value.reeving !== undefined &&
+        value.reeving !== "2-fall" &&
+        value.reeving !== "4-fall"
+    ) {
+        throw new RangeError(
+            'towerLift.reeving must be either "2-fall" or "4-fall" when present.',
+        );
+    }
 }
 
 function validateMobileLiftState(value: unknown): asserts value is ProvisionalMobileLiftSnapshot {

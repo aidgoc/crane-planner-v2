@@ -253,19 +253,19 @@ export function generateReportHtml(data: ReportData): string {
   .row-note { font-size: 10px; color: #475569; margin-top: 2px; }
   .plan-figure { margin: 0 0 14px; text-align: center; border: 1px solid #e2e8f0; padding: 8px; }
   .plan-figure img { max-width: 100%; max-height: 280px; }
-  .report-footer { margin-top: 18px; padding-top: 8px; border-top: 1px solid #cbd5e1; font-weight: 600; font-size: 11px; color: #334155; display: flex; justify-content: space-between; }
+  .report-footer { margin-top: 18px; padding-top: 8px; border-top: 1px solid #cbd5e1; font-weight: 600; font-size: 11px; color: #334155; display: flex; justify-content: space-between; break-inside: avoid; }
   body.compact { font-size: 9px; line-height: 1.3; }
-  .compact .disclaimer-bar, .compact .verdict-box { padding: 4px 8px; margin-bottom: 6px; }
-  .compact .report-header { padding-bottom: 5px; margin-bottom: 6px; }
+  .compact .disclaimer-bar, .compact .verdict-box { padding: 3px 7px; margin-bottom: 4px; }
+  .compact .report-header { padding-bottom: 4px; margin-bottom: 4px; }
   .compact .report-header h1 { font-size: 15px; margin: 0; }
   .compact .meta-grid, .compact .report-footer { font-size: 9px; }
-  .compact .report-content { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; }
+  .compact .report-content { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; }
   .compact .report-content > * { grid-column: 1 / -1; margin: 0; min-width: 0; }
   .compact .report-content > .plan-figure, .compact .plan-figure + .report-section { grid-column: auto; }
   .compact .plan-figure { padding: 3px; }
-  .compact .plan-figure img { max-height: 235px; }
+  .compact .plan-figure img { max-height: 195px; }
   .compact .report-section h2 { font-size: 11px; margin-bottom: 3px; padding-bottom: 2px; }
-  .compact th, .compact td { padding: 2px 5px; overflow-wrap: anywhere; }
+  .compact th, .compact td { padding: 1px 5px; overflow-wrap: anywhere; }
   .compact td.num { white-space: normal; }
   .compact table { table-layout: fixed; }
   .compact th:nth-child(1) { width: 22%; }
@@ -281,7 +281,7 @@ export function generateReportHtml(data: ReportData): string {
   .compact .report-header > div, .compact .meta-grid > div { overflow-wrap: anywhere; }
   .compact .prov { font-size: 8px; }
   .compact ul { margin: 0; padding-left: 14px; }
-  .compact .report-footer { margin-top: 6px; padding-top: 4px; }
+  .compact .report-footer { margin-top: 4px; padding-top: 3px; }
   @page { margin: ${data.layout === "compact" ? "9mm" : "14mm"}; }
   @media print { body { padding: 0; } .no-print { display: none; } }
 </style>

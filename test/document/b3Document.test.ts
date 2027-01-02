@@ -65,6 +65,63 @@ describe("B3 — Document Save & Load (S4 round-trip)", () => {
         expect(reloaded.selectedId).toBe("tower_a");
     });
 
+    test("round-trips optional tower reeving and keeps older projects backward compatible", () => {
+        const scene = importSiteFromDxf(sampleDxf, { name: "Sample Site" });
+        const withReeving = createPlanningDocument({
+            scene,
+            savedAt: "2026-12-16T17:30:00.000Z",
+            towerLift: {
+                craneId: "potain-mc-85a",
+                jibM: 30,
+                positionM: { x: 45, y: 51 },
+                loadT: 2,
+                radiusM: 20,
+                windKmh: null,
+                powerLineClearanceM: null,
+                reeving: "2-fall",
+            },
+        });
+
+        const reloaded = deserializeDocument(serializeDocument(withReeving));
+        expect(reloaded.towerLift?.reeving).toBe("2-fall");
+
+        const olderJson = JSON.stringify({
+            schemaVersion: DOCUMENT_SCHEMA_VERSION,
+            disclaimer: PLANNING_DISCLAIMER,
+            savedAt: "2026-12-16T17:30:00.000Z",
+            scene,
+            towerLift: {
+                craneId: "potain-mct-88",
+                jibM: 30,
+                positionM: { x: 45, y: 51 },
+                loadT: 2,
+                radiusM: 20,
+                windKmh: null,
+                powerLineClearanceM: null,
+            },
+        });
+        const older = deserializeDocument(olderJson);
+        expect(older.towerLift?.reeving).toBeUndefined();
+
+        expect(() =>
+            deserializeDocument(
+                JSON.stringify({
+                    ...JSON.parse(olderJson),
+                    towerLift: {
+                        craneId: "potain-mc-85a",
+                        jibM: 30,
+                        positionM: { x: 45, y: 51 },
+                        loadT: 2,
+                        radiusM: 20,
+                        windKmh: null,
+                        powerLineClearanceM: null,
+                        reeving: "3-fall",
+                    },
+                }),
+            ),
+        ).toThrow(RangeError);
+    });
+
     test("normalizes -0 and strips undefined optional properties so round-trip is identical under Object.is", () => {
         const doc = createPlanningDocument({
             scene: null,

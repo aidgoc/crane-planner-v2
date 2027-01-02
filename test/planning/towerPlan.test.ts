@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, test } from "vitest";
+import { drawTowerPlan } from "../../src/report/towerPlanSvg";
 import { importSiteFromDxf } from "../../src/site/dxfImporter";
 import { loadTowerCatalogue } from "../../src/tower/catalogue";
 import {
@@ -8,6 +9,7 @@ import {
     evaluateTowerPlan,
     MAX_TIE_IN_LEVELS,
     MIN_TIE_IN_SPACING_M,
+    resolveHeightUnderHookM,
 } from "../../src/planning/towerPlan";
 import type { CraneCatalogueEntry } from "../../src/tower/types";
 
@@ -442,3 +444,382 @@ describe("tower planning composition", () => {
         expect(missingRange.status).toBe("NOT_CHECKED");
         expect(missingRange.message).toContain("not stated for a 50 m jib");
     });
+
+const ISSUE33_MODEL_IDS_FOR_PLAN = ["potain-mc-85a", "potain-mci85-a-b"] as const;
+
+function issueCraneForPlan(id: string): CraneCatalogueEntry {
+    const found = cranes.find((entry) => entry.id === id);
+    if (!found) throw new Error(`Missing crane ${id}.`);
+    return found;
+}
+
+function pickFailure(result: ReturnType<typeof plan>) {
+    if (!("issue" in result.pick)) {
+        throw new Error("Expected a pick failure result.");
+    }
+    return result.pick;
+}
+
+describe("Issue #33 tower-plan effective jib and reeving", () => {
+    test.each(ISSUE33_MODEL_IDS_FOR_PLAN)(
+        "%s uses the resolved 30 m jib for pick and height context and 33 m for slew checks when 33 m is requested",
+        (id) => {
+            const result = plan({
+                crane: issueCraneForPlan(id),
+                jibM: 33,
+                radiusM: 30,
+                loadT: 2.4,
+            });
+
+            expect(result.requestedJibM).toBe(33);
+            expect(result.effectiveJibM).toBe(30);
+            expect(result.reeving).toBe("4-fall");
+            expect(result.pick.status).toBe("PASS");
+            if ("message" in result.pick) throw new Error(result.pick.message);
+            expect(result.pick.jibM).toBe(30);
+            expect(result.pick.requestedJibM).toBe(33);
+            expect(result.pick.effectiveJibM).toBe(30);
+            expect(result.pick.reeving).toBe("4-fall");
+            expect(result.pick.capacityT).toBe(2.4);
+            expect(result.pick.chartRadiusM).toBe(30);
+            expect(result.pick.method).toBe("EXACT");
+            expect(result.pick.sourceId).toBe("loadChartIssueComment");
+            expect(result.pick.capacityProvenance).toEqual({
+                kind: "source",
+                sourceId: "loadChartIssueComment",
+            });
+
+            // HAND CHECK: max(requested 33 m, effective 30 m) = 33 m slew geometry
+            // oversails the 72 m plot boundary by 12 m, leaves 21 m to the power line
+            // at x=-9 from mast x=45 (54 - 33), and overlaps nb_north (27 m away) by 6 m.
+            expect(check(result, "oversail:boundary").message).toContain(
+                "by 12.00 m",
+            );
+            expect(check(result, "oversail:boundary").message).not.toContain(
+                "9.00 m",
+            );
+            expect(check(result, "power-line:0").actualM).toBeCloseTo(21);
+            expect(check(result, "oversail:nb_north").actualM).toBeCloseTo(6);
+
+            const height = check(result, "height-clearance");
+            expect(height.status).toBe("NOT_CHECKED");
+            expect(height.message).toContain("Crane height under hook: not stated");
+            expect(height.provenance).not.toContain(
+                "not evaluated: no effective published jib",
+            );
+        },
+    );
+
+    test.each(ISSUE33_MODEL_IDS_FOR_PLAN)(
+        "%s uses requested 34.9 m for slew checks while capacity remains on the 30 m row",
+        (id) => {
+            const result = plan({
+                crane: issueCraneForPlan(id),
+                jibM: 34.9,
+                radiusM: 30,
+                loadT: 2.4,
+            });
+
+            expect(result.requestedJibM).toBe(34.9);
+            expect(result.effectiveJibM).toBe(30);
+            expect(result.pick.status).toBe("PASS");
+            if ("message" in result.pick) throw new Error(result.pick.message);
+            expect(result.pick.jibM).toBe(30);
+            expect(result.pick.requestedJibM).toBe(34.9);
+            expect(result.pick.effectiveJibM).toBe(30);
+            expect(result.pick.capacityT).toBe(2.4);
+            expect(result.pick.chartRadiusM).toBe(30);
+
+            // HAND CHECK: max(34.9, effective 30) = 34.9 m slew radius; the 72 m plot
+            // edge is 21 m away (13.9 m over), the power line at x=-9 is 54 m away
+            // (19.1 m clear), and nb_north is 27 m away (7.9 m overlap).
+            expect(check(result, "oversail:boundary").message).toContain(
+                "by 13.90 m",
+            );
+            expect(check(result, "power-line:0").actualM).toBeCloseTo(19.1);
+            expect(check(result, "oversail:nb_north").actualM).toBeCloseTo(7.9);
+        },
+    );
+
+    test.each(ISSUE33_MODEL_IDS_FOR_PLAN)(
+        "%s passes reeving through the plan and applies wind after 2-fall derivation once",
+        (id) => {
+            const result = plan({
+                crane: issueCraneForPlan(id),
+                jibM: 33,
+                radiusM: 20,
+                loadT: 2.0,
+                windKmh: 20,
+                reeving: "2-fall",
+            });
+
+            expect(result.requestedJibM).toBe(33);
+            expect(result.effectiveJibM).toBe(30);
+            expect(result.reeving).toBe("2-fall");
+            expect(result.pick.status).toBe("PASS");
+            if ("message" in result.pick) throw new Error(result.pick.message);
+            expect(result.pick.requestedJibM).toBe(33);
+            expect(result.pick.effectiveJibM).toBe(30);
+            expect(result.pick.reeving).toBe("2-fall");
+            expect(result.pick.capacityT).toBe(2.5);
+            expect(result.pick.windFactor).toBe(0.8);
+            expect(result.pick.adjustedCapacityT).toBeCloseTo(2.0, 12);
+            expect(result.pick.sourceId).toBe("loadChartIssueComment");
+            expect(result.pick.capacityProvenance).toEqual({
+                kind: "source",
+                sourceId: "loadChartIssueComment",
+            });
+            expect(result.pick.windAssumption.kind).toBe("SIMULATED");
+            expect(result.pick.windAssumption.provenance).toBe("INDICATIVE");
+        },
+    );
+
+    test.each(ISSUE33_MODEL_IDS_FOR_PLAN)(
+        "%s reports clear out-of-range jib failures and does not drive slew geometry",
+        (id) => {
+            const model = issueCraneForPlan(id);
+            const below = plan({
+                crane: model,
+                jibM: 19,
+                radiusM: 20,
+                loadT: 1,
+            });
+            expect(below.requestedJibM).toBe(19);
+            expect(below.effectiveJibM).toBeNull();
+            expect(below.reeving).toBe("4-fall");
+            const belowPick = pickFailure(below);
+            expect(belowPick.status).toBe("OUT_OF_RANGE");
+            expect(belowPick.issue).toBe("jib-outside-published-range");
+            expect(belowPick.requestedJibM).toBe(19);
+            expect(belowPick.effectiveJibM).toBeNull();
+            expect(belowPick.reeving).toBe("4-fall");
+            expect(belowPick.message).toContain(
+                "below the minimum published jib length 20 m",
+            );
+            for (const checkId of [
+                "oversail:boundary",
+                "oversail:nb_north",
+                "power-line:0",
+                "road",
+                "no-go:well",
+                "height-clearance",
+            ]) {
+                const item = check(below, checkId);
+                expect(item.status).toBe("NOT_CHECKED");
+                expect(item.message).toContain(
+                    "below the minimum published jib length 20 m",
+                );
+            }
+
+            const above = plan({
+                crane: model,
+                jibM: 51,
+                radiusM: 20,
+                loadT: 1,
+            });
+            expect(above.requestedJibM).toBe(51);
+            expect(above.effectiveJibM).toBeNull();
+            expect(above.reeving).toBe("4-fall");
+            const abovePick = pickFailure(above);
+            expect(abovePick.status).toBe("OUT_OF_RANGE");
+            expect(abovePick.issue).toBe("jib-outside-published-range");
+            expect(abovePick.requestedJibM).toBe(51);
+            expect(abovePick.effectiveJibM).toBeNull();
+            expect(abovePick.message).toContain(
+                "above the maximum published jib length 50 m",
+            );
+            expect(abovePick.message).toContain("not clamped");
+            for (const checkId of [
+                "oversail:boundary",
+                "oversail:nb_north",
+                "power-line:0",
+                "road",
+                "no-go:well",
+                "height-clearance",
+            ]) {
+                const item = check(above, checkId);
+                expect(item.status).toBe("NOT_CHECKED");
+                expect(item.message).toContain(
+                    "above the maximum published jib length 50 m",
+                );
+            }
+        },
+    );
+
+    test.each(ISSUE33_MODEL_IDS_FOR_PLAN)(
+        "%s resolves the effective jib for height-under-hook ranges",
+        (id) => {
+            const model = issueCraneForPlan(id);
+            const provenance = {
+                kind: "source" as const,
+                sourceId: "loadChartIssueComment",
+            };
+            const withHeight: CraneCatalogueEntry = {
+                ...model,
+                heightUnderHookByJibM: [
+                    {
+                        minJibM: 20,
+                        maxJibM: 30,
+                        heightUnderHookM: { value: 40, provenance },
+                    },
+                    {
+                        minJibM: 35,
+                        maxJibM: 40,
+                        heightUnderHookM: { value: 35, provenance },
+                    },
+                ],
+            };
+
+            const rounded = check(
+                plan({ crane: withHeight, jibM: 33, radiusM: 20, loadT: 1 }),
+                "height-clearance",
+            );
+            expect(rounded.actualM).toBe(40);
+            expect(rounded.message).toContain("40 m for 20-30 m jibs");
+            expect(rounded.message).not.toContain("35 m for 35-40 m jibs");
+
+            const exact = check(
+                plan({ crane: withHeight, jibM: 35, radiusM: 20, loadT: 1 }),
+                "height-clearance",
+            );
+            expect(exact.actualM).toBe(35);
+            expect(exact.message).toContain("35 m for 35-40 m jibs");
+
+            for (const unresolvedJibM of [19, 51]) {
+                const unresolved = resolveHeightUnderHookM(
+                    withHeight,
+                    unresolvedJibM,
+                );
+                expect(unresolved.valueM).toBeNull();
+                expect(unresolved.provenance).toContain(
+                    `not evaluated: no published jib resolved for the requested ${unresolvedJibM} m jib`,
+                );
+                expect(unresolved.detail).toContain(
+                    unresolvedJibM < 20
+                        ? "below the minimum published jib length 20 m"
+                        : "above the maximum published jib length 50 m",
+                );
+            }
+
+            const resolvedRounded = resolveHeightUnderHookM(withHeight, 33);
+            expect(resolvedRounded.valueM).toBe(40);
+            expect(resolvedRounded.provenance).toContain("20-30 m jibs");
+        },
+    );
+
+    test.each(ISSUE33_MODEL_IDS_FOR_PLAN)(
+        "%s draws the requested jib for slew geometry and omits the crane for unresolved jibs",
+        (id) => {
+            const base = {
+                scene,
+                crane: issueCraneForPlan(id),
+                positionM: { x: 45, y: 51 },
+                loadT: 1,
+                radiusM: 20,
+                windKmh: null,
+                powerLineClearanceM: 6,
+                heightClearanceM: 5,
+                tieInSpacingM: null,
+            };
+
+            const requested33 = drawTowerPlan({ ...base, jibM: 33 }, 45).svg;
+            const effective30 = drawTowerPlan({ ...base, jibM: 30 }, 45).svg;
+            const requested349 = drawTowerPlan({ ...base, jibM: 34.9 }, 45).svg;
+            expect(requested33).not.toBe(effective30);
+            expect(requested349).not.toBe(effective30);
+            expect(requested349).not.toBe(requested33);
+            for (const drawn of [requested33, effective30, requested349]) {
+                expect(drawn).toContain('data-kind="slew"');
+                expect(drawn).toContain('data-kind="jib"');
+            }
+
+            const exact35 = drawTowerPlan({ ...base, jibM: 35 }, 45).svg;
+            expect(exact35).not.toBe(requested33);
+
+            for (const jibM of [19, 51]) {
+                const unresolved = drawTowerPlan({ ...base, jibM }, 45).svg;
+                expect(unresolved).not.toContain('data-kind="slew"');
+                expect(unresolved).not.toContain('data-kind="jib"');
+                expect(unresolved).toContain('data-kind="mast"');
+            }
+        },
+    );
+});
+
+describe("Issue #33 tower-plan regressions for existing models", () => {
+    test("MCT 88 still rejects an unpublished 33 m jib and keeps its 30 m plan behavior", () => {
+        const rounded = plan({ jibM: 33 });
+        expect(rounded.requestedJibM).toBe(33);
+        expect(rounded.effectiveJibM).toBeNull();
+        expect(rounded.reeving).toBe("4-fall");
+        const roundedPick = pickFailure(rounded);
+        expect(roundedPick.status).toBe("INVALID");
+        expect(roundedPick.issue).toBe("jib-outside-published-range");
+        expect(roundedPick.message).toContain(
+            "not an exact published load-chart configuration",
+        );
+        expect(check(rounded, "oversail:nb_north").status).toBe("NOT_CHECKED");
+
+        const exact = plan();
+        expect(exact.requestedJibM).toBe(30);
+        expect(exact.effectiveJibM).toBe(30);
+        expect(exact.pick.status).toBe("PASS");
+        expect(check(exact, "oversail:nb_north").actualM).toBeCloseTo(3);
+    });
+
+    test("MCT 85 F5 still uses exact-jib validation and jib-range height under hook", () => {
+        const accepted = plan({
+            crane: mct85,
+            jibM: 40,
+            loadT: 1,
+            radiusM: 20,
+        });
+        expect(accepted.requestedJibM).toBe(40);
+        expect(accepted.effectiveJibM).toBe(40);
+        expect(accepted.pick.status).toBe("PASS");
+        const height = check(accepted, "height-clearance");
+        expect(height.actualM).toBeCloseTo(41.6);
+        expect(height.message).toContain("41.6 m for 20-40 m jibs");
+
+        const rejected = plan({
+            crane: mct85,
+            jibM: 42,
+            loadT: 1,
+            radiusM: 20,
+        });
+        expect(rejected.requestedJibM).toBe(42);
+        expect(rejected.effectiveJibM).toBeNull();
+        expect(pickFailure(rejected).status).toBe("INVALID");
+        expect(pickFailure(rejected).issue).toBe("jib-outside-published-range");
+        expect(check(rejected, "height-clearance").status).toBe("NOT_CHECKED");
+    });
+
+    test.each([
+        "jaso-j438pa-2r-td-213",
+        "jaso-j438pa-2r-2r-213",
+    ] as const)(
+        "%s keeps exact-jib resolution and unsupported luffing behavior",
+        (id) => {
+            const model = issueCraneForPlan(id);
+            const publishedJibM = model.loadChart[0]?.jibM.value;
+            if (publishedJibM === undefined) {
+                throw new Error(`Missing published jib for ${id}.`);
+            }
+
+            const exact = plan({ crane: model, jibM: publishedJibM });
+            expect(exact.requestedJibM).toBe(publishedJibM);
+            expect(exact.effectiveJibM).toBe(publishedJibM);
+            expect(exact.reeving).toBe("4-fall");
+            expect(pickFailure(exact).status).toBe("UNSUPPORTED");
+            expect(pickFailure(exact).issue).toBe("unsupported-crane-type");
+            expect(check(exact, "oversail:boundary").message).toContain(
+                "not a trolley-jib",
+            );
+
+            const unpublished = plan({ crane: model, jibM: 64 });
+            expect(unpublished.requestedJibM).toBe(64);
+            expect(unpublished.effectiveJibM).toBeNull();
+            expect(unpublished.pick.status).toBe("UNSUPPORTED");
+        },
+    );
+});

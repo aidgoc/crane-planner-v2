@@ -7,6 +7,18 @@
  * results as valid.
  */
 import catalogueData from "../../data/tower/crane-catalogue.json";
+import {
+    ISSUE33_ATTRIBUTION,
+    ISSUE33_COMMENT_ID,
+    ISSUE33_COMMENT_URL,
+    ISSUE33_ISSUE_NUMBER,
+    ISSUE33_MODEL_IDS,
+    ISSUE33_MODEL_SECTIONS,
+    ISSUE33_SOURCE_ID,
+    isExpectedIssue33SourceMetadata,
+    isIssue33ModelId,
+    isIssueCommentSourceMetadata,
+} from "./sourceMetadata";
 import type {
     CatalogueNumber,
     CombinedTransportPackage,
@@ -15,6 +27,7 @@ import type {
     CraneDimensions,
     CraneSourceRegistry,
     CraneType,
+    DocumentSourceMetadata,
     ErectionComponent,
     HeightUnderHookByJibRange,
     IndicativeProvenance,
@@ -46,6 +59,8 @@ export type CatalogueValidationResult =
 
 const MCT_88_ID = "potain-mct-88";
 const MCT_85_F5_ID = "potain-mct-85-f5";
+const POTAIN_MC_85A_ID = ISSUE33_MODEL_IDS[0];
+const POTAIN_MCI85_AB_ID = ISSUE33_MODEL_IDS[1];
 const JASO_MODEL_ID = "jaso-j438pa-2r";
 const JASO_CONFIGURATIONS: readonly string[] = [
     "213 ft TD",
@@ -148,6 +163,12 @@ interface JibTipPoint {
     readonly pointIndex: number;
 }
 
+function isDocumentSourceMetadata(
+    metadata: SourceMetadata | undefined,
+): metadata is DocumentSourceMetadata {
+    return metadata !== undefined && "document" in metadata;
+}
+
 function isDocumentedTipChartEndpointException(
     craneId: string | undefined,
     modelId: string | undefined,
@@ -181,10 +202,10 @@ function isDocumentedTipChartEndpointException(
     const chartMetadata = sources.metadata.get(exception.chartSourceId);
 
     return (
-        tipMetadata !== undefined &&
+        isDocumentSourceMetadata(tipMetadata) &&
         tipMetadata.document === exception.document &&
         tipMetadata.page === exception.tipPage &&
-        chartMetadata !== undefined &&
+        isDocumentSourceMetadata(chartMetadata) &&
         chartMetadata.document === exception.document &&
         chartMetadata.page === exception.chartPage
     );
@@ -367,6 +388,62 @@ function parseRequiredField<T>(
     return parser(field.value, fieldPath(path, key));
 }
 
+function parseIssueCommentSourceMetadata(
+    value: Record<string, unknown>,
+    path: string,
+    ctx: ValidationContext,
+): SourceMetadata | undefined {
+    const start = ctx.count;
+    const issue = readRequiredPositiveInteger(value, "issue", path, ctx);
+    const commentId = readRequiredPositiveInteger(
+        value,
+        "commentId",
+        path,
+        ctx,
+    );
+    const attribution = readRequiredString(
+        value,
+        "attribution",
+        path,
+        ctx,
+        true,
+    );
+    const section = readOptionalString(value, "section", path, ctx);
+    const url = readOptionalString(value, "url", path, ctx);
+    const note = readOptionalString(value, "note", path, ctx);
+
+    for (const forbidden of ["document", "page"]) {
+        if (Object.hasOwn(value, forbidden)) {
+            ctx.add(
+                fieldPath(path, forbidden),
+                "must not be present on issue-comment source metadata.",
+            );
+        }
+    }
+
+    if (ctx.count > start) {
+        return undefined;
+    }
+
+    if (
+        issue === undefined ||
+        commentId === undefined ||
+        attribution === undefined
+    ) {
+        return undefined;
+    }
+
+    return {
+        kind: "issueComment",
+        issue,
+        commentId,
+        attribution,
+        ...(section === undefined ? {} : { section }),
+        ...(url === undefined ? {} : { url }),
+        ...(note === undefined ? {} : { note }),
+    };
+}
+
 function parseSourceMetadata(
     value: unknown,
     path: string,
@@ -377,6 +454,26 @@ function parseSourceMetadata(
     if (!isRecord(value)) {
         ctx.add(path, "must be a non-null object.");
         return undefined;
+    }
+
+    if (Object.hasOwn(value, "kind")) {
+        const kind = readOptionalString(value, "kind", path, ctx);
+
+        if (ctx.count > start) {
+            return undefined;
+        }
+
+        if (kind !== undefined) {
+            if (kind !== "issueComment") {
+                ctx.add(
+                    fieldPath(path, "kind"),
+                    'must be "issueComment" when present.',
+                );
+                return undefined;
+            }
+
+            return parseIssueCommentSourceMetadata(value, path, ctx);
+        }
     }
 
     const document = readRequiredString(value, "document", path, ctx, true);
@@ -400,6 +497,116 @@ function parseSourceMetadata(
         ...(url === undefined ? {} : { url }),
         ...(note === undefined ? {} : { note }),
     };
+}
+
+/**
+ * Enforces the Issue #33 provenance binding.
+ *
+ * Issue-comment metadata is accepted only for the two Issue #33 models, under
+ * the documented `loadChartIssueComment` key, with the exact issue number,
+ * comment ID, attribution, URL and model-specific section expected for that
+ * model. Unrelated cranes may not carry generic issue-comment metadata.
+ *
+ * Returns true only when the exact binding is present, so model-specific
+ * notStated exceptions cannot apply to a spoofed or missing source.
+ */
+function validateIssueCommentProvenance(
+    modelId: string | undefined,
+    sources: ParsedSourceRegistry,
+    path: string,
+    ctx: ValidationContext,
+): boolean {
+    if (!isIssue33ModelId(modelId)) {
+        for (const [sourceId, metadata] of sources.metadata) {
+            if (isIssueCommentSourceMetadata(metadata)) {
+                ctx.add(
+                    sourcePath(path, sourceId),
+                    `issue-comment source metadata is permitted only for the Issue #33 Potain models ${POTAIN_MC_85A_ID} and ${POTAIN_MCI85_AB_ID}.`,
+                );
+            }
+        }
+        return false;
+    }
+
+    if (
+        sources.raw === undefined ||
+        !Object.hasOwn(sources.raw, ISSUE33_SOURCE_ID)
+    ) {
+        ctx.add(
+            sourcePath(path, ISSUE33_SOURCE_ID),
+            `is required for Issue #33 model ${modelId} and must record the exact GitHub Issue #33 comment provenance.`,
+        );
+        return false;
+    }
+
+    for (const [sourceId, metadata] of sources.metadata) {
+        if (
+            sourceId !== ISSUE33_SOURCE_ID &&
+            isIssueCommentSourceMetadata(metadata)
+        ) {
+            ctx.add(
+                sourcePath(path, sourceId),
+                `issue-comment source metadata is permitted only under "${ISSUE33_SOURCE_ID}" for the Issue #33 Potain models ${POTAIN_MC_85A_ID} and ${POTAIN_MCI85_AB_ID}.`,
+            );
+        }
+    }
+
+    const expectedPath = sourcePath(path, ISSUE33_SOURCE_ID);
+    const metadata = sources.metadata.get(ISSUE33_SOURCE_ID);
+
+    if (metadata === undefined) {
+        // The source metadata parser has already reported any structural error.
+        return false;
+    }
+
+    if (!isIssueCommentSourceMetadata(metadata)) {
+        ctx.add(
+            expectedPath,
+            `must be an issue-comment source for Issue #33 model ${modelId} with the exact GitHub Issue #33 comment provenance.`,
+        );
+        return false;
+    }
+
+    const valid = isExpectedIssue33SourceMetadata(modelId, metadata);
+
+    if (metadata.issue !== ISSUE33_ISSUE_NUMBER) {
+        ctx.add(
+            `${expectedPath}.issue`,
+            `must be ${ISSUE33_ISSUE_NUMBER} for the Issue #33 source.`,
+        );
+    }
+
+    if (metadata.commentId !== ISSUE33_COMMENT_ID) {
+        ctx.add(
+            `${expectedPath}.commentId`,
+            `must be ${ISSUE33_COMMENT_ID} for the Issue #33 source.`,
+        );
+    }
+
+    if (metadata.attribution !== ISSUE33_ATTRIBUTION) {
+        ctx.add(
+            `${expectedPath}.attribution`,
+            "must match the recorded Issue #33 comment attribution.",
+        );
+    }
+
+    if (metadata.url !== ISSUE33_COMMENT_URL) {
+        ctx.add(
+            `${expectedPath}.url`,
+            `must be ${ISSUE33_COMMENT_URL} for the Issue #33 source.`,
+        );
+    }
+
+    const expectedSection = ISSUE33_MODEL_SECTIONS[modelId];
+
+    if (metadata.section !== expectedSection) {
+        ctx.add(
+            `${expectedPath}.section`,
+            `must be ${expectedSection} for model ${modelId}.`,
+        );
+    }
+
+    return valid;
 }
 
 function parseSourceRegistry(
@@ -1116,7 +1323,28 @@ function validateEntry(
     }
 
     const name = readRequiredString(value, "name", path, ctx, true);
-    const standard = readRequiredString(value, "standard", path, ctx, true);
+    const standardField = readRequiredField(value, "standard", path, ctx);
+    let standard: string | NotStated | undefined;
+    let standardIsNotStated = false;
+
+    if (standardField.found) {
+        const pathToStandard = fieldPath(path, "standard");
+
+        if (isRawNotStated(standardField.value)) {
+            standardIsNotStated = true;
+            standard = parseNotStated(
+                standardField.value,
+                pathToStandard,
+                ctx,
+            );
+        } else if (typeof standardField.value !== "string") {
+            ctx.add(pathToStandard, "must be a string.");
+        } else if (standardField.value.trim().length === 0) {
+            ctx.add(pathToStandard, "must be a non-empty string.");
+        } else {
+            standard = standardField.value;
+        }
+    }
 
     const sourcesField = readRequiredField(value, "sources", path, ctx);
     const sources =
@@ -1337,6 +1565,19 @@ function validateEntry(
         ctx,
         true,
     );
+    const hasIssue33Provenance = validateIssueCommentProvenance(
+        modelId,
+        sources,
+        fieldPath(path, "sources"),
+        ctx,
+    );
+
+    if (standardIsNotStated && !hasIssue33Provenance) {
+        ctx.add(
+            fieldPath(path, "standard"),
+            `notStated is permitted only for the Issue #33 Potain models ${POTAIN_MC_85A_ID} and ${POTAIN_MCI85_AB_ID}. The entry must also carry the exact Issue #33 source provenance.`,
+        );
+    }
 
     if (
         id !== undefined &&
@@ -1373,7 +1614,10 @@ function validateEntry(
         if (isRawNotStated(heaviestValue)) {
             heaviest = parseNotStated(heaviestValue, pathToHeaviest, ctx);
 
-            if (craneType === "trolley-jib") {
+            if (
+                craneType === "trolley-jib" &&
+                !hasIssue33Provenance
+            ) {
                 ctx.add(
                     pathToHeaviest,
                     "must not be notStated for a trolley-jib crane.",
@@ -1587,7 +1831,10 @@ function validateEntry(
     };
 
     if (craneType === "trolley-jib") {
-        if (isNotStatedValue(heaviest)) {
+        if (
+            isNotStatedValue(heaviest) &&
+            !hasIssue33Provenance
+        ) {
             ctx.add(
                 fieldPath(path, "heaviestErectionComponent"),
                 "must not be notStated for a trolley-jib crane.",

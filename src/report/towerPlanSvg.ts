@@ -1,6 +1,7 @@
 import { statedValue } from "../planning/towerPlan";
 import type { TowerPlanInput } from "../planning/towerPlan";
 import type { Point2DM } from "../scene/units";
+import { isIssue33Model, resolveJibM, slewGeometryJibM } from "../tower/modelRules";
 
 const WIDTH_PX = 640;
 const HEIGHT_PX = 460;
@@ -18,13 +19,22 @@ export interface TowerPlanDrawing {
     readonly svg: string;
     /** Feature names in the order of the numbers drawn on the plan, starting at 1. */
     readonly key: readonly string[];
+    /** Whether the crane's slew circle, hook-radius circle and jib were drawn. */
+    readonly craneGeometryDrawn: boolean;
 }
 
 /** North-up schematic of the assessed site and crane, drawn from the same input the checks used. */
 export function drawTowerPlan(input: TowerPlanInput, slewDeg: number): TowerPlanDrawing {
-    const { scene, crane, positionM: mast, jibM, radiusM } = input;
-    const drawsCrane = crane.craneType === "trolley-jib";
-    const slewRadiusM = Math.max(jibM, statedValue(crane.dimensions.counterJibRadiusM) ?? 0);
+    const { scene, crane, positionM: mast, radiusM } = input;
+    const jibResolution = resolveJibM(crane, input.jibM);
+    // Keep the existing drawing fallback for exact-jib models when the
+    // requested jib is unpublished; Issue #33 models do not draw an
+    // unresolved jib.
+    const jibM = jibResolution.ok
+        ? slewGeometryJibM(jibResolution)
+        : isIssue33Model(crane) ? null : input.jibM;
+    const drawsCrane = crane.craneType === "trolley-jib" && jibM !== null;
+    const slewRadiusM = Math.max(jibM ?? 0, statedValue(crane.dimensions.counterJibRadiusM) ?? 0);
     const reachM = drawsCrane ? slewRadiusM : 0;
 
     const points: Point2DM[] = [
@@ -96,7 +106,7 @@ export function drawTowerPlan(input: TowerPlanInput, slewDeg: number): TowerPlan
         shapes.push(`<line data-kind="power-line" x1="${x}" y1="0" x2="${x}" y2="${HEIGHT_PX}" stroke="#c2410c" stroke-width="2" stroke-dasharray="8 4"/>`);
         number(toX(line.xM), HEIGHT_PX - 24, `Power line ${index + 1}`);
     });
-    if (drawsCrane) {
+    if (drawsCrane && jibM !== null) {
         const angle = (slewDeg * Math.PI) / 180;
         shapes.push(
             circle("slew", mast, slewRadiusM, 'fill="none" stroke="#b45309" stroke-width="2"'),
@@ -117,5 +127,5 @@ ${labels.join("\n")}
 <path data-kind="scale" d="M${px(barEnd - barM * scale)} ${barY - 5} v5 H${barEnd} v-5" fill="none" stroke="#111827" stroke-width="2"/>
 <text x="${barEnd}" y="${barY - 10}" text-anchor="end" stroke="#fff" stroke-width="3" paint-order="stroke">${barM} m</text>
 </svg>`;
-    return { svg, key };
+    return { svg, key, craneGeometryDrawn: drawsCrane };
 }

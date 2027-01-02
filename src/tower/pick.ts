@@ -15,12 +15,20 @@ import type {
     CapacityLookupIssue,
     CapacityLookupSuccess,
 } from "./capacity";
+import {
+    DEFAULT_REEVING,
+    isReeving,
+    resolveJibM,
+} from "./modelRules";
+import type { Reeving } from "./modelRules";
 import type {
     CraneCatalogueEntry,
     CraneId,
     ModelId,
     Provenance,
 } from "./types";
+
+export type { CraneReeving, Reeving } from "./modelRules";
 
 export type PickEvaluationStatus =
     | "PASS"
@@ -40,11 +48,13 @@ export interface PickInput {
     readonly radiusM: number;
     readonly loadT: number;
     readonly windKmh?: number | null;
+    readonly reeving?: Reeving;
 }
 
 export interface PickConfiguration {
     readonly jibM?: number;
     readonly windKmh?: number | null;
+    readonly reeving?: Reeving;
 }
 
 /**
@@ -69,8 +79,15 @@ export const SIMULATED_WIND_ASSUMPTION: SimulatedWindAssumption = Object.freeze(
 
 /**
  * A PASS or FAIL result inherits the selected chart point and provenance from
- * the successful capacity lookup. The inherited `capacityT` field is the
- * published base capacity before wind derating.
+ * the successful capacity lookup.
+ *
+ * `capacityT` is the selected-reeving base capacity before wind derating:
+ * the published four-fall chart value when `capacityBasis` is
+ * `"published-4-fall"`, or the derived two-fall value
+ * `min(2.5 t, published 4-fall capacity)` when `capacityBasis` is
+ * `"derived-2-fall"`. `publishedCapacityT` always retains the underlying
+ * four-fall chart value, and `adjustedCapacityT` is the capacity after the
+ * simulated wind factor is applied once to `capacityT`.
  */
 export interface PickEvaluationSuccess
     extends Omit<CapacityLookupSuccess, "status"> {
@@ -97,10 +114,15 @@ export interface PickEvaluationFailure {
     readonly windFactor: null;
     readonly adjustedCapacityT: null;
     readonly utilisationPct: null;
+    readonly publishedCapacityT: null;
     readonly capacityT: null;
+    readonly capacityBasis: null;
     readonly chartRadiusM: null;
     readonly method: null;
     readonly jibM: number | null;
+    readonly requestedJibM: number | null;
+    readonly effectiveJibM: number | null;
+    readonly reeving: Reeving | null;
     readonly usedDefaultJib: boolean;
     readonly defaultJibProvenance: Provenance | null;
 }
@@ -114,6 +136,9 @@ interface PickFailureContext {
     readonly requestedRadiusM?: number | null;
     readonly effectiveWindKmh?: number | null;
     readonly jibM?: number | null;
+    readonly requestedJibM?: number | null;
+    readonly effectiveJibM?: number | null;
+    readonly reeving?: Reeving | null;
     readonly usedDefaultJib?: boolean;
     readonly defaultJibProvenance?: Provenance | null;
 }
@@ -124,6 +149,11 @@ interface ResolvedWind {
 }
 
 interface WindSelection {
+    readonly hasValue: boolean;
+    readonly value: unknown;
+}
+
+interface ReevingSelection {
     readonly hasValue: boolean;
     readonly value: unknown;
 }
@@ -157,10 +187,15 @@ function failure(
         windFactor: null,
         adjustedCapacityT: null,
         utilisationPct: null,
+        publishedCapacityT: null,
         capacityT: null,
+        capacityBasis: null,
         chartRadiusM: null,
         method: null,
         jibM: context.jibM ?? null,
+        requestedJibM: context.requestedJibM ?? null,
+        effectiveJibM: context.effectiveJibM ?? null,
+        reeving: context.reeving ?? null,
         usedDefaultJib: context.usedDefaultJib ?? false,
         defaultJibProvenance: context.defaultJibProvenance ?? null,
     };
@@ -184,6 +219,9 @@ function capacityFailure(
             requestedRadiusM: capacity.requestedRadiusM,
             effectiveWindKmh,
             jibM: capacity.jibM,
+            requestedJibM: capacity.requestedJibM,
+            effectiveJibM: capacity.effectiveJibM,
+            reeving: capacity.reeving,
             usedDefaultJib: capacity.usedDefaultJib,
             defaultJibProvenance: capacity.defaultJibProvenance,
         },
@@ -203,6 +241,41 @@ function selectWind(
     }
 
     return { hasValue: false, value: undefined };
+}
+
+function selectReeving(
+    pick: PickInput,
+    configuration: PickConfiguration | undefined,
+): ReevingSelection {
+    if (pick.reeving !== undefined) {
+        return { hasValue: true, value: pick.reeving };
+    }
+
+    if (configuration?.reeving !== undefined) {
+        return { hasValue: true, value: configuration.reeving };
+    }
+
+    return { hasValue: false, value: undefined };
+}
+
+function resolveReeving(selection: ReevingSelection): Reeving | null {
+    if (!selection.hasValue || selection.value === undefined) {
+        return DEFAULT_REEVING;
+    }
+
+    return isReeving(selection.value) ? selection.value : null;
+}
+
+function resolvedJibContext(
+    crane: CraneCatalogueEntry,
+    jibM: number | undefined,
+): PickFailureContext {
+    const resolution = resolveJibM(crane, jibM);
+
+    return {
+        requestedJibM: resolution.requestedJibM,
+        effectiveJibM: resolution.ok ? resolution.effectiveJibM : null,
+    };
 }
 
 function validateWind(selection: WindSelection): ResolvedWind | null {
@@ -241,6 +314,11 @@ export function evaluatePick(
     configuration?: PickConfiguration,
 ): PickEvaluationResult {
     const pickId = pickIdOrNull(pick);
+    const selectedReeving = resolveReeving(selectReeving(pick, configuration));
+    const earlyFailureContext = {
+        ...resolvedJibContext(crane, configuration?.jibM),
+        reeving: selectedReeving,
+    };
 
     if (crane.craneType !== "trolley-jib") {
         return failure(
@@ -249,6 +327,7 @@ export function evaluatePick(
             "UNSUPPORTED",
             "unsupported-crane-type",
             `Crane "${crane.id}" is a ${crane.craneType}; the current pick engine supports trolley-jib cranes only.`,
+            earlyFailureContext,
         );
     }
 
@@ -266,6 +345,7 @@ export function evaluatePick(
             {
                 loadT: finiteNumberOrNull(pick.loadT),
                 requestedRadiusM: finiteNumberOrNull(pick.radiusM),
+                ...earlyFailureContext,
             },
         );
     }
@@ -282,11 +362,34 @@ export function evaluatePick(
             {
                 loadT: pick.loadT,
                 requestedRadiusM: finiteNumberOrNull(pick.radiusM),
+                ...earlyFailureContext,
             },
         );
     }
 
-    const capacity = capacityAt(crane, pick.radiusM, configuration?.jibM);
+    if (selectedReeving === null) {
+        return failure(
+            crane,
+            pickId,
+            "INVALID",
+            "invalid-reeving",
+            'The reeving selection must be either "2-fall" or "4-fall".',
+            {
+                loadT: pick.loadT,
+                requestedRadiusM: finiteNumberOrNull(pick.radiusM),
+                effectiveWindKmh: wind.effectiveWindKmh,
+                ...resolvedJibContext(crane, configuration?.jibM),
+                reeving: null,
+            },
+        );
+    }
+
+    const capacity = capacityAt(
+        crane,
+        pick.radiusM,
+        configuration?.jibM,
+        selectedReeving,
+    );
 
     if (capacity.status !== "OK") {
         return capacityFailure(
@@ -312,6 +415,9 @@ export function evaluatePick(
                 requestedRadiusM: capacity.requestedRadiusM,
                 effectiveWindKmh: wind.effectiveWindKmh,
                 jibM: capacity.jibM,
+                requestedJibM: capacity.requestedJibM,
+                effectiveJibM: capacity.effectiveJibM,
+                reeving: capacity.reeving,
                 usedDefaultJib: capacity.usedDefaultJib,
                 defaultJibProvenance: capacity.defaultJibProvenance,
             },
@@ -332,6 +438,9 @@ export function evaluatePick(
                 requestedRadiusM: capacity.requestedRadiusM,
                 effectiveWindKmh: wind.effectiveWindKmh,
                 jibM: capacity.jibM,
+                requestedJibM: capacity.requestedJibM,
+                effectiveJibM: capacity.effectiveJibM,
+                reeving: capacity.reeving,
                 usedDefaultJib: capacity.usedDefaultJib,
                 defaultJibProvenance: capacity.defaultJibProvenance,
             },

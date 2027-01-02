@@ -262,7 +262,7 @@ describe("loadTowerCatalogue", () => {
 
         expect(catalogue.schemaVersion).toBe(1);
         expect(catalogue.defaultCraneId).toBe("potain-mct-88");
-        expect(catalogue.cranes).toHaveLength(4);
+        expect(catalogue.cranes).toHaveLength(6);
     });
 
     test("returns a freshly constructed catalogue for every call", () => {
@@ -345,12 +345,14 @@ describe("real catalogue acceptance", () => {
 
         expect(catalogue.schemaVersion).toBe(1);
         expect(catalogue.defaultCraneId).toBe("potain-mct-88");
-        expect(catalogue.cranes).toHaveLength(4);
+        expect(catalogue.cranes).toHaveLength(6);
         expect(catalogue.cranes.map((crane) => crane.id)).toEqual([
             "potain-mct-88",
             "potain-mct-85-f5",
             "jaso-j438pa-2r-td-213",
             "jaso-j438pa-2r-2r-213",
+            "potain-mc-85a",
+            "potain-mci85-a-b",
         ]);
 
         const firstCrane = requireDefined(catalogue.cranes[0], "cranes[0]");
@@ -592,6 +594,786 @@ describe("real catalogue acceptance", () => {
     });
 });
 
+describe("Issue #33 Potain MC 85A and MCi85 A/B catalogue entries", () => {
+    const attribution =
+        "Potain manufacturer load charts, hand-transcribed by DGOC at 300 dpi, verified by 54 monotonicity and shape tests";
+    const issueCommentUrl =
+        "https://github.com/aidgoc/crane-planner-v2/issues/33#issuecomment-8138940812";
+
+    type ExpectedPoint = readonly [radiusM: number, capacityT: number];
+    type ExpectedChart = Readonly<
+        Record<number, readonly ExpectedPoint[]>
+    >;
+
+    const expectedCharts: Readonly<Record<string, ExpectedChart>> = {
+        "Potain MC 85A": {
+            20: [[3.2, 5], [16.3, 5], [17, 4.8], [20, 3.9]],
+            25: [[3.2, 5], [16.3, 5], [17, 4.8], [20, 3.9], [22, 3.5], [25, 3]],
+            30: [[3.2, 5], [16.3, 5], [17, 4.8], [20, 3.9], [22, 3.5], [25, 3], [27, 2.75], [30, 2.4]],
+            35: [[3.2, 5], [15.7, 5], [17, 4.5], [20, 3.7], [22, 3.3], [25, 2.85], [27.8, 2.5], [30.2, 2.5], [32, 2.3], [35, 2.1]],
+            40: [[3.2, 5], [15.7, 5], [17, 4.5], [20, 3.7], [22, 3.3], [25, 2.85], [27.8, 2.5], [30.2, 2.5], [32, 2.3], [35, 2.1], [37, 1.95], [40, 1.8]],
+            45: [[3.2, 5], [15.3, 5], [17, 4.4], [20, 3.6], [22, 3.2], [25, 2.75], [27.2, 2.5], [29.5, 2.5], [32, 2.25], [35, 2.05], [37, 1.9], [40, 1.75], [42, 1.65], [45, 1.5]],
+            50: [[3.2, 5], [14.1, 5], [17, 4], [20, 3.3], [22, 2.9], [25, 2.5], [27.2, 2.5], [30, 2.2], [32, 2.05], [35, 1.85], [37, 1.75], [40, 1.6], [42, 1.5], [45, 1.35], [47, 1.3], [50, 1.2]],
+        },
+        "Potain MCi85 A/B": {
+            20: [[3.2, 5], [16.3, 5], [17, 4.8], [20, 3.9]],
+            25: [[3.2, 5], [16.3, 5], [17, 4.8], [20, 3.9], [22, 3.5], [25, 3]],
+            30: [[3.2, 5], [16.3, 5], [17, 4.8], [20, 3.9], [22, 3.5], [25, 3], [27, 2.75], [30, 2.4]],
+            35: [[3.2, 5], [16.4, 5], [17, 4.8], [20, 3.9], [22, 3.5], [25, 3], [27, 2.75], [29.1, 2.5], [31.6, 2.5], [32, 2.45], [35, 2.2]],
+            40: [[3.2, 5], [16.4, 5], [17, 4.8], [20, 3.9], [22, 3.5], [25, 3], [27, 2.75], [29.1, 2.5], [31.6, 2.5], [32, 2.45], [35, 2.2], [37, 2.1], [40, 1.9]],
+            45: [[3.2, 5], [16, 5], [17, 4.6], [20, 3.8], [22, 3.4], [25, 2.9], [27, 2.65], [28.4, 2.5], [30.8, 2.5], [32, 2.4], [35, 2.2], [37, 2], [40, 1.85], [42, 1.75], [45, 1.6]],
+            50: [[3.2, 5], [15, 5], [17, 4.3], [20, 3.6], [22, 3.2], [25, 2.7], [26.7, 2.5], [28.9, 2.5], [30, 2.4], [32, 2.2], [35, 2], [37, 1.9], [40, 1.7], [42, 1.6], [45, 1.5], [47, 1.4], [50, 1.3]],
+        },
+    };
+
+    const expectedModels = [
+        {
+            id: "potain-mc-85a",
+            displayName: "Potain MC 85A",
+            sourceKey: "Potain MC 85A",
+            totalPoints: 70,
+        },
+        {
+            id: "potain-mci85-a-b",
+            displayName: "Potain MCi85 A/B",
+            sourceKey: "Potain MCi85 A/B",
+            totalPoints: 74,
+        },
+    ] as const;
+
+    test("registers both models with exact attribution and explicit not-stated specifications", () => {
+        const catalogue = expectValid(validateCatalogue(realCatalogueData));
+
+        expect(catalogue.cranes).toHaveLength(6);
+
+        for (const model of expectedModels) {
+            const crane = findCrane(catalogue, model.id);
+            const expectedJibs = [20, 25, 30, 35, 40, 45, 50];
+
+            expect(crane.name).toBe(model.displayName);
+            expect(crane.modelId).toBe(model.id);
+            expect(crane.modelName).toBe(model.displayName);
+            expect(crane.configuration).toBe("50 m jib");
+            expect(crane.craneType).toBe("trolley-jib");
+
+            const source = requireDefined(
+                crane.sources.loadChartIssueComment,
+                `${model.id} load chart source`,
+            );
+
+            expect(source).toMatchObject({
+                kind: "issueComment",
+                issue: 33,
+                commentId: 8138940812,
+                attribution,
+                url: issueCommentUrl,
+                section: `fourFallCharts["${model.sourceKey}"]`,
+            });
+            expect(source).not.toHaveProperty("document");
+            expect(source).not.toHaveProperty("page");
+
+            expect(crane.maxCapacityT).toEqual({
+                value: 5,
+                provenance: {
+                    kind: "source",
+                    sourceId: "loadChartIssueComment",
+                },
+            });
+            expect(crane.maxJibLengthM).toEqual({
+                value: 50,
+                provenance: {
+                    kind: "source",
+                    sourceId: "loadChartIssueComment",
+                },
+            });
+            expect(crane.defaultJibM).toMatchObject({
+                value: 30,
+                provenance: {
+                    kind: "indicative",
+                },
+            });
+            expect(crane.defaultJibM.provenance.kind).toBe("indicative");
+
+            if (crane.defaultJibM.provenance.kind === "indicative") {
+                expect(crane.defaultJibM.provenance.basis).toMatch(
+                    /project default/i,
+                );
+                expect(crane.defaultJibM.provenance.basis).toMatch(
+                    /not a manufacturer/i,
+                );
+            }
+
+            expect(crane.standard).toMatchObject({ kind: "notStated" });
+            if (typeof crane.standard !== "string") {
+                expect(crane.standard.reason.trim().length).toBeGreaterThan(0);
+            }
+            expect(crane.heightUnderHookM).toMatchObject({
+                kind: "notStated",
+            });
+            expect(crane.freestandingHeightM).toMatchObject({
+                kind: "notStated",
+            });
+            expect(crane.heaviestErectionComponent).toMatchObject({
+                kind: "notStated",
+            });
+
+            for (const dimension of [
+                crane.dimensions.mastWidthM,
+                crane.dimensions.counterJibLengthM,
+                crane.dimensions.baseWidthM,
+                crane.dimensions.counterJibRadiusM,
+                crane.heightUnderHookM,
+                crane.freestandingHeightM,
+                crane.heaviestErectionComponent,
+            ]) {
+                expect(dimension).toMatchObject({ kind: "notStated" });
+                if ("reason" in dimension) {
+                    expect(dimension.reason.trim().length).toBeGreaterThan(0);
+                }
+            }
+
+            expect(crane.tipLoadByJib.map((entry) => entry.jibM.value)).toEqual(
+                expectedJibs,
+            );
+            expect(crane.loadChart.map((row) => row.jibM.value)).toEqual(
+                expectedJibs,
+            );
+
+            for (const row of crane.loadChart) {
+                expect(row.minRadiusM).toEqual({
+                    value: 3.2,
+                    provenance: {
+                        kind: "source",
+                        sourceId: "loadChartIssueComment",
+                    },
+                });
+
+                const expected = expectedCharts[model.sourceKey]?.[
+                    row.jibM.value
+                ];
+                expect(expected).toBeDefined();
+                expect(row.points).toHaveLength(expected?.length ?? -1);
+
+                const points = row.points.map((point) => {
+                    expect(point.radiusM.provenance).toEqual({
+                        kind: "source",
+                        sourceId: "loadChartIssueComment",
+                    });
+                    expect(point.capacityT.provenance).toEqual({
+                        kind: "source",
+                        sourceId: "loadChartIssueComment",
+                    });
+                    return [
+                        point.radiusM.value,
+                        point.capacityT.value,
+                    ] as const;
+                });
+
+                expect(points).toEqual(expected);
+
+                const firstPoint = requireDefined(
+                    row.points[0],
+                    `${model.id} ${row.jibM.value} m first point`,
+                );
+                expect([
+                    firstPoint.radiusM.value,
+                    firstPoint.capacityT.value,
+                ]).toEqual([3.2, 5]);
+
+                const radii = row.points.map(
+                    (point) => point.radiusM.value,
+                );
+                expect(new Set(radii).size).toBe(radii.length);
+                for (let index = 1; index < radii.length; index += 1) {
+                    expect(radii[index]!).toBeGreaterThan(radii[index - 1]!);
+                }
+
+                for (
+                    let pointIndex = 1;
+                    pointIndex < row.points.length;
+                    pointIndex += 1
+                ) {
+                    expect(
+                        row.points[pointIndex]!.capacityT.value,
+                    ).toBeLessThanOrEqual(
+                        row.points[pointIndex - 1]!.capacityT.value,
+                    );
+                }
+
+                const tipEntry = requireDefined(
+                    crane.tipLoadByJib.find(
+                        (entry) => entry.jibM.value === row.jibM.value,
+                    ),
+                    `${model.id} ${row.jibM.value} m tip entry`,
+                );
+                const endpoint = requireDefined(
+                    row.points.at(-1),
+                    `${model.id} ${row.jibM.value} m endpoint`,
+                );
+                expect(endpoint.radiusM.value).toBe(row.jibM.value);
+                expect(tipEntry.tipT).toEqual(endpoint.capacityT);
+            }
+        }
+    });
+
+    test("keeps new-model not-stated reasons user-facing while preserving the source citation", () => {
+        const catalogue = expectValid(validateCatalogue(realCatalogueData));
+
+        for (const model of expectedModels) {
+            const crane = findCrane(catalogue, model.id);
+            const reasons: string[] = [];
+            if (typeof crane.standard !== "string") {
+                reasons.push(crane.standard.reason);
+            }
+            for (const dimension of Object.values(crane.dimensions)) {
+                if ("reason" in dimension) {
+                    reasons.push(dimension.reason);
+                }
+            }
+            for (const value of [
+                crane.heightUnderHookM,
+                crane.freestandingHeightM,
+                crane.heaviestErectionComponent,
+            ]) {
+                if ("reason" in value) {
+                    reasons.push(value.reason);
+                }
+            }
+
+            expect(reasons).toHaveLength(8);
+            for (const reason of reasons) {
+                expect(reason).not.toMatch(/Issue\s*#?33/i);
+                expect(reason).toContain("cited load-chart comment");
+            }
+
+            if (crane.defaultJibM.provenance.kind === "indicative") {
+                expect(crane.defaultJibM.provenance.basis).not.toMatch(
+                    /Issue\s*#?33/i,
+                );
+                expect(crane.defaultJibM.provenance.basis).toContain(
+                    "cited load-chart comment",
+                );
+            }
+
+            expect(
+                requireDefined(
+                    crane.sources.loadChartIssueComment,
+                    `${model.id} load chart source`,
+                ),
+            ).toMatchObject({
+                kind: "issueComment",
+                issue: 33,
+                commentId: 8138940812,
+                url: issueCommentUrl,
+            });
+        }
+    });
+
+    test("retains all 70 MC 85A and 74 MCi85 A/B source points exactly", () => {
+        const catalogue = expectValid(validateCatalogue(realCatalogueData));
+
+        for (const model of expectedModels) {
+            const crane = findCrane(catalogue, model.id);
+            const chart = expectedCharts[model.sourceKey];
+            expect(chart).toBeDefined();
+
+            if (chart === undefined) {
+                continue;
+            }
+
+            const expectedRows = Object.entries(chart).map(
+                ([jibM, points]) => ({
+                    jibM: Number(jibM),
+                    points: points.map(([radiusM, capacityT]) => ({
+                        radiusM: {
+                            value: radiusM,
+                            provenance: {
+                                kind: "source",
+                                sourceId: "loadChartIssueComment",
+                            },
+                        },
+                        capacityT: {
+                            value: capacityT,
+                            provenance: {
+                                kind: "source",
+                                sourceId: "loadChartIssueComment",
+                            },
+                        },
+                    })),
+                }),
+            );
+
+            expect(crane.loadChart).toHaveLength(expectedRows.length);
+            expect(crane.loadChart).toEqual(
+                expectedRows.map((row) => ({
+                    jibM: {
+                        value: row.jibM,
+                        provenance: {
+                            kind: "source",
+                            sourceId: "loadChartIssueComment",
+                        },
+                    },
+                    minRadiusM: {
+                        value: 3.2,
+                        provenance: {
+                            kind: "source",
+                            sourceId: "loadChartIssueComment",
+                        },
+                    },
+                    points: row.points,
+                })),
+            );
+            expect(
+                crane.loadChart.reduce(
+                    (total, row) => total + row.points.length,
+                    0,
+                ),
+            ).toBe(model.totalPoints);
+        }
+    });
+
+    test("preserves the four existing catalogue entries ahead of the new models", () => {
+        const catalogue = expectValid(validateCatalogue(realCatalogueData));
+        const raw = realCatalogueData as { readonly cranes: readonly unknown[] };
+
+        expect(catalogue.defaultCraneId).toBe("potain-mct-88");
+        expect(catalogue.cranes.slice(0, 4)).toEqual(raw.cranes.slice(0, 4));
+        expect(catalogue.cranes.slice(0, 4).map((crane) => crane.id)).toEqual([
+            "potain-mct-88",
+            "potain-mct-85-f5",
+            "jaso-j438pa-2r-td-213",
+            "jaso-j438pa-2r-2r-213",
+        ]);
+    });
+
+    const issueCommentSourcePath = (craneIndex: number): string =>
+        `cranes[${craneIndex}].sources["loadChartIssueComment"]`;
+
+    test.each([4, 5] as const)(
+        "rejects malformed issue-comment source metadata on cranes[%i]",
+        (craneIndex) => {
+            const catalogue = cloneCatalogue();
+            setValue(
+                catalogue,
+                cranePath(
+                    craneIndex,
+                    "sources",
+                    "loadChartIssueComment",
+                ),
+                {
+                    kind: "issueComment",
+                    issue: 33,
+                    commentId: 0,
+                    attribution: "   ",
+                    document: "Not a real page",
+                    page: 1,
+                },
+            );
+
+            const sourcePath = issueCommentSourcePath(craneIndex);
+            expectInvalidWith(validateCatalogue(catalogue), [
+                {
+                    path: `${sourcePath}.commentId`,
+                    message: "must be a positive integer.",
+                },
+                {
+                    path: `${sourcePath}.attribution`,
+                    message: "must be a non-empty string.",
+                },
+                {
+                    path: `${sourcePath}.document`,
+                    message:
+                        "must not be present on issue-comment source metadata.",
+                },
+                {
+                    path: `${sourcePath}.page`,
+                    message:
+                        "must not be present on issue-comment source metadata.",
+                },
+            ]);
+        },
+    );
+
+    test.each([4, 5] as const)(
+        "rejects missing required issue-comment fields on cranes[%i]",
+        (craneIndex) => {
+            const catalogue = cloneCatalogue();
+
+            for (const field of ["issue", "commentId", "attribution"]) {
+                deleteValue(
+                    catalogue,
+                    cranePath(
+                        craneIndex,
+                        "sources",
+                        "loadChartIssueComment",
+                        field,
+                    ),
+                );
+            }
+
+            const sourcePath = issueCommentSourcePath(craneIndex);
+            expectInvalidWith(validateCatalogue(catalogue), [
+                {
+                    path: `${sourcePath}.issue`,
+                    message: "is required.",
+                },
+                {
+                    path: `${sourcePath}.commentId`,
+                    message: "is required.",
+                },
+                {
+                    path: `${sourcePath}.attribution`,
+                    message: "is required.",
+                },
+            ]);
+        },
+    );
+
+    test.each([4, 5] as const)(
+        "rejects a non-integer issue on cranes[%i]",
+        (craneIndex) => {
+            const catalogue = cloneCatalogue();
+            setValue(
+                catalogue,
+                cranePath(
+                    craneIndex,
+                    "sources",
+                    "loadChartIssueComment",
+                    "issue",
+                ),
+                33.5,
+            );
+
+            expectInvalidWith(validateCatalogue(catalogue), [
+                {
+                    path: `${issueCommentSourcePath(craneIndex)}.issue`,
+                    message: "must be a positive integer.",
+                },
+            ]);
+        },
+    );
+
+    test.each([4, 5] as const)(
+        "rejects an invalid issue-comment kind on cranes[%i]",
+        (craneIndex) => {
+            const catalogue = cloneCatalogue();
+            setValue(
+                catalogue,
+                cranePath(
+                    craneIndex,
+                    "sources",
+                    "loadChartIssueComment",
+                    "kind",
+                ),
+                "document",
+            );
+
+            expectInvalidWith(validateCatalogue(catalogue), [
+                {
+                    path: `${issueCommentSourcePath(craneIndex)}.kind`,
+                    message: 'must be "issueComment" when present.',
+                },
+            ]);
+        },
+    );
+
+    test.each([4, 5] as const)(
+        "rejects malformed optional issue-comment fields on cranes[%i]",
+        (craneIndex) => {
+            const catalogue = cloneCatalogue();
+            const sourcePath = cranePath(
+                craneIndex,
+                "sources",
+                "loadChartIssueComment",
+            );
+            setValue(catalogue, [...sourcePath, "section"], 30);
+            setValue(catalogue, [...sourcePath, "url"], false);
+            setValue(catalogue, [...sourcePath, "note"], null);
+
+            const formattedPath = issueCommentSourcePath(craneIndex);
+            expectInvalidWith(validateCatalogue(catalogue), [
+                {
+                    path: `${formattedPath}.section`,
+                    message: "must be a string when present.",
+                },
+                {
+                    path: `${formattedPath}.url`,
+                    message: "must be a string when present.",
+                },
+                {
+                    path: `${formattedPath}.note`,
+                    message: "must be a string when present.",
+                },
+            ]);
+        },
+    );
+
+    test.each([0, 1, 2, 3] as const)(
+        "rejects a notStated standard on existing catalogue entry cranes[%i]",
+        (craneIndex) => {
+            const catalogue = cloneCatalogue();
+            setValue(catalogue, cranePath(craneIndex, "standard"), {
+                kind: "notStated",
+                reason: "No standard stated.",
+            });
+
+            expectInvalidWith(validateCatalogue(catalogue), [
+                {
+                    path: `cranes[${craneIndex}].standard`,
+                    message:
+                        "notStated is permitted only for the Issue #33 Potain models potain-mc-85a and potain-mci85-a-b.",
+                },
+            ]);
+        },
+    );
+
+    test.each([4, 5] as const)(
+        "rejects a missing Issue #33 source on cranes[%i] and does not unlock the model exceptions",
+        (craneIndex) => {
+            const catalogue = cloneCatalogue();
+            deleteValue(
+                catalogue,
+                cranePath(
+                    craneIndex,
+                    "sources",
+                    "loadChartIssueComment",
+                ),
+            );
+
+            expectInvalidWith(validateCatalogue(catalogue), [
+                {
+                    path: issueCommentSourcePath(craneIndex),
+                    message:
+                        "is required for Issue #33 model " +
+                        (craneIndex === 4
+                            ? "potain-mc-85a"
+                            : "potain-mci85-a-b"),
+                },
+                {
+                    path: `cranes[${craneIndex}].standard`,
+                    message:
+                        "notStated is permitted only for the Issue #33 Potain models potain-mc-85a and potain-mci85-a-b. The entry must also carry the exact Issue #33 source provenance.",
+                },
+                {
+                    path: `cranes[${craneIndex}].heaviestErectionComponent`,
+                    message: "must not be notStated for a trolley-jib crane.",
+                },
+            ]);
+        },
+    );
+
+    test.each([4, 5] as const)(
+        "rejects document metadata under the Issue #33 source key on cranes[%i]",
+        (craneIndex) => {
+            const catalogue = cloneCatalogue();
+            setValue(
+                catalogue,
+                cranePath(
+                    craneIndex,
+                    "sources",
+                    "loadChartIssueComment",
+                ),
+                {
+                    document: "Potain datasheet",
+                    page: 1,
+                    section: "Load charts",
+                },
+            );
+
+            expectInvalidWith(validateCatalogue(catalogue), [
+                {
+                    path: issueCommentSourcePath(craneIndex),
+                    message: `must be an issue-comment source for Issue #33 model ${
+                        craneIndex === 4
+                            ? "potain-mc-85a"
+                            : "potain-mci85-a-b"
+                    }`,
+                },
+                {
+                    path: `cranes[${craneIndex}].standard`,
+                    message:
+                        "notStated is permitted only for the Issue #33 Potain models potain-mc-85a and potain-mci85-a-b. The entry must also carry the exact Issue #33 source provenance.",
+                },
+            ]);
+        },
+    );
+
+    test.each([4, 5] as const)(
+        "rejects Issue #33 issue-comment metadata placed under another source key on cranes[%i]",
+        (craneIndex) => {
+            const catalogue = cloneCatalogue();
+            const expectedSource = getAt(
+                catalogue,
+                cranePath(
+                    craneIndex,
+                    "sources",
+                    "loadChartIssueComment",
+                ),
+            );
+            setValue(
+                catalogue,
+                cranePath(
+                    craneIndex,
+                    "sources",
+                    "otherIssueComment",
+                ),
+                expectedSource,
+            );
+
+            expectInvalidWith(validateCatalogue(catalogue), [
+                {
+                    path: `cranes[${craneIndex}].sources["otherIssueComment"]`,
+                    message:
+                        'issue-comment source metadata is permitted only under "loadChartIssueComment" for the Issue #33 Potain models potain-mc-85a and potain-mci85-a-b.',
+                },
+            ]);
+        },
+    );
+
+    test.each([0, 1, 2, 3] as const)(
+        "rejects generic and copied Issue #33 issue-comment metadata on unrelated cranes[%i]",
+        (craneIndex) => {
+            const catalogue = cloneCatalogue();
+            setValue(
+                catalogue,
+                cranePath(
+                    craneIndex,
+                    "sources",
+                    "genericIssueComment",
+                ),
+                {
+                    kind: "issueComment",
+                    issue: 1,
+                    commentId: 2,
+                    attribution: "Generic GitHub comment",
+                },
+            );
+            setValue(
+                catalogue,
+                cranePath(
+                    craneIndex,
+                    "sources",
+                    "loadChartIssueComment",
+                ),
+                {
+                    kind: "issueComment",
+                    issue: 33,
+                    commentId: 8138940812,
+                    attribution,
+                    url: issueCommentUrl,
+                    section: 'fourFallCharts["Potain MC 85A"]',
+                },
+            );
+
+            expectInvalidWith(validateCatalogue(catalogue), [
+                {
+                    path: `cranes[${craneIndex}].sources["genericIssueComment"]`,
+                    message:
+                        "issue-comment source metadata is permitted only for the Issue #33 Potain models potain-mc-85a and potain-mci85-a-b.",
+                },
+                {
+                    path: `cranes[${craneIndex}].sources["loadChartIssueComment"]`,
+                    message:
+                        "issue-comment source metadata is permitted only for the Issue #33 Potain models potain-mc-85a and potain-mci85-a-b.",
+                },
+            ]);
+        },
+    );
+
+    const spoofedIssue33Fields = [
+        {
+            field: "issue",
+            value: 34,
+            message: "must be 33 for the Issue #33 source.",
+        },
+        {
+            field: "commentId",
+            value: 8138940813,
+            message: "must be 8138940812 for the Issue #33 source.",
+        },
+        {
+            field: "attribution",
+            value: "Potain manufacturer load charts (unverified)",
+            message: "must match the recorded Issue #33 comment attribution.",
+        },
+        {
+            field: "url",
+            value: "https://example.invalid/issues/33#issuecomment-8138940812",
+            message: `must be ${issueCommentUrl} for the Issue #33 source.`,
+        },
+    ] as const;
+
+    test.each([4, 5] as const)(
+        "rejects spoofed Issue #33 source fields on cranes[%i]",
+        (craneIndex) => {
+            for (const spoof of spoofedIssue33Fields) {
+                const catalogue = cloneCatalogue();
+                setValue(
+                    catalogue,
+                    cranePath(
+                        craneIndex,
+                        "sources",
+                        "loadChartIssueComment",
+                        spoof.field,
+                    ),
+                    spoof.value,
+                );
+
+                expectInvalidWith(validateCatalogue(catalogue), [
+                    {
+                        path: `${issueCommentSourcePath(craneIndex)}.${spoof.field}`,
+                        message: spoof.message,
+                    },
+                    {
+                        path: `cranes[${craneIndex}].standard`,
+                        message:
+                            "notStated is permitted only for the Issue #33 Potain models potain-mc-85a and potain-mci85-a-b. The entry must also carry the exact Issue #33 source provenance.",
+                    },
+                ]);
+            }
+        },
+    );
+
+    test.each([4, 5] as const)(
+        "rejects the other Issue #33 model's section on cranes[%i]",
+        (craneIndex) => {
+            const catalogue = cloneCatalogue();
+            const modelId =
+                craneIndex === 4 ? "potain-mc-85a" : "potain-mci85-a-b";
+            const expectedSection =
+                craneIndex === 4
+                    ? 'fourFallCharts["Potain MC 85A"]'
+                    : 'fourFallCharts["Potain MCi85 A/B"]';
+            const otherSection =
+                craneIndex === 4
+                    ? 'fourFallCharts["Potain MCi85 A/B"]'
+                    : 'fourFallCharts["Potain MC 85A"]';
+            setValue(
+                catalogue,
+                cranePath(
+                    craneIndex,
+                    "sources",
+                    "loadChartIssueComment",
+                    "section",
+                ),
+                otherSection,
+            );
+
+            expectInvalidWith(validateCatalogue(catalogue), [
+                {
+                    path: `${issueCommentSourcePath(craneIndex)}.section`,
+                    message: `must be ${expectedSection} for model ${modelId}.`,
+                },
+                {
+                    path: `cranes[${craneIndex}].standard`,
+                    message:
+                        "notStated is permitted only for the Issue #33 Potain models potain-mc-85a and potain-mci85-a-b. The entry must also carry the exact Issue #33 source provenance.",
+                },
+            ]);
+        },
+    );
+});
+
 describe("root catalogue structure", () => {
     test.each([
         { label: "null", input: null },
@@ -674,7 +1456,7 @@ describe("root catalogue structure", () => {
 
     test("rejects fewer than four entries", () => {
         const catalogue = cloneCatalogue();
-        arrayAt(catalogue, ["cranes"]).pop();
+        arrayAt(catalogue, ["cranes"]).splice(3);
 
         expectInvalidWith(validateCatalogue(catalogue), [
             {
@@ -687,8 +1469,6 @@ describe("root catalogue structure", () => {
     test("rejects seven entries", () => {
         const catalogue = cloneCatalogue();
         appendValidCrane(catalogue, "extra-one");
-        appendValidCrane(catalogue, "extra-two");
-        appendValidCrane(catalogue, "extra-three");
 
         expectInvalidWith(validateCatalogue(catalogue), [
             {
@@ -698,21 +1478,20 @@ describe("root catalogue structure", () => {
         ]);
     });
 
-    test("accepts the documented four-entry catalogue", () => {
+    test("accepts the documented six-entry catalogue", () => {
         expectValid(validateCatalogue(cloneCatalogue()));
     });
 
     test("accepts a valid five-entry catalogue", () => {
         const catalogue = cloneCatalogue();
-        appendValidCrane(catalogue, "five");
+        arrayAt(catalogue, ["cranes"]).pop();
 
         expectValid(validateCatalogue(catalogue));
     });
 
-    test("accepts a valid six-entry catalogue", () => {
+    test("accepts a valid four-entry catalogue", () => {
         const catalogue = cloneCatalogue();
-        appendValidCrane(catalogue, "five");
-        appendValidCrane(catalogue, "six");
+        arrayAt(catalogue, ["cranes"]).splice(4);
 
         expectValid(validateCatalogue(catalogue));
     });
@@ -899,8 +1678,10 @@ describe("source registries", () => {
         );
 
         expect(crane.maxCapacityT.provenance.sourceId).toBe("projectCapacity");
-        expect(projectSource.document).toBe("Project capacity confirmation");
-        expect(projectSource.page).toBe(7);
+        expect(projectSource).toMatchObject({
+            document: "Project capacity confirmation",
+            page: 7,
+        });
     });
 
     test("rejects a missing source document", () => {
@@ -1070,9 +1851,9 @@ describe("source registries", () => {
             ).sources;
 
             expect(Object.hasOwn(sources, sourceId)).toBe(true);
-            expect(sources[sourceId]?.document).toBe(
-                "Prototype-shadowing own source",
-            );
+            expect(sources[sourceId]).toMatchObject({
+                document: "Prototype-shadowing own source",
+            });
             expect(Object.getPrototypeOf(sources)).toBe(Object.prototype);
         },
     );
@@ -2819,7 +3600,7 @@ describe("model-specific rules", () => {
         ]);
     });
 
-    test("rejects a missing JASO configuration while keeping four entries", () => {
+    test("rejects a missing JASO configuration while keeping six entries", () => {
         const catalogue = cloneCatalogue();
         appendValidCrane(catalogue, "spare");
         arrayAt(catalogue, ["cranes"]).splice(3, 1);
@@ -3335,12 +4116,13 @@ describe("robustness and immutability", () => {
     test("does not discard invalid entries or return a partial catalogue", () => {
         const catalogue = cloneCatalogue();
         appendValidCrane(catalogue, "invalid");
-        deleteValue(catalogue, cranePath(4, "name"));
+        const invalidIndex = arrayAt(catalogue, ["cranes"]).length - 1;
+        deleteValue(catalogue, cranePath(invalidIndex, "name"));
 
         const result = validateCatalogue(catalogue);
 
         expectInvalidWith(result, [
-            { path: "cranes[4].name", message: "is required." },
+            { path: `cranes[${invalidIndex}].name`, message: "is required." },
         ]);
         expect("catalogue" in result).toBe(false);
     });
@@ -3390,7 +4172,7 @@ describe("robustness and immutability", () => {
             "validated.cranes[0].tipLoadByJib[0]",
         );
 
-        expect(validated.cranes).toHaveLength(4);
+        expect(validated.cranes).toHaveLength(6);
         expect(validated.defaultCraneId).toBe(originalDefault);
         expect(firstCrane.id).toBe(originalFirstId);
         expect(firstTip.tipT.value).toBe(originalFirstTipValue);
@@ -3461,7 +4243,10 @@ describe("robustness and immutability", () => {
             originalCrane.sources.datasheetOverview,
             "validated.cranes[0].sources.datasheetOverview",
         );
-        const originalDocument = originalSource.document;
+        const originalDocument =
+            "document" in originalSource
+                ? originalSource.document
+                : undefined;
         const originalSourceId =
             originalCrane.maxCapacityT.provenance.sourceId;
 
@@ -3485,7 +4270,7 @@ describe("robustness and immutability", () => {
             "validated.cranes[0].sources.datasheetOverview",
         );
 
-        expect(firstSource.document).toBe(originalDocument);
+        expect(firstSource).toMatchObject({ document: originalDocument });
         expect(firstCrane.maxCapacityT.provenance.sourceId).toBe(
             originalSourceId,
         );
